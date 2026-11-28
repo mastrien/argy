@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DownloadJobAuditEvent,
+  DownloadJobRecord,
+  EnqueueDownloadInput,
+} from "@/domain/downloadJobModel";
+import type {
   DesktopAppSettings,
   LibraryMediaItem,
   MediaCategory,
@@ -83,6 +88,26 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
   ): Promise<LibraryMediaItem[]> {
     return invoke<LibraryMediaItem[]>("list_music_playlist_items", {
       playlistId,
+    });
+  }
+
+  async enqueueMediaDownload(
+    input: EnqueueDownloadInput,
+  ): Promise<DownloadJobRecord[]> {
+    return invoke<DownloadJobRecord[]>("enqueue_media_download", {
+      request: input,
+    });
+  }
+
+  async listDownloadJobs(): Promise<DownloadJobRecord[]> {
+    return invoke<DownloadJobRecord[]>("list_download_jobs");
+  }
+
+  async listDownloadJobEvents(
+    jobId: string,
+  ): Promise<DownloadJobAuditEvent[]> {
+    return invoke<DownloadJobAuditEvent[]>("list_download_job_events", {
+      jobId,
     });
   }
 }

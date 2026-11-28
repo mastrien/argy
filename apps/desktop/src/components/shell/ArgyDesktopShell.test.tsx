@@ -81,7 +81,7 @@ describe("ArgyDesktopShell", () => {
     });
   });
 
-  it("syncs playlistTracks when deleting an item from the library", async () => {
+  it("syncs playlistTracks before and after deleting an item from the library", async () => {
     const libraryPort = new InMemoryDesktopLibraryAdapter({
       initialItems: SEED_ITEMS,
       initialPlaylists: [
@@ -95,10 +95,13 @@ describe("ArgyDesktopShell", () => {
     });
     render(
       <ThemeModeProvider>
-        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
+        <ArgyDesktopShell initialSection="playlists" libraryPort={libraryPort} />
       </ThemeModeProvider>,
     );
 
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Músicas" }));
     expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remover Lo-Fi Sunset" }));
 
@@ -111,6 +114,37 @@ describe("ArgyDesktopShell", () => {
       await screen.findByText("Nenhuma faixa adicionada nesta playlist."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Lo-Fi Sunset")).not.toBeInTheDocument();
+  });
+
+  it("enqueues URL submission into transparent downloads view and preserves chosen format", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter();
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="downloads" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    const formatSelect = await screen.findByLabelText(
+      "Formato do próximo download",
+    );
+    fireEvent.change(formatSelect, { target: { value: "flac" } });
+    expect(formatSelect).toHaveValue("flac");
+
+    fireEvent.change(screen.getByLabelText("URL do YouTube ou Google Drive"), {
+      target: { value: "https://youtu.be/demo-track" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar download" }),
+    );
+
+    expect(
+      await screen.findByText("Exclusão do temporário confirmada"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Áudio YouTube Baixado")).toBeInTheDocument();
+    expect(screen.getByText("FLAC Lossless")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Formato do próximo download"),
+    ).toHaveValue("flac");
   });
 
   it("displays libraryError alert when a mutation fails", async () => {

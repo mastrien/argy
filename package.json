@@ -9,6 +9,7 @@
     "typecheck": "pnpm --filter @argy/desktop typecheck",
     "test": "pnpm --filter @argy/desktop test",
     "build:storybook": "pnpm --filter @argy/desktop build:storybook",
+    "sidecars:fetch": "node apps/desktop/scripts/fetchRealSidecars.mjs",
     "desktop:dev": "pnpm --filter @argy/desktop tauri dev",
     "desktop:build": "pnpm --filter @argy/desktop tauri build"
   },

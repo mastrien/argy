@@ -65,4 +65,23 @@ describe("InMemoryDesktopLibraryAdapter", () => {
       }),
     ).rejects.toThrow(/vazia/i);
   });
+
+  it("enqueues YouTube download with temp video deletion and rejects non-video Drive", async () => {
+    const adapter = new InMemoryDesktopLibraryAdapter();
+    const [ytJob] = await adapter.enqueueMediaDownload({
+      url: "https://youtu.be/demo1",
+      audioFormat: "flac",
+    });
+    expect(ytJob?.stage).toBe("completed");
+    expect(ytJob?.tempVideoDeleted).toBe(true);
+    expect(await adapter.listDownloadJobEvents(ytJob!.id)).toHaveLength(5);
+    expect(await adapter.listLibraryItems()).toHaveLength(1);
+
+    const [driveCancelled] = await adapter.enqueueMediaDownload({
+      url: "https://drive.google.com/file/d/non-video-file/view",
+    });
+    expect(driveCancelled?.stage).toBe("cancelled");
+    expect(driveCancelled?.cancellationReason).toMatch(/não é um vídeo/i);
+    expect(await adapter.listLibraryItems()).toHaveLength(1);
+  });
 });

@@ -48,6 +48,28 @@ const DEMO_LIBRARY_PORT = new InMemoryDesktopLibraryAdapter({
       trackIds: ["m1"],
     },
   ],
+  initialDownloadJobs: [
+    {
+      id: "dl-1",
+      sourceUrl: "https://drive.google.com/file/d/p1/view",
+      sourceProvider: "google-drive",
+      title: "Deep Dive Arquitetura Local",
+      author: "Google Drive",
+      audioFormat: "opus",
+      bitrateKbps: 160,
+      manualCategory: null,
+      stage: "completed",
+      progressPercent: 100,
+      tempVideoPath: "tmp-downloads/dl-1/drive_p1.mp4",
+      tempVideoBytes: 98_566_144,
+      tempVideoDeleted: true,
+      statusMessage: "Áudio salvo e vídeo temporário removido.",
+      cancellationReason: null,
+      resultMediaId: "p1",
+      createdAtEpochMs: 100,
+      updatedAtEpochMs: 200,
+    },
+  ],
 });
 
 const meta: Meta<typeof ArgyDesktopShell> = {

@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::State;
@@ -22,7 +23,7 @@ fn current_epoch_ms() -> i64 {
 
 #[tauri::command]
 pub fn list_library_items(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     filter: Option<MediaLibraryFilter>,
 ) -> ArgyResult<Vec<MediaItem>> {
     db.list_media_items(filter.unwrap_or_default())
@@ -30,7 +31,7 @@ pub fn list_library_items(
 
 #[tauri::command]
 pub fn set_library_item_category(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     media_id: String,
     category: MediaCategory,
 ) -> ArgyResult<MediaItem> {
@@ -38,18 +39,21 @@ pub fn set_library_item_category(
 }
 
 #[tauri::command]
-pub fn delete_library_item(db: State<'_, LibraryDatabase>, media_id: String) -> ArgyResult<()> {
+pub fn delete_library_item(
+    db: State<'_, Arc<LibraryDatabase>>,
+    media_id: String,
+) -> ArgyResult<()> {
     db.delete_media_item(&media_id)
 }
 
 #[tauri::command]
-pub fn get_desktop_settings(db: State<'_, LibraryDatabase>) -> ArgyResult<DesktopAppSettings> {
+pub fn get_desktop_settings(db: State<'_, Arc<LibraryDatabase>>) -> ArgyResult<DesktopAppSettings> {
     db.get_app_settings()
 }
 
 #[tauri::command]
 pub fn save_desktop_settings(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     input: UpdateAppSettingsInput,
 ) -> ArgyResult<DesktopAppSettings> {
     db.update_app_settings(input)
@@ -57,7 +61,7 @@ pub fn save_desktop_settings(
 
 #[tauri::command]
 pub fn create_music_playlist(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     name: String,
 ) -> ArgyResult<PlaylistSummary> {
     let now_ms = current_epoch_ms();
@@ -67,13 +71,15 @@ pub fn create_music_playlist(
 }
 
 #[tauri::command]
-pub fn list_music_playlists(db: State<'_, LibraryDatabase>) -> ArgyResult<Vec<PlaylistSummary>> {
+pub fn list_music_playlists(
+    db: State<'_, Arc<LibraryDatabase>>,
+) -> ArgyResult<Vec<PlaylistSummary>> {
     db.list_playlists()
 }
 
 #[tauri::command]
 pub fn delete_music_playlist(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     playlist_id: String,
 ) -> ArgyResult<()> {
     db.delete_playlist(&playlist_id)
@@ -81,7 +87,7 @@ pub fn delete_music_playlist(
 
 #[tauri::command]
 pub fn add_item_to_music_playlist(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     playlist_id: String,
     media_id: String,
 ) -> ArgyResult<()> {
@@ -90,7 +96,7 @@ pub fn add_item_to_music_playlist(
 
 #[tauri::command]
 pub fn remove_item_from_music_playlist(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     playlist_id: String,
     media_id: String,
 ) -> ArgyResult<()> {
@@ -99,7 +105,7 @@ pub fn remove_item_from_music_playlist(
 
 #[tauri::command]
 pub fn list_music_playlist_items(
-    db: State<'_, LibraryDatabase>,
+    db: State<'_, Arc<LibraryDatabase>>,
     playlist_id: String,
 ) -> ArgyResult<Vec<MediaItem>> {
     db.list_playlist_tracks(&playlist_id)
