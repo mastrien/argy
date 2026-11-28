@@ -18,23 +18,20 @@ export const ReadyState: Story = {
   },
 };
 
-export const EmptyLibraryState: Story = {
+export const EmptyState: Story = {
   args: {
     foundationStatus: "empty",
-    statusDetail: "Nenhum áudio indexado ainda.",
   },
 };
 
-export const LoadingSidecarsState: Story = {
+export const LoadingState: Story = {
   args: {
     foundationStatus: "loading",
-    statusDetail: "Validando yt-dlp, ffmpeg e ffprobe locais.",
   },
 };
 
 export const ErrorState: Story = {
   args: {
     foundationStatus: "error",
-    statusDetail: "Não foi possível localizar o sidecar ffmpeg.",
   },
 };

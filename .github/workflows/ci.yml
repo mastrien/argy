@@ -49,6 +49,9 @@ jobs:
       - name: Typecheck TypeScript
         run: pnpm typecheck
 
+      - name: Build Desktop Frontend Bundle
+        run: pnpm --filter @argy/desktop build
+
       - name: Run Vitest unit tests
         run: pnpm test
 

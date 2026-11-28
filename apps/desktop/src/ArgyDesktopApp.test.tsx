@@ -8,30 +8,28 @@ describe("ArgyDesktopApp", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("renders ready state and toggles between dark and light themes", () => {
+  it("renders completed shell state and toggles between dark and light themes", () => {
     render(<ArgyDesktopApp foundationStatus="ready" />);
 
-    expect(screen.getByText("Desktop pronto")).toBeInTheDocument();
-    const toggle = screen.getByRole("button", { name: "Tema claro" });
+    expect(screen.getByText("Concluído")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", {
+      name: "Alternar para tema claro",
+    });
     fireEvent.click(toggle);
 
     expect(
-      screen.getByRole("button", { name: "Tema escuro" }),
+      screen.getByRole("button", { name: "Alternar para tema escuro" }),
     ).toBeInTheDocument();
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
-  it("renders error state badge and custom detail", () => {
-    render(
-      <ArgyDesktopApp
-        foundationStatus="error"
-        statusDetail="Sidecar ffmpeg indisponível."
-      />,
-    );
+  it("renders Drive validation cancellation notice in error status", () => {
+    render(<ArgyDesktopApp foundationStatus="error" />);
 
-    expect(screen.getByText("Falha de inicialização")).toBeInTheDocument();
     expect(
-      screen.getByText("Sidecar ffmpeg indisponível."),
+      screen.getByText(
+        "Download cancelado: o link do Google Drive não é um vídeo",
+      ),
     ).toBeInTheDocument();
   });
 });
