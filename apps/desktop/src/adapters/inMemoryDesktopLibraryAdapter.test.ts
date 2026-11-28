@@ -84,4 +84,20 @@ describe("InMemoryDesktopLibraryAdapter", () => {
     expect(driveCancelled?.cancellationReason).toMatch(/não é um vídeo/i);
     expect(await adapter.listLibraryItems()).toHaveLength(1);
   });
+
+  it("persists and clamps podcast playback position and rejects unknown ids", async () => {
+    const adapter = new InMemoryDesktopLibraryAdapter({
+      initialItems: SAMPLE_ITEMS,
+    });
+
+    const updated = await adapter.saveMediaPlaybackPosition("p1", 720);
+    expect(updated.lastPositionSeconds).toBe(720);
+
+    const clamped = await adapter.saveMediaPlaybackPosition("p1", 99_999);
+    expect(clamped.lastPositionSeconds).toBe(1850);
+
+    await expect(
+      adapter.saveMediaPlaybackPosition("missing-id", 10),
+    ).rejects.toThrow(/não encontrado/i);
+  });
 });

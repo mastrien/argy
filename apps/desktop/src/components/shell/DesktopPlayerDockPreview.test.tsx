@@ -1,0 +1,132 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { DesktopPlayerDockPreview } from "./DesktopPlayerDockPreview";
+
+describe("DesktopPlayerDockPreview", () => {
+  it("renders music controls with shuffle, queue button, and track stepping", () => {
+    const onToggleShuffle = vi.fn();
+    const onNext = vi.fn();
+    const onPrevious = vi.fn();
+    const onToggleQueueDrawer = vi.fn();
+
+    render(
+      <DesktopPlayerDockPreview
+        isQueueOpen={false}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onSeek={vi.fn()}
+        onTogglePlay={vi.fn()}
+        onToggleQueueDrawer={onToggleQueueDrawer}
+        onToggleShuffle={onToggleShuffle}
+        track={{
+          mediaId: "m1",
+          title: "Midnight Focus",
+          author: "Synth Lab",
+          category: "music",
+          currentSeconds: 30,
+          durationSeconds: 200,
+          isPlaying: true,
+          shuffleEnabled: true,
+          canPrevious: true,
+          canNext: true,
+          queueCount: 4,
+          activePlaylistName: "Trabalho",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Trabalho")).toBeInTheDocument();
+    const shuffleBtn = screen.getByRole("button", {
+      name: "Alternar modo aleatório",
+    });
+    expect(shuffleBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(shuffleBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Próxima faixa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Faixa anterior" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir fila de reprodução" }),
+    );
+
+    expect(onToggleShuffle).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+    expect(onToggleQueueDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders podcast skip buttons (-30/-15/+15/+30), resume badge, and 1x-2x rates", () => {
+    const onSkipSeconds = vi.fn();
+    const onChangePlaybackRate = vi.fn();
+
+    render(
+      <DesktopPlayerDockPreview
+        onChangePlaybackRate={onChangePlaybackRate}
+        onSeek={vi.fn()}
+        onSkipSeconds={onSkipSeconds}
+        onTogglePlay={vi.fn()}
+        track={{
+          mediaId: "p1",
+          title: "Episódio 19",
+          author: "Argy Cast",
+          category: "podcast",
+          currentSeconds: 750,
+          durationSeconds: 2400,
+          isPlaying: false,
+          playbackRate: 1.5,
+          queueCount: 1,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Em 12:30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Velocidade 1.5x" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar 30 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voltar 15 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avançar 15 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avançar 30 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Velocidade 2x" }));
+
+    expect(onSkipSeconds.mock.calls.map((c) => c[0])).toEqual([-30, -15, 15, 30]);
+    expect(onChangePlaybackRate).toHaveBeenCalledWith(2);
+  });
+
+  it("re-applies podcast speed and initial resume position when audio metadata loads", () => {
+    const onAudioLoadedMetadata = vi.fn();
+
+    render(
+      <DesktopPlayerDockPreview
+        onAudioLoadedMetadata={onAudioLoadedMetadata}
+        onSeek={vi.fn()}
+        onTogglePlay={vi.fn()}
+        track={{
+          mediaId: "p1",
+          title: "Episódio 22",
+          author: "Argy Cast",
+          category: "podcast",
+          currentSeconds: 420,
+          durationSeconds: 2400,
+          isPlaying: false,
+          playbackRate: 1.75,
+          playableSrc: "asset://localhost/p1.opus",
+          queueCount: 1,
+        }}
+      />,
+    );
+
+    const audio = document.querySelector("audio");
+    expect(audio).not.toBeNull();
+    if (!audio) {
+      throw new Error("Audio element not rendered");
+    }
+
+    fireEvent(audio, new Event("loadedmetadata"));
+
+    expect(audio.playbackRate).toBe(1.75);
+    expect(audio.currentTime).toBe(420);
+    expect(onAudioLoadedMetadata).toHaveBeenCalledTimes(1);
+  });
+});

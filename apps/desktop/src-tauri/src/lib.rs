@@ -11,6 +11,7 @@ mod google_drive_probe;
 mod library_commands;
 mod library_repository;
 mod media_domain;
+mod playback_repository;
 mod playlist_repository;
 mod runtime_health;
 mod sidecar_runner;
@@ -53,6 +54,21 @@ pub fn run() -> Result<(), tauri::Error> {
                 LibraryDatabase::open(&db_path, &default_output_dir)
                     .map_err(|err| std::io::Error::other(err.to_string()))?,
             );
+            let settings = database
+                .get_app_settings()
+                .map_err(|err| std::io::Error::other(err.to_string()))?;
+            let asset_scope = app.asset_protocol_scope();
+            asset_scope.allow_directory(&covers_root, true)?;
+            asset_scope.allow_directory(&default_output_dir, true)?;
+            asset_scope.allow_directory(std::path::Path::new(&settings.output_directory), true)?;
+            if let Ok(existing_items) = database.list_media_items(MediaLibraryFilter::default()) {
+                for item in existing_items {
+                    let _ = asset_scope.allow_file(std::path::Path::new(&item.file_path));
+                    if let Some(cover) = &item.cover_art_path {
+                        let _ = asset_scope.allow_file(std::path::Path::new(cover));
+                    }
+                }
+            }
             app.manage(database);
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,
@@ -68,6 +84,7 @@ pub fn run() -> Result<(), tauri::Error> {
             library_commands::delete_library_item,
             library_commands::get_desktop_settings,
             library_commands::save_desktop_settings,
+            library_commands::save_media_playback_position,
             library_commands::create_music_playlist,
             library_commands::list_music_playlists,
             library_commands::delete_music_playlist,

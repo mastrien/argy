@@ -25,15 +25,19 @@ function mapStatusToShellPreview(
 }
 
 export function ArgyDesktopApp({
-  foundationStatus = "ready",
+  foundationStatus,
   syncDocumentTheme = true,
 }: ArgyDesktopAppProps) {
+  const previewState = foundationStatus
+    ? mapStatusToShellPreview(foundationStatus)
+    : undefined;
+
   return (
     <ThemeModeProvider syncDocumentElement={syncDocumentTheme}>
       <ArgyDesktopShell
-        activeDownloadsCount={foundationStatus === "loading" ? 1 : 0}
+        activeDownloadsCount={foundationStatus === "loading" ? 1 : undefined}
         initialSection="downloads"
-        previewState={mapStatusToShellPreview(foundationStatus)}
+        previewState={previewState}
       />
     </ThemeModeProvider>
   );

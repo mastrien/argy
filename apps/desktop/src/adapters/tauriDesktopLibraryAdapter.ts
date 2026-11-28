@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type {
   DownloadJobAuditEvent,
   DownloadJobRecord,
@@ -22,6 +22,14 @@ export function isTauriRuntimeAvailable(): boolean {
   );
 }
 
+export function resolvePlayableMediaSrc(filePath: string): string | null {
+  const trimmed = filePath.trim();
+  if (!trimmed || !isTauriRuntimeAvailable()) {
+    return null;
+  }
+  return convertFileSrc(trimmed);
+}
+
 export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
   async listLibraryItems(
     filter?: MediaLibraryFilterInput,
@@ -38,6 +46,16 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
     return invoke<LibraryMediaItem>("set_library_item_category", {
       mediaId,
       category,
+    });
+  }
+
+  async saveMediaPlaybackPosition(
+    mediaId: string,
+    positionSeconds: number,
+  ): Promise<LibraryMediaItem> {
+    return invoke<LibraryMediaItem>("save_media_playback_position", {
+      mediaId,
+      positionSeconds: Math.max(0, Math.floor(positionSeconds)),
     });
   }
 

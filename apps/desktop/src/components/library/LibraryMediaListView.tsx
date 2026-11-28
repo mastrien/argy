@@ -1,4 +1,14 @@
-import { Disc3, HardDrive, Mic, Play, Plus, Search, Trash2, Youtube } from "lucide-react";
+import {
+  Disc3,
+  HardDrive,
+  ListPlus,
+  Mic,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Youtube,
+} from "lucide-react";
 import { useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothAnimatedTabs } from "@/components/smoothui/SmoothAnimatedTabs";
@@ -19,6 +29,7 @@ export interface LibraryMediaListViewProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   onPlayItem: (item: LibraryMediaItem) => void;
+  onEnqueueItem?: (item: LibraryMediaItem) => void;
   onChangeCategory: (mediaId: string, nextCategory: MediaCategory) => void;
   onDeleteItem: (mediaId: string) => void;
   onAddToPlaylist?: (playlistId: string, mediaId: string) => void;
@@ -31,6 +42,7 @@ export function LibraryMediaListView({
   isLoading = false,
   errorMessage = null,
   onPlayItem,
+  onEnqueueItem,
   onChangeCategory,
   onDeleteItem,
   onAddToPlaylist,
@@ -182,6 +194,18 @@ export function LibraryMediaListView({
                   >
                     Reproduzir
                   </SmoothButton>
+
+                  {onEnqueueItem ? (
+                    <SmoothButton
+                      aria-label={`Adicionar ${item.title} à fila`}
+                      onClick={() => onEnqueueItem(item)}
+                      prefix={<ListPlus />}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Na fila
+                    </SmoothButton>
+                  ) : null}
 
                   <SmoothButton
                     onClick={() => onChangeCategory(item.id, nextCategory)}

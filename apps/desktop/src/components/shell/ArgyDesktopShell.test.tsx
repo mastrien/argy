@@ -247,4 +247,96 @@ describe("ArgyDesktopShell", () => {
     );
     expect(onSeekTrack).toHaveBeenCalledWith(1500);
   });
+
+  it("plays a playlist queue with shuffle and queue drawer removal", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: [
+        ...SEED_ITEMS,
+        {
+          id: "m2",
+          title: "Synth Horizon",
+          author: "Wave Two",
+          sourceUrl: "https://youtu.be/m2",
+          sourceProvider: "youtube",
+          durationSeconds: 210,
+          category: "music",
+          isCategoryManual: false,
+          audioFormat: "flac",
+          bitrateKbps: 320,
+          filePath: "C:/Argy/m2.flac",
+          coverArtPath: null,
+          lastPositionSeconds: 0,
+          createdAtEpochMs: 150,
+        },
+      ],
+      initialPlaylists: [
+        {
+          id: "pl-1",
+          name: "Foco Noturno",
+          createdAtEpochMs: 100,
+          trackIds: ["m1", "m2"],
+        },
+      ],
+    });
+
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="playlists" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    expect(await screen.findByText("Synth Horizon")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reproduzir playlist" }),
+    );
+
+    expect(screen.getByText("Fila (2)")).toBeInTheDocument();
+    expect(screen.getAllByText("Foco Noturno").length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Alternar modo aleatório" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Alternar modo aleatório" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir fila de reprodução" }),
+    );
+    expect(screen.getByLabelText("Fila de reprodução")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover Synth Horizon da fila" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remover Synth Horizon da fila" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("resumes podcast from saved position, skips +30s, switches speed to 1.5x, and persists", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+    });
+    const saveSpy = vi.spyOn(libraryPort, "saveMediaPlaybackPosition");
+
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="podcasts" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    expect(await screen.findByText("Podcast Local-First")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reproduzir" }));
+
+    expect(screen.getByText("Em 05:20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avançar 30 segundos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Velocidade 1.5x" }));
+
+    expect(screen.getByText("Em 05:50")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Velocidade 1.5x" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith("p1", 350);
+    });
+  });
 });

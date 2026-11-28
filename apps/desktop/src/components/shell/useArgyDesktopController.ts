@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_IN_MEMORY_SETTINGS } from "@/adapters/inMemoryDesktopLibraryAdapter";
-import type { PreviewPlayerTrack } from "@/components/shell/DesktopPlayerDockPreview";
 import {
   countActiveDownloadJobs,
   type DownloadJobAuditEvent,
@@ -16,21 +15,6 @@ import type {
   PlaylistSummary,
 } from "@/domain/mediaCategorization";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
-
-export function mapMediaItemToPreviewTrack(
-  item: LibraryMediaItem,
-): PreviewPlayerTrack {
-  return {
-    title: item.title,
-    author: item.author,
-    category: item.category,
-    currentSeconds: item.lastPositionSeconds,
-    durationSeconds: item.durationSeconds,
-    isPlaying: true,
-    playbackRate: item.category === "podcast" ? 1.5 : undefined,
-    shuffleEnabled: item.category === "music" ? false : undefined,
-  };
-}
 
 export function useArgyDesktopController(
   port: DesktopLibraryPort,
@@ -65,9 +49,15 @@ export function useArgyDesktopController(
     MediaCategory | undefined
   >(undefined);
   const [isEnqueuingDownload, setIsEnqueuingDownload] = useState(false);
-  const [selectedDockTrack, setSelectedDockTrack] = useState<
-    PreviewPlayerTrack | undefined
-  >(undefined);
+
+  const updateLibraryItemInPlace = useCallback((updatedItem: LibraryMediaItem) => {
+    setLibraryItems((previous) =>
+      previous.map((item) => (item.id === updatedItem.id ? updatedItem : item)),
+    );
+    setPlaylistTracks((previous) =>
+      previous.map((item) => (item.id === updatedItem.id ? updatedItem : item)),
+    );
+  }, []);
 
   const syncPlaylistTracks = useCallback(
     async (playlistId: string | null) => {
@@ -257,12 +247,11 @@ export function useArgyDesktopController(
     playlists,
     playlistTracks,
     runLibraryMutation,
-    selectedDockTrack,
     selectedPlaylistId,
     setDownloadBitrate,
     setDownloadCategoryOverride,
     setDownloadFormat,
-    setSelectedDockTrack,
+    updateLibraryItemInPlace,
     settings,
     settingsError,
     settingsStatus,
