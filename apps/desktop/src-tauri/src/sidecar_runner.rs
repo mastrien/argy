@@ -1,0 +1,253 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Deserialize;
+
+use crate::error::{ArgyError, ArgyResult};
+use crate::ffmpeg_args_builder::{
+    build_ffmpeg_audio_conversion_args, build_ffmpeg_frame_cover_args, build_ffprobe_inspect_args,
+    build_yt_dlp_playlist_probe_args, build_yt_dlp_temp_video_download_args, AudioConversionSpec,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YoutubeProbedEntry {
+    pub url: String,
+    pub title: String,
+    pub author: String,
+    pub duration_seconds: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadedTempVideo {
+    pub video_path: PathBuf,
+    pub cover_jpg_path: Option<PathBuf>,
+    pub bytes: u64,
+    pub title: String,
+    pub author: String,
+    pub duration_seconds: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProbedLocalVideo {
+    pub has_video_stream: bool,
+    pub duration_seconds: u64,
+}
+
+pub trait MediaToolsDriver: Send + Sync {
+    fn probe_youtube_entries(&self, url: &str) -> ArgyResult<Vec<YoutubeProbedEntry>>;
+    fn download_youtube_temp_video(
+        &self,
+        video_url: &str,
+        staging_dir: &Path,
+    ) -> ArgyResult<DownloadedTempVideo>;
+    fn probe_local_video(&self, video_path: &Path) -> ArgyResult<ProbedLocalVideo>;
+    fn extract_frame_cover(
+        &self,
+        video_path: &Path,
+        cover_jpg_path: &Path,
+    ) -> ArgyResult<Option<PathBuf>>;
+    fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()>;
+}
+
+pub struct SidecarCommandDriver;
+
+fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
+    let exe_suffix = if cfg!(windows) { ".exe" } else { "" };
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(dir) = current_exe.parent() {
+            let sibling = dir.join(format!("{tool_name}{exe_suffix}"));
+            if sibling.metadata().is_ok_and(|m| m.len() > 1024) {
+                return Ok(sibling);
+            }
+        }
+    }
+    let manifest_binaries = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+    if let Ok(entries) = std::fs::read_dir(&manifest_binaries) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(tool_name) && entry.metadata().is_ok_and(|m| m.len() > 1024) {
+                return Ok(entry.path());
+            }
+        }
+    }
+    let path_bin = PathBuf::from(format!("{tool_name}{exe_suffix}"));
+    if Command::new(&path_bin).arg("--version").output().is_ok() {
+        return Ok(path_bin);
+    }
+    Err(ArgyError::SidecarUnavailable(format!(
+        "Binário real '{tool_name}' não encontrado. Execute `pnpm sidecars:fetch` para provisionar yt-dlp/ffmpeg."
+    )))
+}
+
+fn run_checked(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
+    let output = Command::new(bin).args(args).output().map_err(|err| {
+        ArgyError::SidecarUnavailable(format!("Falha ao executar {label}: {err}"))
+    })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(ArgyError::Internal(format!(
+            "{label} falhou: {}",
+            stderr.trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[derive(Deserialize)]
+struct YtDlpJson {
+    title: Option<String>,
+    uploader: Option<String>,
+    channel: Option<String>,
+    duration: Option<f64>,
+    webpage_url: Option<String>,
+    url: Option<String>,
+    id: Option<String>,
+    entries: Option<Vec<YtDlpJson>>,
+}
+
+#[derive(Deserialize)]
+struct FfprobeJson {
+    format: Option<FfprobeFormat>,
+    streams: Option<Vec<FfprobeStream>>,
+}
+#[derive(Deserialize)]
+struct FfprobeFormat {
+    duration: Option<String>,
+}
+#[derive(Deserialize)]
+struct FfprobeStream {
+    codec_type: Option<String>,
+}
+
+impl MediaToolsDriver for SidecarCommandDriver {
+    fn probe_youtube_entries(&self, url: &str) -> ArgyResult<Vec<YoutubeProbedEntry>> {
+        let ytdlp = resolve_executable("yt-dlp")?;
+        let stdout = run_checked(
+            &ytdlp,
+            &build_yt_dlp_playlist_probe_args(url),
+            "yt-dlp probe",
+        )?;
+        let root: YtDlpJson = serde_json::from_str(&stdout)
+            .map_err(|err| ArgyError::Internal(format!("JSON inválido do yt-dlp: {err}")))?;
+        if let Some(entries) = root.entries {
+            let mut out = Vec::new();
+            for entry in entries {
+                let entry_url = entry
+                    .webpage_url
+                    .or(entry.url)
+                    .or_else(|| {
+                        entry
+                            .id
+                            .map(|id| format!("https://www.youtube.com/watch?v={id}"))
+                    })
+                    .unwrap_or_else(|| url.to_string());
+                out.push(YoutubeProbedEntry {
+                    url: entry_url,
+                    title: entry.title.unwrap_or_else(|| "Vídeo YouTube".to_string()),
+                    author: entry
+                        .uploader
+                        .or(entry.channel)
+                        .unwrap_or_else(|| "YouTube".to_string()),
+                    duration_seconds: entry.duration.map(|d| d.max(0.0) as u64).unwrap_or(0),
+                });
+            }
+            return Ok(out);
+        }
+        Ok(vec![YoutubeProbedEntry {
+            url: root.webpage_url.unwrap_or_else(|| url.to_string()),
+            title: root.title.unwrap_or_else(|| "Vídeo YouTube".to_string()),
+            author: root
+                .uploader
+                .or(root.channel)
+                .unwrap_or_else(|| "YouTube".to_string()),
+            duration_seconds: root.duration.map(|d| d.max(0.0) as u64).unwrap_or(0),
+        }])
+    }
+
+    fn download_youtube_temp_video(
+        &self,
+        video_url: &str,
+        staging_dir: &Path,
+    ) -> ArgyResult<DownloadedTempVideo> {
+        let ytdlp = resolve_executable("yt-dlp")?;
+        std::fs::create_dir_all(staging_dir)?;
+        let template = staging_dir.join("temp_media.%(ext)s");
+        run_checked(
+            &ytdlp,
+            &build_yt_dlp_temp_video_download_args(video_url, &template),
+            "yt-dlp download",
+        )?;
+
+        let mut video_path: Option<PathBuf> = None;
+        let mut cover_path: Option<PathBuf> = None;
+        for entry in std::fs::read_dir(staging_dir)?.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("jpg") {
+                cover_path = Some(path);
+            } else if path.is_file() {
+                video_path = Some(path);
+            }
+        }
+        let resolved_video = video_path.ok_or_else(|| {
+            ArgyError::Internal("Vídeo temporário não gerado pelo yt-dlp.".into())
+        })?;
+        let bytes = resolved_video.metadata()?.len();
+        let probed = self.probe_local_video(&resolved_video)?;
+        Ok(DownloadedTempVideo {
+            video_path: resolved_video,
+            cover_jpg_path: cover_path,
+            bytes,
+            title: "Vídeo YouTube".to_string(),
+            author: "YouTube".to_string(),
+            duration_seconds: probed.duration_seconds,
+        })
+    }
+
+    fn probe_local_video(&self, video_path: &Path) -> ArgyResult<ProbedLocalVideo> {
+        let ffprobe = resolve_executable("ffprobe")?;
+        let stdout = run_checked(&ffprobe, &build_ffprobe_inspect_args(video_path), "ffprobe")?;
+        let parsed: FfprobeJson = serde_json::from_str(&stdout)
+            .map_err(|err| ArgyError::Internal(format!("Saída ffprobe inválida: {err}")))?;
+        let has_video = parsed
+            .streams
+            .unwrap_or_default()
+            .iter()
+            .any(|s| s.codec_type.as_deref() == Some("video"));
+        let duration = parsed
+            .format
+            .and_then(|f| f.duration)
+            .and_then(|d| d.parse::<f64>().ok())
+            .map(|d| d.max(0.0) as u64)
+            .unwrap_or(0);
+        Ok(ProbedLocalVideo {
+            has_video_stream: has_video,
+            duration_seconds: duration,
+        })
+    }
+
+    fn extract_frame_cover(
+        &self,
+        video_path: &Path,
+        cover_jpg_path: &Path,
+    ) -> ArgyResult<Option<PathBuf>> {
+        let ffmpeg = resolve_executable("ffmpeg")?;
+        let args = build_ffmpeg_frame_cover_args(video_path, cover_jpg_path);
+        if run_checked(&ffmpeg, &args, "ffmpeg cover").is_ok() && cover_jpg_path.exists() {
+            return Ok(Some(cover_jpg_path.to_path_buf()));
+        }
+        Ok(None)
+    }
+
+    fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()> {
+        let ffmpeg = resolve_executable("ffmpeg")?;
+        if let Some(parent) = spec.output_audio_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        run_checked(
+            &ffmpeg,
+            &build_ffmpeg_audio_conversion_args(spec),
+            "ffmpeg convert",
+        )?;
+        Ok(())
+    }
+}

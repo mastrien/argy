@@ -51,6 +51,39 @@ pub fn initialize_sqlite_schema(
             default_audio_format TEXT NOT NULL,
             default_bitrate_kbps INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS download_jobs (
+            id TEXT PRIMARY KEY,
+            source_url TEXT NOT NULL,
+            source_provider TEXT NOT NULL,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            audio_format TEXT NOT NULL,
+            bitrate_kbps INTEGER NOT NULL,
+            manual_category TEXT,
+            stage TEXT NOT NULL,
+            progress_percent INTEGER NOT NULL DEFAULT 0,
+            temp_video_path TEXT,
+            temp_video_bytes INTEGER,
+            temp_video_deleted INTEGER NOT NULL DEFAULT 0,
+            status_message TEXT NOT NULL,
+            cancellation_reason TEXT,
+            result_media_id TEXT,
+            created_at_epoch_ms INTEGER NOT NULL,
+            updated_at_epoch_ms INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_download_jobs_created
+            ON download_jobs (created_at_epoch_ms DESC);
+
+        CREATE TABLE IF NOT EXISTS download_job_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at_epoch_ms INTEGER NOT NULL,
+            FOREIGN KEY (job_id) REFERENCES download_jobs(id) ON DELETE CASCADE
+        );
         ",
     )?;
 

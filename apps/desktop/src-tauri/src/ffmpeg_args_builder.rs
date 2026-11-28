@@ -1,0 +1,164 @@
+use std::path::PathBuf;
+
+use crate::media_domain::AudioOutputFormat;
+
+#[derive(Debug, Clone)]
+pub struct AudioConversionSpec {
+    pub input_video_path: PathBuf,
+    pub output_audio_path: PathBuf,
+    pub cover_jpg_path: Option<PathBuf>,
+    pub title: String,
+    pub author: String,
+    pub audio_format: AudioOutputFormat,
+    pub bitrate_kbps: u16,
+}
+
+pub fn build_yt_dlp_playlist_probe_args(url: &str) -> Vec<String> {
+    vec![
+        "--dump-single-json".to_string(),
+        "--flat-playlist".to_string(),
+        "--no-warnings".to_string(),
+        url.to_string(),
+    ]
+}
+
+pub fn build_yt_dlp_temp_video_download_args(
+    url: &str,
+    output_template: &std::path::Path,
+) -> Vec<String> {
+    vec![
+        "--no-playlist".to_string(),
+        "--no-warnings".to_string(),
+        "-f".to_string(),
+        "bv*+ba/b".to_string(),
+        "--write-thumbnail".to_string(),
+        "--convert-thumbnails".to_string(),
+        "jpg".to_string(),
+        "-o".to_string(),
+        output_template.to_string_lossy().into_owned(),
+        url.to_string(),
+    ]
+}
+
+pub fn build_ffprobe_inspect_args(video_path: &std::path::Path) -> Vec<String> {
+    vec![
+        "-v".to_string(),
+        "error".to_string(),
+        "-show_entries".to_string(),
+        "format=duration:stream=codec_type".to_string(),
+        "-of".to_string(),
+        "json".to_string(),
+        video_path.to_string_lossy().into_owned(),
+    ]
+}
+
+pub fn build_ffmpeg_frame_cover_args(
+    video_path: &std::path::Path,
+    cover_jpg_path: &std::path::Path,
+) -> Vec<String> {
+    vec![
+        "-y".to_string(),
+        "-ss".to_string(),
+        "00:00:01".to_string(),
+        "-i".to_string(),
+        video_path.to_string_lossy().into_owned(),
+        "-frames:v".to_string(),
+        "1".to_string(),
+        "-q:v".to_string(),
+        "2".to_string(),
+        cover_jpg_path.to_string_lossy().into_owned(),
+    ]
+}
+
+pub fn build_ffmpeg_audio_conversion_args(spec: &AudioConversionSpec) -> Vec<String> {
+    let mut args = vec![
+        "-y".to_string(),
+        "-i".to_string(),
+        spec.input_video_path.to_string_lossy().into_owned(),
+    ];
+
+    let has_cover = spec.cover_jpg_path.as_ref().is_some_and(|p| p.exists())
+        && spec.audio_format != AudioOutputFormat::Opus;
+
+    if let (true, Some(cover)) = (has_cover, &spec.cover_jpg_path) {
+        args.push("-i".to_string());
+        args.push(cover.to_string_lossy().into_owned());
+        args.extend([
+            "-map".to_string(),
+            "0:a:0".to_string(),
+            "-map".to_string(),
+            "1:0".to_string(),
+            "-c:v".to_string(),
+            "mjpeg".to_string(),
+            "-disposition:v".to_string(),
+            "attached_pic".to_string(),
+        ]);
+    } else {
+        args.push("-vn".to_string());
+    }
+
+    let bitrate = format!("{}k", spec.bitrate_kbps);
+    match spec.audio_format {
+        AudioOutputFormat::Mp3 => {
+            args.extend(["-c:a".into(), "libmp3lame".into(), "-b:a".into(), bitrate]);
+            if has_cover {
+                args.extend(["-id3v2_version".into(), "3".into()]);
+            }
+        }
+        AudioOutputFormat::M4a => {
+            args.extend(["-c:a".into(), "aac".into(), "-b:a".into(), bitrate]);
+        }
+        AudioOutputFormat::Opus => {
+            args.extend(["-c:a".into(), "libopus".into(), "-b:a".into(), bitrate]);
+        }
+        AudioOutputFormat::Flac => {
+            args.extend(["-c:a".into(), "flac".into()]);
+        }
+    }
+
+    args.extend([
+        "-metadata".to_string(),
+        format!("title={}", spec.title),
+        "-metadata".to_string(),
+        format!("artist={}", spec.author),
+        spec.output_audio_path.to_string_lossy().into_owned(),
+    ]);
+
+    args
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{build_ffmpeg_audio_conversion_args, AudioConversionSpec};
+    use crate::media_domain::AudioOutputFormat;
+
+    #[test]
+    fn builds_flac_lossless_and_mp3_bitrate_commands_with_metadata() {
+        let mp3 = build_ffmpeg_audio_conversion_args(&AudioConversionSpec {
+            input_video_path: PathBuf::from("tmp.mp4"),
+            output_audio_path: PathBuf::from("out.mp3"),
+            cover_jpg_path: None,
+            title: "Minha Faixa".into(),
+            author: "Autor".into(),
+            audio_format: AudioOutputFormat::Mp3,
+            bitrate_kbps: 320,
+        });
+        assert!(mp3.windows(2).any(|w| w == ["libmp3lame", "-b:a"]));
+        assert!(mp3.contains(&"320k".to_string()));
+        assert!(mp3.contains(&"title=Minha Faixa".to_string()));
+
+        let flac = build_ffmpeg_audio_conversion_args(&AudioConversionSpec {
+            input_video_path: PathBuf::from("tmp.mp4"),
+            output_audio_path: PathBuf::from("out.flac"),
+            cover_jpg_path: None,
+            title: "Lossless".into(),
+            author: "Autor".into(),
+            audio_format: AudioOutputFormat::Flac,
+            bitrate_kbps: 320,
+        });
+        assert!(flac.contains(&"flac".to_string()));
+        assert!(!flac.contains(&"-b:a".to_string()));
+    }
+}

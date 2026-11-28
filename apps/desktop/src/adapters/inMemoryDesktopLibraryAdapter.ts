@@ -1,3 +1,8 @@
+import type {
+  DownloadJobAuditEvent,
+  DownloadJobRecord,
+  EnqueueDownloadInput,
+} from "@/domain/downloadJobModel";
 import {
   type DesktopAppSettings,
   filterLibraryMediaItems,
@@ -9,6 +14,7 @@ import type {
   DesktopLibraryPort,
   MediaLibraryFilterInput,
 } from "@/services/desktopLibraryPort";
+import { InMemoryDownloadQueueState } from "./inMemoryDownloadQueueState";
 
 export const DEFAULT_IN_MEMORY_SETTINGS: DesktopAppSettings = {
   outputDirectory: "C:/Argy/Audio",
@@ -25,6 +31,7 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     trackIds: string[];
   }>;
   private settings: DesktopAppSettings;
+  private downloadQueue: InMemoryDownloadQueueState;
   private nextPlaylistSeq = 1;
 
   constructor(options?: {
@@ -36,6 +43,7 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
       trackIds: string[];
     }[];
     initialSettings?: DesktopAppSettings;
+    initialDownloadJobs?: readonly DownloadJobRecord[];
   }) {
     this.items = [...(options?.initialItems ?? [])];
     this.playlists = (options?.initialPlaylists ?? []).map((pl) => ({
@@ -43,6 +51,9 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
       trackIds: [...pl.trackIds],
     }));
     this.settings = { ...(options?.initialSettings ?? DEFAULT_IN_MEMORY_SETTINGS) };
+    this.downloadQueue = new InMemoryDownloadQueueState(
+      options?.initialDownloadJobs,
+    );
   }
 
   async listLibraryItems(
@@ -94,10 +105,7 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     if (trimmedDir.length === 0) {
       throw new Error("A pasta de saída não pode estar vazia.");
     }
-    this.settings = {
-      ...nextSettings,
-      outputDirectory: trimmedDir,
-    };
+    this.settings = { ...nextSettings, outputDirectory: trimmedDir };
     return { ...this.settings };
   }
 
@@ -163,5 +171,23 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     return playlist.trackIds
       .map((id) => byId.get(id))
       .filter((item): item is LibraryMediaItem => item !== undefined);
+  }
+
+  async enqueueMediaDownload(
+    input: EnqueueDownloadInput,
+  ): Promise<DownloadJobRecord[]> {
+    return this.downloadQueue.enqueue(input, this.settings, (newItem) => {
+      this.items.unshift(newItem);
+    });
+  }
+
+  async listDownloadJobs(): Promise<DownloadJobRecord[]> {
+    return this.downloadQueue.listJobs();
+  }
+
+  async listDownloadJobEvents(
+    jobId: string,
+  ): Promise<DownloadJobAuditEvent[]> {
+    return this.downloadQueue.listEvents(jobId);
   }
 }

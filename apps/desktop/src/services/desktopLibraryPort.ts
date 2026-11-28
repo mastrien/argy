@@ -1,4 +1,9 @@
 import type {
+  DownloadJobAuditEvent,
+  DownloadJobRecord,
+  EnqueueDownloadInput,
+} from "@/domain/downloadJobModel";
+import type {
   DesktopAppSettings,
   LibraryMediaItem,
   MediaCategory,
@@ -30,4 +35,7 @@ export interface DesktopLibraryPort {
     mediaId: string,
   ): Promise<void>;
   listMusicPlaylistItems(playlistId: string): Promise<LibraryMediaItem[]>;
+  enqueueMediaDownload(input: EnqueueDownloadInput): Promise<DownloadJobRecord[]>;
+  listDownloadJobs(): Promise<DownloadJobRecord[]>;
+  listDownloadJobEvents(jobId: string): Promise<DownloadJobAuditEvent[]>;
 }
