@@ -36,4 +36,26 @@ describe("InMemoryDesktopUpdaterAdapter", () => {
       /Nenhuma atualização disponível/i,
     );
   });
+
+  it("returns null when candidate version is equal to or older than currentVersion", async () => {
+    const sameVersion = new InMemoryDesktopUpdaterAdapter({
+      availableUpdate: {
+        currentVersion: "0.1.0",
+        availableVersion: "0.1.0",
+        releaseNotes: null,
+        publishedAt: null,
+      },
+    });
+    const olderVersion = new InMemoryDesktopUpdaterAdapter({
+      availableUpdate: {
+        currentVersion: "0.2.0",
+        availableVersion: "0.1.9",
+        releaseNotes: null,
+        publishedAt: null,
+      },
+    });
+
+    expect(await sameVersion.checkForAppUpdate()).toBeNull();
+    expect(await olderVersion.checkForAppUpdate()).toBeNull();
+  });
 });

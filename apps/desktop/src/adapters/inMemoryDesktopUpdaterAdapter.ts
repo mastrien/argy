@@ -1,4 +1,7 @@
-import type { DesktopUpdateInfo } from "@/domain/desktopUpdateModel";
+import {
+  type DesktopUpdateInfo,
+  isNewerSemanticVersion,
+} from "@/domain/desktopUpdateModel";
 import type {
   DesktopUpdaterPort,
   UpdateDownloadProgressHandler,
@@ -32,7 +35,16 @@ export class InMemoryDesktopUpdaterAdapter implements DesktopUpdaterPort {
     if (this.checkError) {
       throw this.checkError;
     }
-    return this.availableUpdate ? { ...this.availableUpdate } : null;
+    if (
+      !this.availableUpdate ||
+      !isNewerSemanticVersion(
+        this.availableUpdate.currentVersion,
+        this.availableUpdate.availableVersion,
+      )
+    ) {
+      return null;
+    }
+    return { ...this.availableUpdate };
   }
 
   async downloadAndInstallAppUpdate(
