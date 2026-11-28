@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { InMemoryDesktopUpdaterAdapter } from "./adapters/inMemoryDesktopUpdaterAdapter";
 import { ArgyDesktopApp } from "./ArgyDesktopApp";
 
 describe("ArgyDesktopApp", () => {
@@ -43,5 +44,36 @@ describe("ArgyDesktopApp", () => {
     expect(
       await screen.findByLabelText("Formato do próximo download"),
     ).toBeInTheDocument();
+  });
+
+  it("notifies the user with an Atualizar button when a new version is available and installs on click", async () => {
+    const updaterPort = new InMemoryDesktopUpdaterAdapter({
+      availableUpdate: {
+        currentVersion: "0.1.0",
+        availableVersion: "0.2.0",
+        releaseNotes: "Atualização com correções do player.",
+        publishedAt: "2026-11-28T20:00:00Z",
+      },
+    });
+
+    render(<ArgyDesktopApp updaterPort={updaterPort} />);
+
+    expect(
+      await screen.findByText("Atualização disponível para o Argy Desktop"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    expect(
+      await screen.findByText("Atualização pronta para reiniciar"),
+    ).toBeInTheDocument();
+    expect(updaterPort.installCalls).toBe(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reiniciar para concluir" }),
+    );
+    await waitFor(() => {
+      expect(updaterPort.relaunchCalls).toBe(1);
+    });
   });
 });

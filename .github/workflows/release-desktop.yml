@@ -1,0 +1,118 @@
+name: Release Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Release Argy Desktop (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch real Windows sidecars (yt-dlp, ffmpeg, ffprobe)
+        run: pnpm sidecars:fetch
+
+      - name: Run full verification gates before packaging
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build:storybook
+
+      - name: Run Rust formatting, Clippy, and unit tests
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Detect signing secret availability
+        id: check-signing
+        env:
+          SIGNING_KEY_CANDIDATE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_KEY_CANDIDATE)) {
+            "has_key=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          } else {
+            "has_key=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+
+      - name: Validate signing key availability for tag releases
+        if: startsWith(github.ref, 'refs/tags/v') && steps.check-signing.outputs.has_key != 'true'
+        shell: pwsh
+        run: |
+          Write-Error "Secret TAURI_SIGNING_PRIVATE_KEY is required to sign Tauri updater bundles on tag releases."
+          exit 1
+
+      - name: Build and publish signed Windows release via Tauri Action
+        if: startsWith(github.ref, 'refs/tags/v') && steps.check-signing.outputs.has_key == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: v__VERSION__
+          releaseName: Argy Desktop v__VERSION__
+          releaseBody: |
+            Instalador oficial do **Argy Desktop** para Windows com sidecars (`yt-dlp`, `ffmpeg`, `ffprobe`) e manifesto `latest.json` assinado para atualizações in-app.
+          releaseDraft: false
+          prerelease: false
+
+      - name: Dry-run Windows bundle on workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          HAS_KEY: ${{ steps.check-signing.outputs.has_key }}
+        shell: pwsh
+        run: |
+          if ($env:HAS_KEY -eq 'true') {
+            pnpm --filter @argy/desktop tauri build
+          } else {
+            $dryRunConfig = Join-Path $env:RUNNER_TEMP "argy-dry-run-tauri.json"
+            Set-Content -Path $dryRunConfig -Value '{"bundle":{"createUpdaterArtifacts":false}}' -Encoding UTF8
+            pnpm --filter @argy/desktop tauri build --config $dryRunConfig
+          }
+
+      - name: Upload Windows installers from workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: argy-desktop-windows-installers
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe

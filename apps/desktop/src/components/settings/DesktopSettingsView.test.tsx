@@ -55,4 +55,24 @@ describe("DesktopSettingsView", () => {
       screen.getByRole("button", { name: "Salvar configurações" }),
     ).toBeDisabled();
   });
+
+  it("triggers manual update check callback from settings when provided", () => {
+    const onCheckForUpdates = vi.fn();
+    render(
+      <DesktopSettingsView
+        onCheckForUpdates={onCheckForUpdates}
+        onSaveSettings={vi.fn()}
+        settings={{
+          outputDirectory: "C:/Argy/Audio",
+          defaultAudioFormat: "mp3",
+          defaultBitrateKbps: 320,
+        }}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar atualizações" }),
+    );
+    expect(onCheckForUpdates).toHaveBeenCalledTimes(1);
+  });
 });

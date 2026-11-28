@@ -29,6 +29,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["msi", "nsis"],
     "icon": [
       "icons/32x32.png",
@@ -41,5 +42,16 @@
       "binaries/ffmpeg",
       "binaries/ffprobe"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCREM4M0Y2Qjk4QzY3MkQKUldRdFo0eTU5b1BjKzBGRkNBT25kZU5NWXFpUCs2emRlTTE2MU4wT0FONWQxK0VLRjBSSklZSDEK",
+      "endpoints": [
+        "https://github.com/mastrien/argy/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { FolderOpen, Save } from "lucide-react";
+import { FolderOpen, RefreshCw, Save } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
@@ -15,7 +15,9 @@ export interface DesktopSettingsViewProps {
   isSaving?: boolean;
   saveStatus?: "idle" | "saved" | "error";
   errorMessage?: string | null;
+  isCheckingUpdates?: boolean;
   onSaveSettings: (nextSettings: DesktopAppSettings) => void;
+  onCheckForUpdates?: () => void;
 }
 
 export function DesktopSettingsView({
@@ -23,7 +25,9 @@ export function DesktopSettingsView({
   isSaving = false,
   saveStatus = "idle",
   errorMessage = null,
+  isCheckingUpdates = false,
   onSaveSettings,
+  onCheckForUpdates,
 }: DesktopSettingsViewProps) {
   const [outputDirectory, setOutputDirectory] = useState(
     settings.outputDirectory,
@@ -152,7 +156,21 @@ export function DesktopSettingsView({
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {onCheckForUpdates ? (
+            <SmoothButton
+              loading={isCheckingUpdates}
+              onClick={onCheckForUpdates}
+              prefix={<RefreshCw />}
+              size="sm"
+              variant="outline"
+            >
+              Verificar atualizações
+            </SmoothButton>
+          ) : (
+            <span />
+          )}
+
           <SmoothButton
             color="accent"
             disabled={!canSave}

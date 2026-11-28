@@ -35,6 +35,8 @@ export interface ArgyDesktopShellProps {
   activeDownloadsCount?: number;
   previewTrack?: PreviewPlayerTrack;
   libraryPort?: DesktopLibraryPort;
+  isCheckingUpdates?: boolean;
+  onCheckForUpdates?: () => void;
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
   onTogglePlay?: () => void;
   onSeekTrack?: (nextSeconds: number) => void;
@@ -47,6 +49,8 @@ export function ArgyDesktopShell({
   activeDownloadsCount,
   previewTrack,
   libraryPort,
+  isCheckingUpdates = false,
+  onCheckForUpdates,
   onSubmitUrl,
   onTogglePlay,
   onSeekTrack,
@@ -221,6 +225,8 @@ export function ArgyDesktopShell({
           {ctrl.activeSection === "settings" ? (
             <DesktopSettingsView
               errorMessage={ctrl.settingsError}
+              isCheckingUpdates={isCheckingUpdates}
+              onCheckForUpdates={onCheckForUpdates}
               onSaveSettings={(next) => void ctrl.handleSaveSettings(next)}
               saveStatus={ctrl.settingsStatus}
               settings={ctrl.settings}
