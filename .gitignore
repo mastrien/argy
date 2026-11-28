@@ -1,0 +1,37 @@
+# Node / pnpm
+node_modules/
+.pnpm-store/
+dist/
+storybook-static/
+*.tsbuildinfo
+coverage/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/binaries/*.exe
+apps/desktop/src-tauri/gen/schemas/
+
+# Flutter / Android
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.apk
+*.aab
+*.jks
+*.keystore
+key.properties
+
+# Databases / Temp / Secrets / OS
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-*
+.tmp-downloads/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
