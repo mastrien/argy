@@ -7,6 +7,12 @@ pub enum ArgyError {
     InvalidInput(String),
     #[error("Sidecar indisponível: {0}")]
     SidecarUnavailable(String),
+    #[error("Registro não encontrado: {0}")]
+    NotFound(String),
+    #[error("Erro no banco SQLite: {0}")]
+    Database(String),
+    #[error("Erro de sistema de arquivos: {0}")]
+    Io(String),
     #[error("Erro interno: {0}")]
     Internal(String),
 }
@@ -16,8 +22,28 @@ impl ArgyError {
         match self {
             Self::InvalidInput(_) => "INVALID_INPUT",
             Self::SidecarUnavailable(_) => "SIDECAR_UNAVAILABLE",
+            Self::NotFound(_) => "NOT_FOUND",
+            Self::Database(_) => "DATABASE_ERROR",
+            Self::Io(_) => "IO_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
         }
+    }
+}
+
+impl From<rusqlite::Error> for ArgyError {
+    fn from(error: rusqlite::Error) -> Self {
+        match error {
+            rusqlite::Error::QueryReturnedNoRows => {
+                Self::NotFound("Registro solicitado não existe.".to_string())
+            }
+            other => Self::Database(other.to_string()),
+        }
+    }
+}
+
+impl From<std::io::Error> for ArgyError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error.to_string())
     }
 }
 
@@ -61,6 +87,12 @@ mod tests {
             ArgyError::SidecarUnavailable("ffmpeg".into()).code(),
             "SIDECAR_UNAVAILABLE"
         );
+        assert_eq!(ArgyError::NotFound("track-1".into()).code(), "NOT_FOUND");
+        assert_eq!(
+            ArgyError::Database("locked".into()).code(),
+            "DATABASE_ERROR"
+        );
+        assert_eq!(ArgyError::Io("permission".into()).code(), "IO_ERROR");
         assert_eq!(
             ArgyError::Internal("sqlite".into()).code(),
             "INTERNAL_ERROR"

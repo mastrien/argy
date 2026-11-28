@@ -18,8 +18,27 @@ export const EmptyIdle: Story = {
   },
 };
 
+export const YoutubeDetected: Story = {
+  args: {
+    initialUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  },
+};
+
+export const GoogleDriveDetected: Story = {
+  args: {
+    initialUrl: "https://drive.google.com/file/d/1AbCDefGhIjkLmNoPqRsTuVwXyZ/view",
+  },
+};
+
+export const UnsupportedUrlDetected: Story = {
+  args: {
+    initialUrl: "https://example.com/documento.pdf",
+  },
+};
+
 export const SubmittingState: Story = {
   args: {
+    initialUrl: "https://www.youtube.com/playlist?list=PLArgyDemo",
     isSubmitting: true,
   },
 };

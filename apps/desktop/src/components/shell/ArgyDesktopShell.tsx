@@ -1,22 +1,32 @@
-import { Disc3, Mic, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
-import { SmoothAnimatedStepper } from "@/components/smoothui/SmoothAnimatedStepper";
-import { SmoothAnimatedTabs } from "@/components/smoothui/SmoothAnimatedTabs";
-import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
-import { SmoothProgressBar } from "@/components/smoothui/SmoothProgressBar";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { createDefaultDesktopLibraryPort } from "@/adapters/createDesktopLibraryPort";
+import { DEFAULT_IN_MEMORY_SETTINGS } from "@/adapters/inMemoryDesktopLibraryAdapter";
+import { LibraryMediaListView } from "@/components/library/LibraryMediaListView";
+import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView";
+import { DesktopSettingsView } from "@/components/settings/DesktopSettingsView";
 import {
   DESKTOP_NAVIGATION_ITEMS,
   type DesktopNavigationSection,
 } from "@/domain/formatDurationTimestamp";
+import type {
+  DesktopAppSettings,
+  LibraryMediaItem,
+  MediaCategory,
+  PlaylistSummary,
+} from "@/domain/mediaCategorization";
+import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
 import {
   DesktopPlayerDockPreview,
   type PreviewPlayerTrack,
 } from "./DesktopPlayerDockPreview";
 import { DesktopQuickCaptureBar } from "./DesktopQuickCaptureBar";
 import { DesktopSidebarNav } from "./DesktopSidebarNav";
+import {
+  TransparentDownloadPreviewPanel,
+  type TransparentPreviewState,
+} from "./TransparentDownloadPreviewPanel";
 
-export type ShellPreviewState = "empty" | "loading" | "progress" | "error" | "completed";
+export type ShellPreviewState = TransparentPreviewState;
 
 export interface ArgyDesktopShellProps {
   initialSection?: DesktopNavigationSection;
@@ -24,9 +34,23 @@ export interface ArgyDesktopShellProps {
   bannerAlert?: ReactNode;
   activeDownloadsCount?: number;
   previewTrack?: PreviewPlayerTrack;
+  libraryPort?: DesktopLibraryPort;
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
   onTogglePlay?: () => void;
   onSeekTrack?: (nextSeconds: number) => void;
+}
+
+function toPreviewTrack(item: LibraryMediaItem): PreviewPlayerTrack {
+  return {
+    title: item.title,
+    author: item.author,
+    category: item.category,
+    currentSeconds: item.lastPositionSeconds,
+    durationSeconds: item.durationSeconds,
+    isPlaying: true,
+    playbackRate: item.category === "podcast" ? 1.5 : undefined,
+    shuffleEnabled: item.category === "music" ? false : undefined,
+  };
 }
 
 export function ArgyDesktopShell({
@@ -35,16 +59,142 @@ export function ArgyDesktopShell({
   bannerAlert,
   activeDownloadsCount = 1,
   previewTrack,
+  libraryPort,
   onSubmitUrl,
   onTogglePlay,
   onSeekTrack,
 }: ArgyDesktopShellProps) {
+  const port = useMemo(
+    () => libraryPort ?? createDefaultDesktopLibraryPort(),
+    [libraryPort],
+  );
+
   const [activeSection, setActiveSection] =
     useState<DesktopNavigationSection>(initialSection);
-  const [libraryFilter, setLibraryFilter] = useState<"all" | "music" | "podcast">("all");
+  const [libraryItems, setLibraryItems] = useState<LibraryMediaItem[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
+    null,
+  );
+  const [playlistTracks, setPlaylistTracks] = useState<LibraryMediaItem[]>([]);
+  const [settings, setSettings] = useState<DesktopAppSettings>(
+    DEFAULT_IN_MEMORY_SETTINGS,
+  );
+  const [settingsStatus, setSettingsStatus] = useState<
+    "idle" | "saved" | "error"
+  >("idle");
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [selectedDockTrack, setSelectedDockTrack] = useState<
+    PreviewPlayerTrack | undefined
+  >(previewTrack);
+
+  const activeDockTrack = previewTrack ?? selectedDockTrack;
   const currentNav =
     DESKTOP_NAVIGATION_ITEMS.find((item) => item.id === activeSection) ??
     DESKTOP_NAVIGATION_ITEMS[0];
+
+  const syncPlaylistTracks = useCallback(
+    async (playlistId: string | null) => {
+      if (!playlistId) {
+        setPlaylistTracks([]);
+        return;
+      }
+      const tracks = await port.listMusicPlaylistItems(playlistId);
+      setPlaylistTracks(tracks);
+    },
+    [port],
+  );
+
+  const refreshLibraryAndPlaylists = useCallback(
+    async (preferredPlaylistId?: string | null) => {
+      setLibraryLoading(true);
+      setLibraryError(null);
+      try {
+        const [nextItems, nextPlaylists, nextSettings] = await Promise.all([
+          port.listLibraryItems(),
+          port.listMusicPlaylists(),
+          port.getDesktopSettings(),
+        ]);
+        const candidateId =
+          preferredPlaylistId !== undefined
+            ? preferredPlaylistId
+            : selectedPlaylistId;
+        const resolvedPlaylistId =
+          candidateId && nextPlaylists.some((pl) => pl.id === candidateId)
+            ? candidateId
+            : (nextPlaylists[0]?.id ?? null);
+
+        setLibraryItems(nextItems);
+        setPlaylists(nextPlaylists);
+        setSettings(nextSettings);
+        setSelectedPlaylistId(resolvedPlaylistId);
+        await syncPlaylistTracks(resolvedPlaylistId);
+      } catch (error) {
+        setLibraryError(
+          error instanceof Error ? error.message : "Erro ao carregar dados.",
+        );
+      } finally {
+        setLibraryLoading(false);
+      }
+    },
+    [port, selectedPlaylistId, syncPlaylistTracks],
+  );
+
+  useEffect(() => {
+    void refreshLibraryAndPlaylists();
+    // Initial load runs when the port adapter instance changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port]);
+
+  async function runLibraryMutation(
+    operation: () => Promise<string | null | undefined>,
+    fallbackMessage: string,
+  ) {
+    setLibraryError(null);
+    try {
+      const preferredPlaylistId = await operation();
+      await refreshLibraryAndPlaylists(preferredPlaylistId);
+    } catch (error) {
+      setLibraryError(
+        error instanceof Error ? error.message : fallbackMessage,
+      );
+    }
+  }
+
+  function handleSelectSection(nextSection: DesktopNavigationSection) {
+    setActiveSection(nextSection);
+    if (nextSection !== "settings") {
+      setSettingsStatus("idle");
+    }
+  }
+
+  function handleSelectPlaylist(playlistId: string) {
+    setSelectedPlaylistId(playlistId);
+    void syncPlaylistTracks(playlistId).catch((error) => {
+      setLibraryError(
+        error instanceof Error
+          ? error.message
+          : "Erro ao carregar faixas da playlist.",
+      );
+    });
+  }
+
+  async function handleSaveSettings(nextSettings: DesktopAppSettings) {
+    setSettingsStatus("idle");
+    setSettingsError(null);
+    try {
+      const saved = await port.saveDesktopSettings(nextSettings);
+      setSettings(saved);
+      setSettingsStatus("saved");
+    } catch (error) {
+      setSettingsStatus("error");
+      setSettingsError(
+        error instanceof Error ? error.message : "Erro ao salvar.",
+      );
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -52,7 +202,7 @@ export function ArgyDesktopShell({
         <DesktopSidebarNav
           activeDownloadsCount={activeDownloadsCount}
           activeSection={activeSection}
-          onSelectSection={setActiveSection}
+          onSelectSection={handleSelectSection}
         />
 
         <main className="flex flex-1 flex-col gap-5 overflow-y-auto p-6">
@@ -63,104 +213,97 @@ export function ArgyDesktopShell({
             onSubmitUrl={onSubmitUrl}
           />
 
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight">
-                {currentNav?.label}
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                {currentNav?.description}
-              </p>
-            </div>
-            <SmoothAnimatedTabs
-              activeId={libraryFilter}
-              ariaLabel="Filtro de categoria"
-              items={[
-                { id: "all", label: "Tudo" },
-                { id: "music", label: "Músicas", icon: <Disc3 className="size-3.5" /> },
-                { id: "podcast", label: "Podcasts", icon: <Mic className="size-3.5" /> },
-              ]}
-              onChange={setLibraryFilter}
-            />
+          <header>
+            <h1 className="text-xl font-semibold tracking-tight">
+              {currentNav?.label}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {currentNav?.description}
+            </p>
           </header>
 
-          {previewState === "error" ? (
-            <SmoothAlert
-              description="O link informado apontava para application/pdf e a operação foi cancelada antes de baixar."
-              title="Download cancelado: o link do Google Drive não é um vídeo"
-              variant="destructive"
+          {activeSection === "music" || activeSection === "podcasts" ? (
+            <LibraryMediaListView
+              errorMessage={libraryError}
+              isLoading={libraryLoading}
+              items={libraryItems}
+              lockedCategory={
+                activeSection === "podcasts" ? "podcast" : "music"
+              }
+              onAddToPlaylist={(plId, mId) =>
+                void runLibraryMutation(async () => {
+                  await port.addItemToMusicPlaylist(plId, mId);
+                  return undefined;
+                }, "Erro ao adicionar faixa à playlist.")
+              }
+              onChangeCategory={(mId, cat: MediaCategory) =>
+                void runLibraryMutation(async () => {
+                  await port.setLibraryItemCategory(mId, cat);
+                  return undefined;
+                }, "Erro ao atualizar categoria.")
+              }
+              onDeleteItem={(mId) =>
+                void runLibraryMutation(async () => {
+                  await port.deleteLibraryItem(mId);
+                  return undefined;
+                }, "Erro ao remover item da biblioteca.")
+              }
+              onPlayItem={(item) => setSelectedDockTrack(toPreviewTrack(item))}
+              playlists={playlists}
             />
           ) : null}
 
-          {previewState === "empty" ? (
-            <section className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center">
-              <div className="max-w-md space-y-1.5">
-                <p className="text-sm font-medium text-foreground">
-                  Nenhum item em {currentNav?.label.toLowerCase()} ainda
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Cole um link do YouTube ou vídeo público do Google Drive acima para iniciar a extração transparente.
-                </p>
-              </div>
-            </section>
-          ) : (
-            <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <SmoothBadge variant={previewState === "completed" ? "success" : "warning"}>
-                    {previewState === "completed" ? "Concluído" : "Temporário visível"}
-                  </SmoothBadge>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    tmp_video_drive_409.mp4 → MP3 320 kbps
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Trash2 className="size-3.5" />
-                  {previewState === "completed"
-                    ? "Temporário apagado"
-                    : "Será apagado após extração"}
-                </span>
-              </div>
+          {activeSection === "playlists" ? (
+            <PlaylistsManagerView
+              errorMessage={libraryError}
+              onCreatePlaylist={(name) =>
+                void runLibraryMutation(async () => {
+                  const created = await port.createMusicPlaylist(name);
+                  return created.id;
+                }, "Erro ao criar playlist.")
+              }
+              onDeletePlaylist={(plId) =>
+                void runLibraryMutation(async () => {
+                  await port.deleteMusicPlaylist(plId);
+                  return selectedPlaylistId === plId ? null : undefined;
+                }, "Erro ao excluir playlist.")
+              }
+              onPlayTrack={(item) => setSelectedDockTrack(toPreviewTrack(item))}
+              onRemoveTrack={(plId, mId) =>
+                void runLibraryMutation(async () => {
+                  await port.removeItemFromMusicPlaylist(plId, mId);
+                  return plId;
+                }, "Erro ao remover faixa da playlist.")
+              }
+              onSelectPlaylist={handleSelectPlaylist}
+              playlists={playlists}
+              selectedPlaylistId={selectedPlaylistId}
+              selectedTracks={playlistTracks}
+            />
+          ) : null}
 
-              <SmoothProgressBar
-                indeterminate={previewState === "loading"}
-                label={
-                  previewState === "completed"
-                    ? "Extração finalizada e arquivo temporário removido"
-                    : "Extraindo áudio com ffmpeg"
-                }
-                showPercentage
-                tone={previewState === "completed" ? "success" : "brand"}
-                value={previewState === "completed" ? 100 : 62}
-              />
+          {activeSection === "downloads" ? (
+            <TransparentDownloadPreviewPanel
+              previewState={previewState}
+              sectionLabel={currentNav?.label ?? "Downloads"}
+            />
+          ) : null}
 
-              <SmoothAnimatedStepper
-                steps={[
-                  { id: "probe", label: "Validar vídeo", detail: "video/mp4 • 26m", status: "completed" },
-                  { id: "tmp", label: "Vídeo temporário", detail: "tmp_video_drive_409.mp4", status: "completed" },
-                  {
-                    id: "convert",
-                    label: "Converter áudio",
-                    detail: "MP3 320 kbps + capa",
-                    status: previewState === "completed" ? "completed" : "active",
-                  },
-                  {
-                    id: "cleanup",
-                    label: "Apagar temporário",
-                    detail: previewState === "completed" ? "Exclusão confirmada" : "Aguardando fim",
-                    status: previewState === "completed" ? "completed" : "pending",
-                  },
-                ]}
-              />
-            </section>
-          )}
+          {activeSection === "settings" ? (
+            <DesktopSettingsView
+              errorMessage={settingsError}
+              onSaveSettings={(next) => void handleSaveSettings(next)}
+              saveStatus={settingsStatus}
+              settings={settings}
+            />
+          ) : null}
         </main>
       </div>
 
       <DesktopPlayerDockPreview
         onSeek={onSeekTrack}
         onTogglePlay={onTogglePlay}
-        track={previewTrack}
+        track={activeDockTrack}
       />
     </div>
   );

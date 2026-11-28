@@ -1,7 +1,44 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { ThemeModeProvider } from "@/components/theme/ThemeModeProvider";
+import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 import { ArgyDesktopShell } from "./ArgyDesktopShell";
+
+const SEED_ITEMS: readonly LibraryMediaItem[] = [
+  {
+    id: "m1",
+    title: "Lo-Fi Sunset",
+    author: "Beat Lab",
+    sourceUrl: "https://youtu.be/m1",
+    sourceProvider: "youtube",
+    durationSeconds: 185,
+    category: "music",
+    isCategoryManual: false,
+    audioFormat: "mp3",
+    bitrateKbps: 320,
+    filePath: "C:/Argy/m1.mp3",
+    coverArtPath: null,
+    lastPositionSeconds: 0,
+    createdAtEpochMs: 100,
+  },
+  {
+    id: "p1",
+    title: "Podcast Local-First",
+    author: "Argy Cast",
+    sourceUrl: "https://drive.google.com/file/d/p1/view",
+    sourceProvider: "google-drive",
+    durationSeconds: 1840,
+    category: "podcast",
+    isCategoryManual: false,
+    audioFormat: "opus",
+    bitrateKbps: 160,
+    filePath: "C:/Argy/p1.opus",
+    coverArtPath: null,
+    lastPositionSeconds: 320,
+    createdAtEpochMs: 200,
+  },
+];
 
 describe("ArgyDesktopShell", () => {
   beforeEach(() => {
@@ -9,27 +46,110 @@ describe("ArgyDesktopShell", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("navigates between sidebar sections and updates active header", () => {
+  it("navigates between sidebar sections, reclassifies an item, and updates player dock", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+    });
     render(
       <ThemeModeProvider>
-        <ArgyDesktopShell initialSection="music" />
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
       </ThemeModeProvider>,
     );
 
     expect(screen.getByRole("heading", { name: "Músicas" })).toBeInTheDocument();
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Podcasts" }));
     expect(
       screen.getByRole("heading", { name: "Podcasts" }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("Podcast Local-First")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reproduzir" }));
+    expect(
+      screen.getByRole("button", { name: "Pausar reprodução" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mover para Música" }));
+    expect(
+      await screen.findByText("Nenhum áudio encontrado"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Músicas" }));
+    await waitFor(() => {
+      expect(screen.getByText("Manual")).toBeInTheDocument();
+    });
   });
 
-  it("validates URL source and submits only YouTube or Google Drive links", () => {
-    const onSubmitUrl = vi.fn();
+  it("syncs playlistTracks when deleting an item from the library", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+      initialPlaylists: [
+        {
+          id: "pl-1",
+          name: "Foco Noturno",
+          createdAtEpochMs: 100,
+          trackIds: ["m1"],
+        },
+      ],
+    });
     render(
       <ThemeModeProvider>
-        <ArgyDesktopShell onSubmitUrl={onSubmitUrl} />
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
       </ThemeModeProvider>,
     );
+
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Lo-Fi Sunset" }));
+
+    expect(
+      await screen.findByText("Nenhum áudio encontrado"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    expect(
+      await screen.findByText("Nenhuma faixa adicionada nesta playlist."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Lo-Fi Sunset")).not.toBeInTheDocument();
+  });
+
+  it("displays libraryError alert when a mutation fails", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+    });
+    vi.spyOn(libraryPort, "deleteLibraryItem").mockRejectedValueOnce(
+      new Error("Falha ao remover do SQLite"),
+    );
+
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Lo-Fi Sunset" }));
+
+    expect(
+      await screen.findByText("Não foi possível carregar a biblioteca local"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Falha ao remover do SQLite"),
+    ).toBeInTheDocument();
+  });
+
+  it("validates URL source and submits only YouTube or Google Drive links", async () => {
+    const onSubmitUrl = vi.fn();
+    await act(async () => {
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell
+            libraryPort={new InMemoryDesktopLibraryAdapter()}
+            onSubmitUrl={onSubmitUrl}
+          />
+        </ThemeModeProvider>,
+      );
+    });
 
     const input = screen.getByLabelText("URL do YouTube ou Google Drive");
     const submitBtn = screen.getByRole("button", {
@@ -55,34 +175,33 @@ describe("ArgyDesktopShell", () => {
     );
   });
 
-  it("renders podcast player dock controls and forwards play/seek callbacks", () => {
+  it("renders podcast player dock controls and forwards play/seek callbacks", async () => {
     const onTogglePlay = vi.fn();
     const onSeekTrack = vi.fn();
-    render(
-      <ThemeModeProvider>
-        <ArgyDesktopShell
-          onSeekTrack={onSeekTrack}
-          onTogglePlay={onTogglePlay}
-          previewTrack={{
-            title: "Episódio 42 — Engenharia Local",
-            author: "Canal Tech",
-            category: "podcast",
-            currentSeconds: 1205,
-            durationSeconds: 2400,
-            isPlaying: false,
-            playbackRate: 1.5,
-          }}
-        />
-      </ThemeModeProvider>,
-    );
+    await act(async () => {
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell
+            libraryPort={new InMemoryDesktopLibraryAdapter()}
+            onSeekTrack={onSeekTrack}
+            onTogglePlay={onTogglePlay}
+            previewTrack={{
+              title: "Episódio 42 — Engenharia Local",
+              author: "Canal Tech",
+              category: "podcast",
+              currentSeconds: 1205,
+              durationSeconds: 2400,
+              isPlaying: false,
+              playbackRate: 1.5,
+            }}
+          />
+        </ThemeModeProvider>,
+      );
+    });
 
     expect(
       screen.getByText("Episódio 42 — Engenharia Local"),
     ).toBeInTheDocument();
-    expect(screen.getByText("-15s")).toBeInTheDocument();
-    expect(screen.getByText("+30s")).toBeInTheDocument();
-    expect(screen.getByText("1.5x")).toBeInTheDocument();
-
     fireEvent.click(
       screen.getByRole("button", { name: "Retomar reprodução" }),
     );

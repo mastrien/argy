@@ -1,12 +1,61 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { RefreshCw } from "lucide-react";
+import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { ArgyDesktopShell } from "./ArgyDesktopShell";
 
+const DEMO_LIBRARY_PORT = new InMemoryDesktopLibraryAdapter({
+  initialItems: [
+    {
+      id: "m1",
+      title: "Midnight Coding Session",
+      author: "Synth Lab",
+      sourceUrl: "https://youtu.be/m1",
+      sourceProvider: "youtube",
+      durationSeconds: 245,
+      category: "music",
+      isCategoryManual: false,
+      audioFormat: "mp3",
+      bitrateKbps: 320,
+      filePath: "C:/Argy/Audio/midnight.mp3",
+      coverArtPath: null,
+      lastPositionSeconds: 0,
+      createdAtEpochMs: 100,
+    },
+    {
+      id: "p1",
+      title: "Deep Dive Arquitetura Local",
+      author: "Argy Cast",
+      sourceUrl: "https://drive.google.com/file/d/p1/view",
+      sourceProvider: "google-drive",
+      durationSeconds: 3100,
+      category: "podcast",
+      isCategoryManual: false,
+      audioFormat: "opus",
+      bitrateKbps: 160,
+      filePath: "C:/Argy/Audio/deep-dive.opus",
+      coverArtPath: null,
+      lastPositionSeconds: 1320,
+      createdAtEpochMs: 200,
+    },
+  ],
+  initialPlaylists: [
+    {
+      id: "pl-1",
+      name: "Foco Noturno",
+      createdAtEpochMs: 100,
+      trackIds: ["m1"],
+    },
+  ],
+});
+
 const meta: Meta<typeof ArgyDesktopShell> = {
   title: "Shell/ArgyDesktopShell",
   component: ArgyDesktopShell,
+  args: {
+    libraryPort: DEMO_LIBRARY_PORT,
+  },
   parameters: {
     layout: "fullscreen",
   },
@@ -32,7 +81,7 @@ export const ActiveTransparentDownload: Story = {
   },
 };
 
-export const UpdateBannerWithMusicDock: Story = {
+export const UpdateBannerWithMusicLibrary: Story = {
   args: {
     initialSection: "music",
     previewState: "completed",
@@ -66,6 +115,7 @@ export const EmptyLibrary: Story = {
     initialSection: "playlists",
     previewState: "empty",
     activeDownloadsCount: 0,
+    libraryPort: new InMemoryDesktopLibraryAdapter(),
   },
 };
 

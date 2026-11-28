@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ArgyDesktopApp } from "./ArgyDesktopApp";
 
@@ -8,8 +8,10 @@ describe("ArgyDesktopApp", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("renders completed shell state and toggles between dark and light themes", () => {
-    render(<ArgyDesktopApp foundationStatus="ready" />);
+  it("renders completed shell state and toggles between dark and light themes", async () => {
+    await act(async () => {
+      render(<ArgyDesktopApp foundationStatus="ready" />);
+    });
 
     expect(screen.getByText("Concluído")).toBeInTheDocument();
     const toggle = screen.getByRole("button", {
@@ -23,8 +25,10 @@ describe("ArgyDesktopApp", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
-  it("renders Drive validation cancellation notice in error status", () => {
-    render(<ArgyDesktopApp foundationStatus="error" />);
+  it("renders Drive validation cancellation notice in error status", async () => {
+    await act(async () => {
+      render(<ArgyDesktopApp foundationStatus="error" />);
+    });
 
     expect(
       screen.getByText(
