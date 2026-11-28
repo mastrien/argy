@@ -36,4 +36,12 @@ describe("ArgyDesktopApp", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("renders the live transparent downloads shell by default when foundationStatus is omitted", async () => {
+    render(<ArgyDesktopApp />);
+
+    expect(
+      await screen.findByLabelText("Formato do próximo download"),
+    ).toBeInTheDocument();
+  });
 });

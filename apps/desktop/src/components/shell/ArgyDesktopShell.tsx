@@ -3,7 +3,10 @@ import { createDefaultDesktopLibraryPort } from "@/adapters/createDesktopLibrary
 import { TransparentDownloadsView } from "@/components/downloads/TransparentDownloadsView";
 import { LibraryMediaListView } from "@/components/library/LibraryMediaListView";
 import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView";
+import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
 import { DesktopSettingsView } from "@/components/settings/DesktopSettingsView";
+import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
+import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import {
   DESKTOP_NAVIGATION_ITEMS,
   type DesktopNavigationSection,
@@ -20,10 +23,8 @@ import {
   TransparentDownloadPreviewPanel,
   type TransparentPreviewState,
 } from "./TransparentDownloadPreviewPanel";
-import {
-  mapMediaItemToPreviewTrack,
-  useArgyDesktopController,
-} from "./useArgyDesktopController";
+import { useArgyDesktopController } from "./useArgyDesktopController";
+import { useDesktopPlaybackController } from "./useDesktopPlaybackController";
 
 export type ShellPreviewState = TransparentPreviewState;
 
@@ -55,8 +56,13 @@ export function ArgyDesktopShell({
     [libraryPort],
   );
   const ctrl = useArgyDesktopController(port, initialSection);
+  const playback = useDesktopPlaybackController({
+    items: ctrl.libraryItems,
+    libraryPort: port,
+    onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
+  });
 
-  const activeDockTrack = previewTrack ?? ctrl.selectedDockTrack;
+  const activeDockTrack = previewTrack ?? playback.playerDockTrack;
   const currentNav =
     DESKTOP_NAVIGATION_ITEMS.find((item) => item.id === ctrl.activeSection) ??
     DESKTOP_NAVIGATION_ITEMS[0];
@@ -83,6 +89,23 @@ export function ArgyDesktopShell({
 
         <main className="flex flex-1 flex-col gap-5 overflow-y-auto p-6">
           {bannerAlert}
+
+          {playback.playbackError ? (
+            <SmoothAlert
+              action={
+                <SmoothButton
+                  onClick={playback.clearPlaybackError}
+                  size="xs"
+                  variant="ghost"
+                >
+                  Dispensar
+                </SmoothButton>
+              }
+              description={playback.playbackError}
+              title="Erro na reprodução de áudio"
+              variant="destructive"
+            />
+          ) : null}
 
           <DesktopQuickCaptureBar
             isSubmitting={previewState === "loading" || ctrl.isEnqueuingDownload}
@@ -124,9 +147,13 @@ export function ArgyDesktopShell({
                   return undefined;
                 }, "Erro ao remover item da biblioteca.")
               }
-              onPlayItem={(item) =>
-                ctrl.setSelectedDockTrack(mapMediaItemToPreviewTrack(item))
-              }
+              onEnqueueItem={(item) => playback.enqueueMediaItem(item, "end")}
+              onPlayItem={(item) => {
+                const sectionItems = ctrl.libraryItems.filter(
+                  (entry) => entry.category === item.category,
+                );
+                playback.playMediaItem(item, sectionItems);
+              }}
               playlists={ctrl.playlists}
             />
           ) : null}
@@ -146,9 +173,17 @@ export function ArgyDesktopShell({
                   return ctrl.selectedPlaylistId === plId ? null : undefined;
                 }, "Erro ao excluir playlist.")
               }
-              onPlayTrack={(item) =>
-                ctrl.setSelectedDockTrack(mapMediaItemToPreviewTrack(item))
-              }
+              onPlayPlaylist={(pl, tracks) => playback.playPlaylist(pl, tracks)}
+              onPlayTrack={(item) => {
+                const activePl = ctrl.playlists.find(
+                  (pl) => pl.id === ctrl.selectedPlaylistId,
+                );
+                if (activePl) {
+                  playback.playPlaylist(activePl, ctrl.playlistTracks, item.id);
+                } else {
+                  playback.playMediaItem(item, ctrl.playlistTracks);
+                }
+              }}
               onRemoveTrack={(plId, mId) =>
                 void ctrl.runLibraryMutation(async () => {
                   await port.removeItemFromMusicPlaylist(plId, mId);
@@ -194,9 +229,35 @@ export function ArgyDesktopShell({
         </main>
       </div>
 
+      {playback.isQueueOpen ? (
+        <div className="mx-auto w-full max-w-6xl px-4 pb-2">
+          <PlayerQueueDrawer
+            activePlaylistName={playback.activePlaylistName}
+            activeTrackId={playback.activeTrackId}
+            isOpen={playback.isQueueOpen}
+            onClose={playback.closeQueueDrawer}
+            onRemoveTrack={playback.removeQueuedTrack}
+            onSelectTrack={playback.selectQueuedTrack}
+            onToggleShuffle={playback.toggleShuffle}
+            shuffleEnabled={playback.shuffleEnabled}
+            tracks={playback.orderedQueueTracks}
+          />
+        </div>
+      ) : null}
+
       <DesktopPlayerDockPreview
-        onSeek={onSeekTrack}
-        onTogglePlay={onTogglePlay}
+        isQueueOpen={playback.isQueueOpen}
+        onAudioEnded={playback.handleAudioEnded}
+        onAudioError={playback.handleAudioError}
+        onAudioTimeUpdate={playback.handleAudioTimeUpdate}
+        onChangePlaybackRate={playback.changePodcastPlaybackRate}
+        onNext={() => playback.stepQueue("next")}
+        onPrevious={() => playback.stepQueue("previous")}
+        onSeek={onSeekTrack ?? playback.seekToSeconds}
+        onSkipSeconds={playback.skipPodcastSeconds}
+        onTogglePlay={onTogglePlay ?? playback.togglePlayPause}
+        onToggleQueueDrawer={playback.toggleQueueDrawer}
+        onToggleShuffle={playback.toggleShuffle}
         track={activeDockTrack}
       />
     </div>

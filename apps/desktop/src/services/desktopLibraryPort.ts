@@ -21,6 +21,10 @@ export interface DesktopLibraryPort {
     mediaId: string,
     category: MediaCategory,
   ): Promise<LibraryMediaItem>;
+  saveMediaPlaybackPosition(
+    mediaId: string,
+    positionSeconds: number,
+  ): Promise<LibraryMediaItem>;
   deleteLibraryItem(mediaId: string): Promise<void>;
   getDesktopSettings(): Promise<DesktopAppSettings>;
   saveDesktopSettings(

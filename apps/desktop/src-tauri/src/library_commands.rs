@@ -1,10 +1,11 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
-use crate::error::ArgyResult;
+use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{
     DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter, PlaylistSummary,
@@ -53,10 +54,24 @@ pub fn get_desktop_settings(db: State<'_, Arc<LibraryDatabase>>) -> ArgyResult<D
 
 #[tauri::command]
 pub fn save_desktop_settings(
+    app: AppHandle,
     db: State<'_, Arc<LibraryDatabase>>,
     input: UpdateAppSettingsInput,
 ) -> ArgyResult<DesktopAppSettings> {
-    db.update_app_settings(input)
+    let updated = db.update_app_settings(input)?;
+    app.asset_protocol_scope()
+        .allow_directory(Path::new(&updated.output_directory), true)
+        .map_err(|err| ArgyError::Io(err.to_string()))?;
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn save_media_playback_position(
+    db: State<'_, Arc<LibraryDatabase>>,
+    media_id: String,
+    position_seconds: u64,
+) -> ArgyResult<MediaItem> {
+    db.update_media_playback_position(&media_id, position_seconds)
 }
 
 #[tauri::command]

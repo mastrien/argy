@@ -83,6 +83,30 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     return updated;
   }
 
+  async saveMediaPlaybackPosition(
+    mediaId: string,
+    positionSeconds: number,
+  ): Promise<LibraryMediaItem> {
+    const index = this.items.findIndex((item) => item.id === mediaId);
+    const existing = this.items[index];
+    if (index < 0 || !existing) {
+      throw new Error(`Áudio '${mediaId}' não encontrado.`);
+    }
+    const normalized = Number.isFinite(positionSeconds)
+      ? Math.max(0, Math.floor(positionSeconds))
+      : 0;
+    const clamped =
+      existing.durationSeconds > 0
+        ? Math.min(existing.durationSeconds, normalized)
+        : normalized;
+    const updated: LibraryMediaItem = {
+      ...existing,
+      lastPositionSeconds: clamped,
+    };
+    this.items[index] = updated;
+    return updated;
+  }
+
   async deleteLibraryItem(mediaId: string): Promise<void> {
     const previousLen = this.items.length;
     this.items = this.items.filter((item) => item.id !== mediaId);

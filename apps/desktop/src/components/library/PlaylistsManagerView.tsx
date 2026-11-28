@@ -20,6 +20,10 @@ export interface PlaylistsManagerViewProps {
   onDeletePlaylist: (playlistId: string) => void;
   onRemoveTrack: (playlistId: string, mediaId: string) => void;
   onPlayTrack: (item: LibraryMediaItem) => void;
+  onPlayPlaylist?: (
+    playlist: PlaylistSummary,
+    tracks: readonly LibraryMediaItem[],
+  ) => void;
 }
 
 export function PlaylistsManagerView({
@@ -32,6 +36,7 @@ export function PlaylistsManagerView({
   onDeletePlaylist,
   onRemoveTrack,
   onPlayTrack,
+  onPlayPlaylist,
 }: PlaylistsManagerViewProps) {
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const canCreate = newPlaylistName.trim().length > 0;
@@ -129,9 +134,22 @@ export function PlaylistsManagerView({
           </ul>
 
           <div className="rounded-2xl border border-border bg-card p-4">
-            <h2 className="text-sm font-semibold text-foreground">
-              {activePlaylist ? activePlaylist.name : "Selecione uma playlist"}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">
+                {activePlaylist ? activePlaylist.name : "Selecione uma playlist"}
+              </h2>
+              {activePlaylist && selectedTracks.length > 0 && onPlayPlaylist ? (
+                <SmoothButton
+                  color="accent"
+                  onClick={() => onPlayPlaylist(activePlaylist, selectedTracks)}
+                  prefix={<Play />}
+                  size="xs"
+                  variant="candy"
+                >
+                  Reproduzir playlist
+                </SmoothButton>
+              ) : null}
+            </div>
             {selectedTracks.length === 0 ? (
               <p className="mt-3 text-xs text-muted-foreground">
                 Nenhuma faixa adicionada nesta playlist.
