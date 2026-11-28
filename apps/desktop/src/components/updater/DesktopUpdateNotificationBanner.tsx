@@ -4,6 +4,7 @@ import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { SmoothProgressBar } from "@/components/smoothui/SmoothProgressBar";
 import {
   computeUpdateProgressPercent,
+  type DesktopUpdateInfo,
   type DesktopUpdateState,
 } from "@/domain/desktopUpdateModel";
 
@@ -13,6 +14,63 @@ export interface DesktopUpdateNotificationBannerProps {
   onRelaunchApp: () => void;
   onRetryCheck: () => void;
   onDismiss: () => void;
+}
+
+function renderAvailableUpdateAlert(
+  updateInfo: DesktopUpdateInfo,
+  onInstallUpdate: () => void,
+  onDismiss: () => void,
+) {
+  const notes = updateInfo.releaseNotes?.trim();
+  return (
+    <SmoothAlert
+      action={
+        <div className="flex items-center gap-1.5">
+          <SmoothButton
+            color="accent"
+            onClick={onInstallUpdate}
+            prefix={<RefreshCw />}
+            size="sm"
+            variant="candy"
+          >
+            Atualizar
+          </SmoothButton>
+          <SmoothButton onClick={onDismiss} size="xs" variant="ghost">
+            Depois
+          </SmoothButton>
+        </div>
+      }
+      description={
+        notes
+          ? `Versão v${updateInfo.availableVersion} disponível — ${notes}`
+          : `Nova versão v${updateInfo.availableVersion} publicada no GitHub Releases.`
+      }
+      title="Atualização disponível para o Argy Desktop"
+      variant="info"
+    />
+  );
+}
+
+function renderProgressBanner(state: DesktopUpdateState) {
+  const isInstalling = state.phase === "installing";
+  const percent = isInstalling
+    ? 100
+    : computeUpdateProgressPercent(state.downloadedBytes, state.totalBytes);
+  const label = isInstalling
+    ? "Instalando atualização do Argy Desktop..."
+    : `Baixando atualização v${state.updateInfo?.availableVersion ?? ""} (${percent}%)`;
+
+  return (
+    <div className="rounded-xl border border-brand/30 bg-brand/10 p-3.5">
+      <SmoothProgressBar
+        indeterminate={isInstalling}
+        label={label}
+        showPercentage
+        tone="brand"
+        value={percent}
+      />
+    </div>
+  );
 }
 
 export function DesktopUpdateNotificationBanner({
@@ -26,10 +84,7 @@ export function DesktopUpdateNotificationBanner({
     return null;
   }
 
-  if (state.phase === "checking") {
-    if (state.checkSource !== "manual") {
-      return null;
-    }
+  if (state.phase === "checking" && state.checkSource === "manual") {
     return (
       <SmoothAlert
         description="Consultando GitHub Releases para verificar novas versões do Argy Desktop."
@@ -39,10 +94,7 @@ export function DesktopUpdateNotificationBanner({
     );
   }
 
-  if (state.phase === "up-to-date") {
-    if (state.checkSource !== "manual") {
-      return null;
-    }
+  if (state.phase === "up-to-date" && state.checkSource === "manual") {
     return (
       <SmoothAlert
         action={
@@ -58,57 +110,11 @@ export function DesktopUpdateNotificationBanner({
   }
 
   if (state.phase === "available" && state.updateInfo) {
-    const { availableVersion, releaseNotes } = state.updateInfo;
-    return (
-      <SmoothAlert
-        action={
-          <div className="flex items-center gap-1.5">
-            <SmoothButton
-              color="accent"
-              onClick={onInstallUpdate}
-              prefix={<RefreshCw />}
-              size="sm"
-              variant="candy"
-            >
-              Atualizar
-            </SmoothButton>
-            <SmoothButton onClick={onDismiss} size="xs" variant="ghost">
-              Depois
-            </SmoothButton>
-          </div>
-        }
-        description={
-          releaseNotes?.trim()
-            ? `Versão v${availableVersion} disponível — ${releaseNotes.trim()}`
-            : `Nova versão v${availableVersion} publicada no GitHub Releases.`
-        }
-        title="Atualização disponível para o Argy Desktop"
-        variant="info"
-      />
-    );
+    return renderAvailableUpdateAlert(state.updateInfo, onInstallUpdate, onDismiss);
   }
 
   if (state.phase === "downloading" || state.phase === "installing") {
-    const percent =
-      state.phase === "installing"
-        ? 100
-        : computeUpdateProgressPercent(state.downloadedBytes, state.totalBytes);
-    const title =
-      state.phase === "installing"
-        ? "Instalando atualização do Argy Desktop..."
-        : `Baixando atualização v${state.updateInfo?.availableVersion ?? ""} (${percent}%)`;
-
-    return (
-      <div className="rounded-xl border border-brand/30 bg-brand/10 p-3.5">
-        <SmoothProgressBar
-          indeterminate={state.phase === "installing"}
-          label={title}
-          showPercentage
-          tone="brand"
-          value={percent}
-        />
-      </div>
-    );
+    return renderProgressBanner(state);
   }
 
   if (state.phase === "ready-to-restart") {

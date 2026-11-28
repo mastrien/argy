@@ -6,6 +6,7 @@ const meta: Meta<typeof DesktopSettingsView> = {
   component: DesktopSettingsView,
   args: {
     onSaveSettings: () => undefined,
+    onCheckForUpdates: () => undefined,
   },
 };
 
@@ -54,5 +55,16 @@ export const SaveErrorState: Story = {
     },
     saveStatus: "error",
     errorMessage: "A pasta de saída não pode estar vazia.",
+  },
+};
+
+export const CheckingUpdatesState: Story = {
+  args: {
+    settings: {
+      outputDirectory: "C:/Users/Argy/Music/Argy",
+      defaultAudioFormat: "mp3",
+      defaultBitrateKbps: 320,
+    },
+    isCheckingUpdates: true,
   },
 };

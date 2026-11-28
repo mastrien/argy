@@ -65,6 +65,19 @@ export const DownloadingProgress: Story = {
   },
 };
 
+export const InstallingUpdate: Story = {
+  args: {
+    state: {
+      ...BASE_IDLE,
+      phase: "installing",
+      updateInfo: SAMPLE_UPDATE,
+      downloadedBytes: 10_000_000,
+      totalBytes: 10_000_000,
+      checkSource: "startup",
+    },
+  },
+};
+
 export const ReadyToRestart: Story = {
   args: {
     state: {

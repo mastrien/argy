@@ -8,8 +8,25 @@ import type {
 
 export class TauriDesktopUpdaterAdapter implements DesktopUpdaterPort {
   private pendingUpdate: Update | null = null;
+  private activeCheckPromise: Promise<DesktopUpdateInfo | null> | null = null;
 
   async checkForAppUpdate(): Promise<DesktopUpdateInfo | null> {
+    if (this.activeCheckPromise) {
+      return this.activeCheckPromise;
+    }
+
+    const request = this.performCheck();
+    this.activeCheckPromise = request;
+    try {
+      return await request;
+    } finally {
+      if (this.activeCheckPromise === request) {
+        this.activeCheckPromise = null;
+      }
+    }
+  }
+
+  private async performCheck(): Promise<DesktopUpdateInfo | null> {
     if (this.pendingUpdate) {
       try {
         await this.pendingUpdate.close();

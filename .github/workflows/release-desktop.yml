@@ -103,7 +103,9 @@ jobs:
           if ($env:HAS_KEY -eq 'true') {
             pnpm --filter @argy/desktop tauri build
           } else {
-            pnpm --filter @argy/desktop tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            $dryRunConfig = Join-Path $env:RUNNER_TEMP "argy-dry-run-tauri.json"
+            Set-Content -Path $dryRunConfig -Value '{"bundle":{"createUpdaterArtifacts":false}}' -Encoding UTF8
+            pnpm --filter @argy/desktop tauri build --config $dryRunConfig
           }
 
       - name: Upload Windows installers from workflow_dispatch
