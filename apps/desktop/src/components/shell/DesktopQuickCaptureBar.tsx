@@ -10,6 +10,7 @@ import {
 export interface DesktopQuickCaptureBarProps {
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
   isSubmitting?: boolean;
+  initialUrl?: string;
 }
 
 function SourceKindBadge({ sourceKind }: { sourceKind: UrlSourceKind }) {
@@ -40,8 +41,9 @@ function SourceKindBadge({ sourceKind }: { sourceKind: UrlSourceKind }) {
 export function DesktopQuickCaptureBar({
   onSubmitUrl,
   isSubmitting = false,
+  initialUrl = "",
 }: DesktopQuickCaptureBarProps) {
-  const [urlInput, setUrlInput] = useState("");
+  const [urlInput, setUrlInput] = useState(initialUrl);
   const detectedKind = detectUrlSourceKind(urlInput);
   const canSubmit =
     !isSubmitting &&

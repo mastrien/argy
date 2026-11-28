@@ -1,0 +1,167 @@
+import {
+  type DesktopAppSettings,
+  filterLibraryMediaItems,
+  type LibraryMediaItem,
+  type MediaCategory,
+  type PlaylistSummary,
+} from "@/domain/mediaCategorization";
+import type {
+  DesktopLibraryPort,
+  MediaLibraryFilterInput,
+} from "@/services/desktopLibraryPort";
+
+export const DEFAULT_IN_MEMORY_SETTINGS: DesktopAppSettings = {
+  outputDirectory: "C:/Argy/Audio",
+  defaultAudioFormat: "mp3",
+  defaultBitrateKbps: 320,
+};
+
+export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
+  private items: LibraryMediaItem[];
+  private playlists: Array<{
+    id: string;
+    name: string;
+    createdAtEpochMs: number;
+    trackIds: string[];
+  }>;
+  private settings: DesktopAppSettings;
+  private nextPlaylistSeq = 1;
+
+  constructor(options?: {
+    initialItems?: readonly LibraryMediaItem[];
+    initialPlaylists?: readonly {
+      id: string;
+      name: string;
+      createdAtEpochMs: number;
+      trackIds: string[];
+    }[];
+    initialSettings?: DesktopAppSettings;
+  }) {
+    this.items = [...(options?.initialItems ?? [])];
+    this.playlists = (options?.initialPlaylists ?? []).map((pl) => ({
+      ...pl,
+      trackIds: [...pl.trackIds],
+    }));
+    this.settings = { ...(options?.initialSettings ?? DEFAULT_IN_MEMORY_SETTINGS) };
+  }
+
+  async listLibraryItems(
+    filter?: MediaLibraryFilterInput,
+  ): Promise<LibraryMediaItem[]> {
+    return filterLibraryMediaItems(this.items, {
+      categoryFilter: filter?.category ?? "all",
+      searchQuery: filter?.searchQuery ?? "",
+    });
+  }
+
+  async setLibraryItemCategory(
+    mediaId: string,
+    category: MediaCategory,
+  ): Promise<LibraryMediaItem> {
+    const index = this.items.findIndex((item) => item.id === mediaId);
+    const existing = this.items[index];
+    if (index < 0 || !existing) {
+      throw new Error(`Áudio '${mediaId}' não encontrado.`);
+    }
+    const updated: LibraryMediaItem = {
+      ...existing,
+      category,
+      isCategoryManual: true,
+    };
+    this.items[index] = updated;
+    return updated;
+  }
+
+  async deleteLibraryItem(mediaId: string): Promise<void> {
+    const previousLen = this.items.length;
+    this.items = this.items.filter((item) => item.id !== mediaId);
+    if (this.items.length === previousLen) {
+      throw new Error(`Áudio '${mediaId}' não encontrado.`);
+    }
+    for (const playlist of this.playlists) {
+      playlist.trackIds = playlist.trackIds.filter((id) => id !== mediaId);
+    }
+  }
+
+  async getDesktopSettings(): Promise<DesktopAppSettings> {
+    return { ...this.settings };
+  }
+
+  async saveDesktopSettings(
+    nextSettings: DesktopAppSettings,
+  ): Promise<DesktopAppSettings> {
+    const trimmedDir = nextSettings.outputDirectory.trim();
+    if (trimmedDir.length === 0) {
+      throw new Error("A pasta de saída não pode estar vazia.");
+    }
+    this.settings = {
+      ...nextSettings,
+      outputDirectory: trimmedDir,
+    };
+    return { ...this.settings };
+  }
+
+  async createMusicPlaylist(name: string): Promise<PlaylistSummary> {
+    const trimmed = name.trim();
+    if (trimmed.length === 0) {
+      throw new Error("O nome da playlist não pode estar vazio.");
+    }
+    const createdAtEpochMs = Date.now();
+    const id = `pl-mem-${this.nextPlaylistSeq}`;
+    this.nextPlaylistSeq += 1;
+    this.playlists.unshift({ id, name: trimmed, createdAtEpochMs, trackIds: [] });
+    return { id, name: trimmed, trackCount: 0, createdAtEpochMs };
+  }
+
+  async listMusicPlaylists(): Promise<PlaylistSummary[]> {
+    return this.playlists.map((pl) => ({
+      id: pl.id,
+      name: pl.name,
+      trackCount: pl.trackIds.length,
+      createdAtEpochMs: pl.createdAtEpochMs,
+    }));
+  }
+
+  async deleteMusicPlaylist(playlistId: string): Promise<void> {
+    this.playlists = this.playlists.filter((pl) => pl.id !== playlistId);
+  }
+
+  async addItemToMusicPlaylist(
+    playlistId: string,
+    mediaId: string,
+  ): Promise<void> {
+    const playlist = this.playlists.find((pl) => pl.id === playlistId);
+    if (!playlist) {
+      throw new Error(`Playlist '${playlistId}' não encontrada.`);
+    }
+    if (!this.items.some((item) => item.id === mediaId)) {
+      throw new Error(`Áudio '${mediaId}' não encontrado.`);
+    }
+    if (!playlist.trackIds.includes(mediaId)) {
+      playlist.trackIds.push(mediaId);
+    }
+  }
+
+  async removeItemFromMusicPlaylist(
+    playlistId: string,
+    mediaId: string,
+  ): Promise<void> {
+    const playlist = this.playlists.find((pl) => pl.id === playlistId);
+    if (playlist) {
+      playlist.trackIds = playlist.trackIds.filter((id) => id !== mediaId);
+    }
+  }
+
+  async listMusicPlaylistItems(
+    playlistId: string,
+  ): Promise<LibraryMediaItem[]> {
+    const playlist = this.playlists.find((pl) => pl.id === playlistId);
+    if (!playlist) {
+      return [];
+    }
+    const byId = new Map(this.items.map((item) => [item.id, item]));
+    return playlist.trackIds
+      .map((id) => byId.get(id))
+      .filter((item): item is LibraryMediaItem => item !== undefined);
+  }
+}

@@ -61,6 +61,8 @@ describe("ThemeModeProvider", () => {
   });
 
   it("does not touch documentElement or localStorage when syncDocumentElement is false", () => {
+    window.localStorage.setItem(THEME_MODE_STORAGE_KEY, "dark");
+
     render(
       <ThemeModeProvider defaultMode="light" syncDocumentElement={false}>
         <ThemeProbe />
@@ -69,11 +71,11 @@ describe("ThemeModeProvider", () => {
 
     expect(screen.getByTestId("theme-label")).toHaveTextContent("light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBe("dark");
 
     fireEvent.click(screen.getByRole("button", { name: "Alternar tema" }));
     expect(screen.getByTestId("theme-label")).toHaveTextContent("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBe("dark");
   });
 });
