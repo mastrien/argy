@@ -95,82 +95,90 @@ export function ArgyDesktopShell({
     DESKTOP_NAVIGATION_ITEMS.find((item) => item.id === activeSection) ??
     DESKTOP_NAVIGATION_ITEMS[0];
 
-  const refreshLibraryAndPlaylists = useCallback(async () => {
-    setLibraryLoading(true);
-    setLibraryError(null);
-    try {
-      const [nextItems, nextPlaylists, nextSettings] = await Promise.all([
-        port.listLibraryItems(),
-        port.listMusicPlaylists(),
-        port.getDesktopSettings(),
-      ]);
-      setLibraryItems(nextItems);
-      setPlaylists(nextPlaylists);
-      setSettings(nextSettings);
-      setSelectedPlaylistId((prev) => prev ?? nextPlaylists[0]?.id ?? null);
-    } catch (error) {
-      setLibraryError(
-        error instanceof Error ? error.message : "Erro ao carregar dados.",
-      );
-    } finally {
-      setLibraryLoading(false);
-    }
-  }, [port]);
+  const syncPlaylistTracks = useCallback(
+    async (playlistId: string | null) => {
+      if (!playlistId) {
+        setPlaylistTracks([]);
+        return;
+      }
+      const tracks = await port.listMusicPlaylistItems(playlistId);
+      setPlaylistTracks(tracks);
+    },
+    [port],
+  );
+
+  const refreshLibraryAndPlaylists = useCallback(
+    async (preferredPlaylistId?: string | null) => {
+      setLibraryLoading(true);
+      setLibraryError(null);
+      try {
+        const [nextItems, nextPlaylists, nextSettings] = await Promise.all([
+          port.listLibraryItems(),
+          port.listMusicPlaylists(),
+          port.getDesktopSettings(),
+        ]);
+        const candidateId =
+          preferredPlaylistId !== undefined
+            ? preferredPlaylistId
+            : selectedPlaylistId;
+        const resolvedPlaylistId =
+          candidateId && nextPlaylists.some((pl) => pl.id === candidateId)
+            ? candidateId
+            : (nextPlaylists[0]?.id ?? null);
+
+        setLibraryItems(nextItems);
+        setPlaylists(nextPlaylists);
+        setSettings(nextSettings);
+        setSelectedPlaylistId(resolvedPlaylistId);
+        await syncPlaylistTracks(resolvedPlaylistId);
+      } catch (error) {
+        setLibraryError(
+          error instanceof Error ? error.message : "Erro ao carregar dados.",
+        );
+      } finally {
+        setLibraryLoading(false);
+      }
+    },
+    [port, selectedPlaylistId, syncPlaylistTracks],
+  );
 
   useEffect(() => {
     void refreshLibraryAndPlaylists();
-  }, [refreshLibraryAndPlaylists]);
+    // Initial load runs when the port adapter instance changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port]);
 
-  useEffect(() => {
-    if (!selectedPlaylistId) {
-      setPlaylistTracks([]);
-      return;
-    }
-    void port
-      .listMusicPlaylistItems(selectedPlaylistId)
-      .then(setPlaylistTracks)
-      .catch(() => setPlaylistTracks([]));
-  }, [port, selectedPlaylistId]);
-
-  async function handleChangeCategory(
-    mediaId: string,
-    nextCategory: MediaCategory,
+  async function runLibraryMutation(
+    operation: () => Promise<string | null | undefined>,
+    fallbackMessage: string,
   ) {
-    await port.setLibraryItemCategory(mediaId, nextCategory);
-    await refreshLibraryAndPlaylists();
-  }
-
-  async function handleDeleteItem(mediaId: string) {
-    await port.deleteLibraryItem(mediaId);
-    await refreshLibraryAndPlaylists();
-  }
-
-  async function handleCreatePlaylist(name: string) {
-    const created = await port.createMusicPlaylist(name);
-    setSelectedPlaylistId(created.id);
-    await refreshLibraryAndPlaylists();
-  }
-
-  async function handleDeletePlaylist(playlistId: string) {
-    await port.deleteMusicPlaylist(playlistId);
-    if (selectedPlaylistId === playlistId) {
-      setSelectedPlaylistId(null);
-    }
-    await refreshLibraryAndPlaylists();
-  }
-
-  async function handleAddToPlaylist(playlistId: string, mediaId: string) {
-    await port.addItemToMusicPlaylist(playlistId, mediaId);
-    await refreshLibraryAndPlaylists();
-    if (selectedPlaylistId === playlistId) {
-      setPlaylistTracks(await port.listMusicPlaylistItems(playlistId));
+    setLibraryError(null);
+    try {
+      const preferredPlaylistId = await operation();
+      await refreshLibraryAndPlaylists(preferredPlaylistId);
+    } catch (error) {
+      setLibraryError(
+        error instanceof Error ? error.message : fallbackMessage,
+      );
     }
   }
 
-  async function handleRemoveFromPlaylist(playlistId: string, mediaId: string) {
-    await port.removeItemFromMusicPlaylist(playlistId, mediaId);
-    await refreshLibraryAndPlaylists();
-    setPlaylistTracks(await port.listMusicPlaylistItems(playlistId));
+  function handleSelectSection(nextSection: DesktopNavigationSection) {
+    setActiveSection(nextSection);
+    if (nextSection !== "settings") {
+      setSettingsStatus("idle");
+    }
+  }
+
+  function handleSelectPlaylist(playlistId: string) {
+    setSelectedPlaylistId(playlistId);
+    void syncPlaylistTracks(playlistId).catch((error) => {
+      setLibraryError(
+        error instanceof Error
+          ? error.message
+          : "Erro ao carregar faixas da playlist.",
+      );
+    });
   }
 
   async function handleSaveSettings(nextSettings: DesktopAppSettings) {
@@ -194,7 +202,7 @@ export function ArgyDesktopShell({
         <DesktopSidebarNav
           activeDownloadsCount={activeDownloadsCount}
           activeSection={activeSection}
-          onSelectSection={setActiveSection}
+          onSelectSection={handleSelectSection}
         />
 
         <main className="flex flex-1 flex-col gap-5 overflow-y-auto p-6">
@@ -222,9 +230,24 @@ export function ArgyDesktopShell({
               lockedCategory={
                 activeSection === "podcasts" ? "podcast" : "music"
               }
-              onAddToPlaylist={(plId, mId) => void handleAddToPlaylist(plId, mId)}
-              onChangeCategory={(mId, cat) => void handleChangeCategory(mId, cat)}
-              onDeleteItem={(mId) => void handleDeleteItem(mId)}
+              onAddToPlaylist={(plId, mId) =>
+                void runLibraryMutation(async () => {
+                  await port.addItemToMusicPlaylist(plId, mId);
+                  return undefined;
+                }, "Erro ao adicionar faixa à playlist.")
+              }
+              onChangeCategory={(mId, cat: MediaCategory) =>
+                void runLibraryMutation(async () => {
+                  await port.setLibraryItemCategory(mId, cat);
+                  return undefined;
+                }, "Erro ao atualizar categoria.")
+              }
+              onDeleteItem={(mId) =>
+                void runLibraryMutation(async () => {
+                  await port.deleteLibraryItem(mId);
+                  return undefined;
+                }, "Erro ao remover item da biblioteca.")
+              }
               onPlayItem={(item) => setSelectedDockTrack(toPreviewTrack(item))}
               playlists={playlists}
             />
@@ -233,13 +256,26 @@ export function ArgyDesktopShell({
           {activeSection === "playlists" ? (
             <PlaylistsManagerView
               errorMessage={libraryError}
-              onCreatePlaylist={(name) => void handleCreatePlaylist(name)}
-              onDeletePlaylist={(plId) => void handleDeletePlaylist(plId)}
+              onCreatePlaylist={(name) =>
+                void runLibraryMutation(async () => {
+                  const created = await port.createMusicPlaylist(name);
+                  return created.id;
+                }, "Erro ao criar playlist.")
+              }
+              onDeletePlaylist={(plId) =>
+                void runLibraryMutation(async () => {
+                  await port.deleteMusicPlaylist(plId);
+                  return selectedPlaylistId === plId ? null : undefined;
+                }, "Erro ao excluir playlist.")
+              }
               onPlayTrack={(item) => setSelectedDockTrack(toPreviewTrack(item))}
               onRemoveTrack={(plId, mId) =>
-                void handleRemoveFromPlaylist(plId, mId)
+                void runLibraryMutation(async () => {
+                  await port.removeItemFromMusicPlaylist(plId, mId);
+                  return plId;
+                }, "Erro ao remover faixa da playlist.")
               }
-              onSelectPlaylist={setSelectedPlaylistId}
+              onSelectPlaylist={handleSelectPlaylist}
               playlists={playlists}
               selectedPlaylistId={selectedPlaylistId}
               selectedTracks={playlistTracks}

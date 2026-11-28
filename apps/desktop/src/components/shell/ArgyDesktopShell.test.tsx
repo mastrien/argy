@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { ThemeModeProvider } from "@/components/theme/ThemeModeProvider";
@@ -81,19 +81,74 @@ describe("ArgyDesktopShell", () => {
     });
   });
 
-  it("validates URL source and submits only YouTube or Google Drive links", async () => {
-    const onSubmitUrl = vi.fn();
+  it("syncs playlistTracks when deleting an item from the library", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+      initialPlaylists: [
+        {
+          id: "pl-1",
+          name: "Foco Noturno",
+          createdAtEpochMs: 100,
+          trackIds: ["m1"],
+        },
+      ],
+    });
     render(
       <ThemeModeProvider>
-        <ArgyDesktopShell
-          libraryPort={new InMemoryDesktopLibraryAdapter()}
-          onSubmitUrl={onSubmitUrl}
-        />
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
       </ThemeModeProvider>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Downloads" })).toBeInTheDocument();
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Lo-Fi Sunset" }));
+
+    expect(
+      await screen.findByText("Nenhum áudio encontrado"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    expect(
+      await screen.findByText("Nenhuma faixa adicionada nesta playlist."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Lo-Fi Sunset")).not.toBeInTheDocument();
+  });
+
+  it("displays libraryError alert when a mutation fails", async () => {
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: SEED_ITEMS,
+    });
+    vi.spyOn(libraryPort, "deleteLibraryItem").mockRejectedValueOnce(
+      new Error("Falha ao remover do SQLite"),
+    );
+
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    expect(await screen.findByText("Lo-Fi Sunset")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Lo-Fi Sunset" }));
+
+    expect(
+      await screen.findByText("Não foi possível carregar a biblioteca local"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Falha ao remover do SQLite"),
+    ).toBeInTheDocument();
+  });
+
+  it("validates URL source and submits only YouTube or Google Drive links", async () => {
+    const onSubmitUrl = vi.fn();
+    await act(async () => {
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell
+            libraryPort={new InMemoryDesktopLibraryAdapter()}
+            onSubmitUrl={onSubmitUrl}
+          />
+        </ThemeModeProvider>,
+      );
     });
 
     const input = screen.getByLabelText("URL do YouTube ou Google Drive");
@@ -123,27 +178,29 @@ describe("ArgyDesktopShell", () => {
   it("renders podcast player dock controls and forwards play/seek callbacks", async () => {
     const onTogglePlay = vi.fn();
     const onSeekTrack = vi.fn();
-    render(
-      <ThemeModeProvider>
-        <ArgyDesktopShell
-          libraryPort={new InMemoryDesktopLibraryAdapter()}
-          onSeekTrack={onSeekTrack}
-          onTogglePlay={onTogglePlay}
-          previewTrack={{
-            title: "Episódio 42 — Engenharia Local",
-            author: "Canal Tech",
-            category: "podcast",
-            currentSeconds: 1205,
-            durationSeconds: 2400,
-            isPlaying: false,
-            playbackRate: 1.5,
-          }}
-        />
-      </ThemeModeProvider>,
-    );
+    await act(async () => {
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell
+            libraryPort={new InMemoryDesktopLibraryAdapter()}
+            onSeekTrack={onSeekTrack}
+            onTogglePlay={onTogglePlay}
+            previewTrack={{
+              title: "Episódio 42 — Engenharia Local",
+              author: "Canal Tech",
+              category: "podcast",
+              currentSeconds: 1205,
+              durationSeconds: 2400,
+              isPlaying: false,
+              playbackRate: 1.5,
+            }}
+          />
+        </ThemeModeProvider>,
+      );
+    });
 
     expect(
-      await screen.findByText("Episódio 42 — Engenharia Local"),
+      screen.getByText("Episódio 42 — Engenharia Local"),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Retomar reprodução" }),
