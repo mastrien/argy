@@ -46,6 +46,7 @@ export function useArgyDesktopController(
     null,
   );
   const selectedPlaylistIdRef = useRef<string | null>(null);
+  const hasInitializedSettingsDefaultsRef = useRef(false);
   const [playlistTracks, setPlaylistTracks] = useState<LibraryMediaItem[]>([]);
   const [settings, setSettings] = useState<DesktopAppSettings>(
     DEFAULT_IN_MEMORY_SETTINGS,
@@ -104,8 +105,11 @@ export function useArgyDesktopController(
         setLibraryItems(nextItems);
         setPlaylists(nextPlaylists);
         setSettings(nextSettings);
-        setDownloadFormat(nextSettings.defaultAudioFormat);
-        setDownloadBitrate(nextSettings.defaultBitrateKbps);
+        if (!hasInitializedSettingsDefaultsRef.current) {
+          hasInitializedSettingsDefaultsRef.current = true;
+          setDownloadFormat(nextSettings.defaultAudioFormat);
+          setDownloadBitrate(nextSettings.defaultBitrateKbps);
+        }
         setDownloadJobs(nextJobs);
         setSelectedPlaylistId(resolvedPlaylistId);
         await syncPlaylistTracks(resolvedPlaylistId);
@@ -131,12 +135,21 @@ export function useArgyDesktopController(
       return;
     }
     const timer = window.setInterval(() => {
-      void port.listDownloadJobs().then(async (nextJobs) => {
-        setDownloadJobs(nextJobs);
-        if (countActiveDownloadJobs(nextJobs) === 0) {
-          await refreshAllState();
-        }
-      });
+      void port
+        .listDownloadJobs()
+        .then(async (nextJobs) => {
+          setDownloadJobs(nextJobs);
+          if (countActiveDownloadJobs(nextJobs) === 0) {
+            await refreshAllState();
+          }
+        })
+        .catch((error) => {
+          setLibraryError(
+            error instanceof Error
+              ? error.message
+              : "Erro ao atualizar fila de downloads.",
+          );
+        });
     }, 800);
     return () => window.clearInterval(timer);
   }, [activeJobsCount, port, refreshAllState]);

@@ -25,8 +25,9 @@ pub fn build_yt_dlp_playlist_probe_args(url: &str) -> Vec<String> {
 pub fn build_yt_dlp_temp_video_download_args(
     url: &str,
     output_template: &std::path::Path,
+    ffmpeg_location: Option<&std::path::Path>,
 ) -> Vec<String> {
-    vec![
+    let mut args = vec![
         "--no-playlist".to_string(),
         "--no-warnings".to_string(),
         "-f".to_string(),
@@ -34,10 +35,17 @@ pub fn build_yt_dlp_temp_video_download_args(
         "--write-thumbnail".to_string(),
         "--convert-thumbnails".to_string(),
         "jpg".to_string(),
+    ];
+    if let Some(ffmpeg_dir) = ffmpeg_location {
+        args.push("--ffmpeg-location".to_string());
+        args.push(ffmpeg_dir.to_string_lossy().into_owned());
+    }
+    args.extend([
         "-o".to_string(),
         output_template.to_string_lossy().into_owned(),
         url.to_string(),
-    ]
+    ]);
+    args
 }
 
 pub fn build_ffprobe_inspect_args(video_path: &std::path::Path) -> Vec<String> {
@@ -131,8 +139,23 @@ pub fn build_ffmpeg_audio_conversion_args(spec: &AudioConversionSpec) -> Vec<Str
 mod tests {
     use std::path::PathBuf;
 
-    use super::{build_ffmpeg_audio_conversion_args, AudioConversionSpec};
+    use super::{
+        build_ffmpeg_audio_conversion_args, build_yt_dlp_temp_video_download_args,
+        AudioConversionSpec,
+    };
     use crate::media_domain::AudioOutputFormat;
+
+    #[test]
+    fn passes_ffmpeg_location_to_yt_dlp_when_provided() {
+        let args = build_yt_dlp_temp_video_download_args(
+            "https://youtu.be/demo",
+            &PathBuf::from("staging/temp.%(ext)s"),
+            Some(&PathBuf::from("staging/.tools")),
+        );
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--ffmpeg-location", "staging/.tools"]));
+    }
 
     #[test]
     fn builds_flac_lossless_and_mp3_bitrate_commands_with_metadata() {

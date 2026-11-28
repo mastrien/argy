@@ -170,11 +170,31 @@ impl MediaToolsDriver for SidecarCommandDriver {
         staging_dir: &Path,
     ) -> ArgyResult<DownloadedTempVideo> {
         let ytdlp = resolve_executable("yt-dlp")?;
+        let ffmpeg = resolve_executable("ffmpeg")?;
+        let ffprobe = resolve_executable("ffprobe")?;
         std::fs::create_dir_all(staging_dir)?;
+
+        // yt-dlp expects standard ffmpeg/ffprobe filenames inside --ffmpeg-location,
+        // whereas dev sidecars include the Rust target triple suffix.
+        let tools_dir = staging_dir.join(".tools");
+        std::fs::create_dir_all(&tools_dir)?;
+        let exe_suffix = if cfg!(windows) { ".exe" } else { "" };
+        if ffmpeg.is_file() {
+            std::fs::copy(&ffmpeg, tools_dir.join(format!("ffmpeg{exe_suffix}")))?;
+        }
+        if ffprobe.is_file() {
+            std::fs::copy(&ffprobe, tools_dir.join(format!("ffprobe{exe_suffix}")))?;
+        }
+        let ffmpeg_loc = if tools_dir.join(format!("ffmpeg{exe_suffix}")).exists() {
+            Some(tools_dir.as_path())
+        } else {
+            ffmpeg.parent()
+        };
+
         let template = staging_dir.join("temp_media.%(ext)s");
         run_checked(
             &ytdlp,
-            &build_yt_dlp_temp_video_download_args(video_url, &template),
+            &build_yt_dlp_temp_video_download_args(video_url, &template, ffmpeg_loc),
             "yt-dlp download",
         )?;
 

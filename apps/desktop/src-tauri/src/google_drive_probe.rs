@@ -113,25 +113,30 @@ async fn stream_validated_video_response(
     );
 
     let mut stream = response.bytes_stream();
-    let first_chunk = match stream.next().await {
-        Some(Ok(bytes)) => bytes,
-        Some(Err(err)) => {
-            return Err(ArgyError::Internal(format!(
-                "Falha ao ler stream do Drive: {err}"
-            )))
+    let mut header_buffer: Vec<u8> = Vec::with_capacity(64);
+    while header_buffer.len() < 12 {
+        match stream.next().await {
+            Some(Ok(chunk)) => header_buffer.extend_from_slice(&chunk),
+            Some(Err(err)) => {
+                return Err(ArgyError::Internal(format!(
+                    "Falha ao ler stream do Drive: {err}"
+                )))
+            }
+            None => break,
         }
-        None => {
-            return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-                reason: "O arquivo do Google Drive está vazio.".to_string(),
-            })
-        }
-    };
+    }
+
+    if header_buffer.is_empty() {
+        return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
+            reason: "O arquivo do Google Drive está vazio.".to_string(),
+        });
+    }
 
     let lower_ct = content_type.to_ascii_lowercase();
     let is_octet = lower_ct.starts_with("application/octet-stream")
         || lower_ct.starts_with("binary/octet-stream");
     let valid_video = is_video_mime_type(&content_type)
-        || (is_octet && has_video_container_signature(&first_chunk));
+        || (is_octet && has_video_container_signature(&header_buffer));
 
     if !valid_video {
         let reported = if content_type.trim().is_empty() {
@@ -150,8 +155,8 @@ async fn stream_validated_video_response(
         tokio::fs::create_dir_all(parent).await?;
     }
     let mut file = tokio::fs::File::create(temp_file_path).await?;
-    file.write_all(&first_chunk).await?;
-    let mut bytes_written = u64::try_from(first_chunk.len()).unwrap_or(0);
+    file.write_all(&header_buffer).await?;
+    let mut bytes_written = u64::try_from(header_buffer.len()).unwrap_or(0);
 
     while let Some(chunk_res) = stream.next().await {
         let chunk = chunk_res
@@ -262,7 +267,7 @@ mod tests {
         )
         .await
         .expect("probe returns outcome");
-        let _ = handle.await;
+        handle.abort();
 
         assert!(matches!(
             outcome,
@@ -276,8 +281,14 @@ mod tests {
         let html = r#"<html><form action="/download" method="get"><input type="hidden" name="id" value="abc"><input type="hidden" name="confirm" value="t"></form></html>"#;
         let mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".to_vec();
         let (base_url, handle) = spawn_mock_drive_server(vec![
-            ("Content-Type: text/html; charset=utf-8\r\n", html.as_bytes().to_vec()),
-            ("Content-Type: video/mp4\r\nContent-Disposition: attachment; filename=\"aula.mp4\"\r\n", mp4_bytes),
+            (
+                "Content-Type: text/html; charset=utf-8\r\n",
+                html.as_bytes().to_vec(),
+            ),
+            (
+                "Content-Type: video/mp4\r\nContent-Disposition: attachment; filename=\"aula.mp4\"\r\n",
+                mp4_bytes,
+            ),
         ])
         .await;
         let temp_path = std::env::temp_dir().join("argy_test_drive_video.mp4");
@@ -291,7 +302,7 @@ mod tests {
         )
         .await
         .expect("download mp4");
-        let _ = handle.await;
+        handle.abort();
 
         assert_eq!(
             outcome,
@@ -302,6 +313,48 @@ mod tests {
             }
         );
         assert!(temp_path.exists());
+        let _ = std::fs::remove_file(&temp_path);
+    }
+
+    #[tokio::test]
+    async fn buffers_small_chunks_before_checking_octet_stream_signature() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let handle = tokio::spawn(async move {
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = socket.read(&mut buf).await;
+                let payload = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    payload.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&payload[..4]).await;
+                let _ = socket.flush().await;
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                let _ = socket.write_all(&payload[4..]).await;
+            }
+        });
+        let temp_path = std::env::temp_dir().join("argy_test_drive_chunked.mp4");
+        let _ = std::fs::remove_file(&temp_path);
+
+        let outcome = fetch_validated_google_drive_temp_video(
+            &reqwest::Client::new(),
+            &format!("http://{addr}/uc?id=chunked"),
+            &temp_path,
+        )
+        .await
+        .expect("download chunked mp4");
+        handle.abort();
+
+        assert!(matches!(
+            outcome,
+            GoogleDriveFetchOutcome::DownloadedVideo {
+                bytes_written: 24,
+                ..
+            }
+        ));
         let _ = std::fs::remove_file(&temp_path);
     }
 }

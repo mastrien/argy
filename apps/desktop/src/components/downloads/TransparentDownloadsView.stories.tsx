@@ -111,3 +111,36 @@ export const FlacSelectedWithCompletedAndCancelled: Story = {
     eventsByJobId: SAMPLE_EVENTS,
   },
 };
+
+export const ValidatingSourceLoading: Story = {
+  args: {
+    jobs: [
+      {
+        ...SAMPLE_JOBS[0]!,
+        id: "dl-validating",
+        stage: "validating_source",
+        progressPercent: 10,
+        tempVideoPath: null,
+        tempVideoBytes: null,
+        tempVideoDeleted: false,
+        statusMessage: "Validando link público do Google Drive...",
+      },
+    ],
+    eventsByJobId: {},
+  },
+};
+
+export const FailedConversionTempCleaned: Story = {
+  args: {
+    jobs: [
+      {
+        ...SAMPLE_JOBS[1]!,
+        id: "dl-failed",
+        stage: "failed",
+        progressPercent: 70,
+        statusMessage: "ffmpeg falhou ao codificar faixa; vídeo temporário removido.",
+      },
+    ],
+    eventsByJobId: {},
+  },
+};

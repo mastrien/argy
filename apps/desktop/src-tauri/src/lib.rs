@@ -4,6 +4,7 @@ mod download_orchestrator;
 #[cfg(test)]
 mod download_orchestrator_tests;
 mod download_repository;
+mod download_source_stage;
 mod error;
 mod ffmpeg_args_builder;
 mod google_drive_probe;
@@ -42,6 +43,7 @@ pub fn run() -> Result<(), tauri::Error> {
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("argy-library.sqlite3");
             let staging_root = app_data_dir.join("tmp-downloads");
+            let covers_root = app_data_dir.join("covers");
             let default_output_dir = app
                 .path()
                 .audio_dir()
@@ -52,7 +54,11 @@ pub fn run() -> Result<(), tauri::Error> {
                     .map_err(|err| std::io::Error::other(err.to_string()))?,
             );
             app.manage(database);
-            app.manage(download_commands::DownloadStagingRoot(staging_root));
+            app.manage(download_commands::DownloadRuntimePaths {
+                staging_root,
+                covers_root,
+                concurrency_limiter: Arc::new(tokio::sync::Semaphore::new(2)),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -110,6 +110,20 @@ pub fn detect_download_source_provider(raw_url: &str) -> ArgyResult<MediaSourceP
     ))
 }
 
+fn validate_drive_file_id(raw_id: &str) -> ArgyResult<String> {
+    let trimmed = raw_id.trim();
+    if trimmed.is_empty()
+        || !trimmed
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    {
+        return Err(ArgyError::InvalidInput(
+            "ID do arquivo do Google Drive inválido.".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
 pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
     let parsed = Url::parse(raw_url.trim())
         .map_err(|_| ArgyError::InvalidInput("Link do Google Drive inválido.".to_string()))?;
@@ -126,7 +140,7 @@ pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
         .unwrap_or_default();
     if let Some(pos) = segments.iter().position(|seg| *seg == "d") {
         if let Some(file_id) = segments.get(pos + 1).filter(|id| !id.trim().is_empty()) {
-            return Ok((*file_id).to_string());
+            return validate_drive_file_id(file_id);
         }
     }
 
@@ -134,7 +148,7 @@ pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
         .query_pairs()
         .find(|(key, val)| key == "id" && !val.trim().is_empty())
     {
-        return Ok(value.into_owned());
+        return validate_drive_file_id(&value);
     }
 
     Err(ArgyError::InvalidInput(
@@ -186,6 +200,9 @@ mod tests {
             "file999"
         );
         assert!(extract_google_drive_file_id("https://drive.google.com/drive/my-drive").is_err());
+        assert!(
+            extract_google_drive_file_id("https://drive.google.com/open?id=a%2F..%2Fx").is_err()
+        );
         assert!(extract_google_drive_file_id("https://youtube.com/watch?v=1").is_err());
     }
 

@@ -84,11 +84,12 @@ impl MediaToolsDriver for FakeToolsDriver {
 }
 
 #[tokio::test]
-async fn processes_youtube_playlist_cleans_temp_videos_and_classifies_items() {
+async fn processes_youtube_playlist_cleans_temp_videos_and_persists_covers() {
     let temp_root = std::env::temp_dir().join("argy_orch_yt_test");
     let _ = std::fs::remove_dir_all(&temp_root);
     let out_dir = temp_root.join("out");
     let staging_dir = temp_root.join("staging");
+    let covers_dir = temp_root.join("covers");
     let db = Arc::new(LibraryDatabase::open_in_memory(&out_dir).expect("db"));
     let driver: Arc<dyn MediaToolsDriver> = Arc::new(FakeToolsDriver {
         fail_convert: false,
@@ -112,6 +113,7 @@ async fn processes_youtube_playlist_cleans_temp_videos_and_classifies_items() {
             Arc::clone(&driver),
             reqwest::Client::new(),
             staging_dir.clone(),
+            covers_dir.clone(),
             job,
             None,
         )
@@ -123,10 +125,19 @@ async fn processes_youtube_playlist_cleans_temp_videos_and_classifies_items() {
     assert!(jobs
         .iter()
         .all(|j| j.stage == DownloadJobStage::Completed && j.temp_video_deleted));
-    assert!(!db
-        .list_download_job_events(&jobs[0].id)
-        .expect("events")
-        .is_empty());
+    let events = db.list_download_job_events(&jobs[0].id).expect("events");
+    let stages: Vec<DownloadJobStage> = events.iter().map(|ev| ev.stage).collect();
+    assert_eq!(
+        stages,
+        vec![
+            DownloadJobStage::Queued,
+            DownloadJobStage::ValidatingSource,
+            DownloadJobStage::DownloadingTempVideo,
+            DownloadJobStage::ConvertingAudio,
+            DownloadJobStage::CleaningTempVideo,
+            DownloadJobStage::Completed,
+        ]
+    );
 
     let items = db
         .list_media_items(MediaLibraryFilter::default())
@@ -134,6 +145,16 @@ async fn processes_youtube_playlist_cleans_temp_videos_and_classifies_items() {
     assert_eq!(items.len(), 2);
     assert!(items.iter().any(|i| i.category == MediaCategory::Music));
     assert!(items.iter().any(|i| i.category == MediaCategory::Podcast));
+    for item in &items {
+        let cover = item
+            .cover_art_path
+            .as_deref()
+            .expect("persistent cover path");
+        assert!(
+            Path::new(cover).exists(),
+            "cover path {cover} must survive staging cleanup"
+        );
+    }
     let _ = std::fs::remove_dir_all(&temp_root);
 }
 
@@ -168,6 +189,7 @@ async fn cancels_non_video_drive_link_and_cleans_temp_on_conversion_failure() {
         Arc::clone(&driver),
         reqwest::Client::new(),
         temp_root.join("staging"),
+        temp_root.join("covers"),
         queued[0].0.clone(),
         Some(format!("http://{addr}")),
     )
@@ -187,6 +209,7 @@ async fn cancels_non_video_drive_link_and_cleans_temp_on_conversion_failure() {
         Arc::clone(&driver),
         reqwest::Client::new(),
         temp_root.join("staging"),
+        temp_root.join("covers"),
         yt_queued[0].0.clone(),
         None,
     )

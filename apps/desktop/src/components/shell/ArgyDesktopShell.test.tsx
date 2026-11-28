@@ -116,15 +116,19 @@ describe("ArgyDesktopShell", () => {
     expect(screen.queryByText("Lo-Fi Sunset")).not.toBeInTheDocument();
   });
 
-  it("enqueues URL submission into transparent downloads view", async () => {
+  it("enqueues URL submission into transparent downloads view and preserves chosen format", async () => {
     const libraryPort = new InMemoryDesktopLibraryAdapter();
     render(
       <ThemeModeProvider>
-        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
+        <ArgyDesktopShell initialSection="downloads" libraryPort={libraryPort} />
       </ThemeModeProvider>,
     );
 
-    expect(await screen.findByText("Nenhum áudio encontrado")).toBeInTheDocument();
+    const formatSelect = await screen.findByLabelText(
+      "Formato do próximo download",
+    );
+    fireEvent.change(formatSelect, { target: { value: "flac" } });
+    expect(formatSelect).toHaveValue("flac");
 
     fireEvent.change(screen.getByLabelText("URL do YouTube ou Google Drive"), {
       target: { value: "https://youtu.be/demo-track" },
@@ -137,6 +141,10 @@ describe("ArgyDesktopShell", () => {
       await screen.findByText("Exclusão do temporário confirmada"),
     ).toBeInTheDocument();
     expect(screen.getByText("Áudio YouTube Baixado")).toBeInTheDocument();
+    expect(screen.getByText("FLAC Lossless")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Formato do próximo download"),
+    ).toHaveValue("flac");
   });
 
   it("displays libraryError alert when a mutation fails", async () => {
