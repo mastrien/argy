@@ -1,0 +1,20 @@
+{
+  "name": "@argy/workspace",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "prepare": "node apps/desktop/scripts/ensureSidecarPlaceholders.mjs",
+    "lint": "pnpm --filter @argy/desktop lint",
+    "typecheck": "pnpm --filter @argy/desktop typecheck",
+    "test": "pnpm --filter @argy/desktop test",
+    "build:storybook": "pnpm --filter @argy/desktop build:storybook",
+    "desktop:dev": "pnpm --filter @argy/desktop tauri dev",
+    "desktop:build": "pnpm --filter @argy/desktop tauri build"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

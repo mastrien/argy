@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand: var(--brand, oklch(0.72 0.2 352.53));
+  --color-brand-secondary: var(--brand-secondary, oklch(0.66 0.21 354.31));
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand, #fff);
+
+  --color-destructive: var(--destructive, #ef4444);
+  --color-destructive-top: var(--destructive-top, #fd4b4e);
+  --color-destructive-edge: var(--destructive-edge, #f61418);
+  --color-destructive-hover: var(
+    --destructive-hover,
+    color-mix(in oklab, var(--destructive, #ef4444) 85%, black)
+  );
+  --color-destructive-fg: var(--destructive-fg);
+  --color-destructive-ink: var(--destructive-ink);
+
+  --color-amber: var(--amber);
+  --color-amber-fg: var(--amber-fg);
+  --color-amber-hover: var(--amber-hover);
+  --color-amber-ink: var(--amber-ink);
+
+  --color-blue: var(--blue);
+  --color-blue-fg: var(--blue-fg);
+  --color-blue-hover: var(--blue-hover);
+  --color-blue-ink: var(--blue-ink);
+
+  --color-green: var(--green);
+  --color-green-fg: var(--green-fg);
+  --color-green-hover: var(--green-hover);
+  --color-green-ink: var(--green-ink);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-btn-drop: var(--btn-drop, rgb(0 0 0 / 0.4));
+  --color-btn-sheen: var(--btn-sheen, rgb(255 255 255 / 0.2));
+
+  --color-smooth-50: var(--smooth-50);
+  --color-smooth-100: var(--smooth-100);
+  --color-smooth-200: var(--smooth-200);
+  --color-smooth-300: var(--smooth-300);
+  --color-smooth-600: var(--smooth-600);
+  --color-smooth-900: var(--smooth-900);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.16 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.16 0 0);
+  --primary: oklch(0.972 0 0);
+  --primary-foreground: oklch(0.34 0 0);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.47 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.34 0 0);
+  --border: oklch(0.91 0 0);
+  --input: color-mix(in oklch, var(--foreground) 25%, transparent);
+  --ring: oklch(0.56 0 0);
+  --brand: oklch(0.62 0.21 352.53);
+  --brand-secondary: oklch(0.55 0.21 354.31);
+  --brand-ink: oklch(0.54 0.2 352.53);
+  --on-brand: #ffffff;
+  --destructive: oklch(0.58 0.22 25);
+  --destructive-fg: #ffffff;
+  --destructive-ink: oklch(0.5 0.2 27);
+  --amber: oklch(0.77 0.16 75);
+  --amber-fg: oklch(0.16 0 0);
+  --amber-hover: oklch(0.71 0.17 70);
+  --amber-ink: oklch(0.5 0.12 75);
+  --blue: oklch(0.56 0.2 256);
+  --blue-fg: #ffffff;
+  --blue-hover: oklch(0.5 0.2 256);
+  --blue-ink: oklch(0.5 0.2 256);
+  --green: oklch(0.7 0.17 152);
+  --green-fg: oklch(0.16 0 0);
+  --green-hover: oklch(0.64 0.18 152);
+  --green-ink: oklch(0.5 0.14 152);
+  --success: oklch(0.7 0.17 152);
+  --warning: oklch(0.77 0.16 75);
+  --info: oklch(0.56 0.2 256);
+  --smooth-50: oklch(0.985 0 0);
+  --smooth-100: oklch(0.972 0 0);
+  --smooth-200: oklch(0.955 0 0);
+  --smooth-300: oklch(0.91 0 0);
+  --smooth-600: oklch(0.74 0 0);
+  --smooth-900: oklch(0.47 0 0);
+}
+
+.dark {
+  --background: oklch(0.16 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.21 0 0);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.21 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+  --primary: oklch(0.21 0 0);
+  --primary-foreground: oklch(0.85 0 0);
+  --secondary: oklch(0.25 0 0);
+  --secondary-foreground: oklch(0.74 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.85 0 0);
+  --border: oklch(0.3 0 0);
+  --input: color-mix(in oklch, var(--foreground) 25%, transparent);
+  --ring: oklch(0.66 0 0);
+  --brand: oklch(0.72 0.2 352.53);
+  --brand-secondary: oklch(0.66 0.21 354.31);
+  --brand-ink: oklch(0.72 0.2 352.53);
+  --on-brand: #ffffff;
+  --destructive: oklch(0.62 0.22 25);
+  --destructive-fg: oklch(0.2 0 0);
+  --destructive-ink: oklch(0.704 0.191 22.216);
+  --amber: oklch(0.8 0.15 75);
+  --amber-fg: oklch(0.2 0 0);
+  --amber-hover: oklch(0.85 0.14 72);
+  --amber-ink: oklch(0.8 0.15 75);
+  --blue: oklch(0.56 0.2 256);
+  --blue-fg: #ffffff;
+  --blue-hover: oklch(0.5 0.2 256);
+  --blue-ink: oklch(0.7 0.15 256);
+  --green: oklch(0.73 0.16 152);
+  --green-fg: oklch(0.2 0 0);
+  --green-hover: oklch(0.79 0.15 152);
+  --green-ink: oklch(0.73 0.16 152);
+  --success: oklch(0.73 0.16 152);
+  --warning: oklch(0.8 0.15 75);
+  --info: oklch(0.56 0.2 256);
+  --smooth-50: oklch(0.16 0 0);
+  --smooth-100: oklch(0.21 0 0);
+  --smooth-200: oklch(0.25 0 0);
+  --smooth-300: oklch(0.3 0 0);
+  --smooth-600: oklch(0.47 0 0);
+  --smooth-900: oklch(0.74 0 0);
+}
