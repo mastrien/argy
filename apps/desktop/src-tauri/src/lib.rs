@@ -41,6 +41,12 @@ pub use runtime_health::{
 pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_process::init())?;
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("argy-library.sqlite3");
             let staging_root = app_data_dir.join("tmp-downloads");
