@@ -6,6 +6,7 @@ import { ThemeModeProvider } from "./components/theme/ThemeModeProvider";
 
 export interface ArgyDesktopAppProps {
   foundationStatus?: "empty" | "loading" | "ready" | "error";
+  syncDocumentTheme?: boolean;
 }
 
 function mapStatusToShellPreview(
@@ -25,9 +26,10 @@ function mapStatusToShellPreview(
 
 export function ArgyDesktopApp({
   foundationStatus = "ready",
+  syncDocumentTheme = true,
 }: ArgyDesktopAppProps) {
   return (
-    <ThemeModeProvider>
+    <ThemeModeProvider syncDocumentElement={syncDocumentTheme}>
       <ArgyDesktopShell
         activeDownloadsCount={foundationStatus === "loading" ? 1 : 0}
         initialSection="downloads"

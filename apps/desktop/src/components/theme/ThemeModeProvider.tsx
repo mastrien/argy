@@ -19,8 +19,11 @@ interface ThemeModeContextValue {
 
 const ThemeModeContext = createContext<ThemeModeContextValue | null>(null);
 
-function readInitialThemeMode(defaultMode: DesktopThemeMode): DesktopThemeMode {
-  if (typeof window === "undefined") {
+function readInitialThemeMode(
+  defaultMode: DesktopThemeMode,
+  syncDocumentElement: boolean,
+): DesktopThemeMode {
+  if (!syncDocumentElement || typeof window === "undefined") {
     return defaultMode;
   }
   const storedValue = window.localStorage.getItem(THEME_MODE_STORAGE_KEY);
@@ -33,20 +36,25 @@ function readInitialThemeMode(defaultMode: DesktopThemeMode): DesktopThemeMode {
 export interface ThemeModeProviderProps {
   children: ReactNode;
   defaultMode?: DesktopThemeMode;
+  syncDocumentElement?: boolean;
 }
 
 export function ThemeModeProvider({
   children,
   defaultMode = "dark",
+  syncDocumentElement = true,
 }: ThemeModeProviderProps) {
   const [themeMode, setThemeModeState] = useState<DesktopThemeMode>(() =>
-    readInitialThemeMode(defaultMode),
+    readInitialThemeMode(defaultMode, syncDocumentElement),
   );
 
   useEffect(() => {
+    if (!syncDocumentElement) {
+      return;
+    }
     document.documentElement.classList.toggle("dark", themeMode === "dark");
     window.localStorage.setItem(THEME_MODE_STORAGE_KEY, themeMode);
-  }, [themeMode]);
+  }, [syncDocumentElement, themeMode]);
 
   const setThemeMode = useCallback((nextMode: DesktopThemeMode) => {
     setThemeModeState(nextMode);

@@ -55,10 +55,14 @@ describe("ArgyDesktopShell", () => {
     );
   });
 
-  it("renders podcast player dock controls when a podcast track is active", () => {
+  it("renders podcast player dock controls and forwards play/seek callbacks", () => {
+    const onTogglePlay = vi.fn();
+    const onSeekTrack = vi.fn();
     render(
       <ThemeModeProvider>
         <ArgyDesktopShell
+          onSeekTrack={onSeekTrack}
+          onTogglePlay={onTogglePlay}
           previewTrack={{
             title: "Episódio 42 — Engenharia Local",
             author: "Canal Tech",
@@ -78,5 +82,16 @@ describe("ArgyDesktopShell", () => {
     expect(screen.getByText("-15s")).toBeInTheDocument();
     expect(screen.getByText("+30s")).toBeInTheDocument();
     expect(screen.getByText("1.5x")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retomar reprodução" }),
+    );
+    expect(onTogglePlay).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(
+      screen.getByRole("slider", { name: "Progresso de reprodução" }),
+      { target: { value: "1500" } },
+    );
+    expect(onSeekTrack).toHaveBeenCalledWith(1500);
   });
 });

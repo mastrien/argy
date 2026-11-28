@@ -42,3 +42,12 @@ export const TempVideoDeletedSuccess: Story = {
       "Temporário temp-drive-81f.mp4 removido com confirmação registrada no histórico.",
   },
 };
+
+export const LargeDriveVirusConfirmationWarning: Story = {
+  args: {
+    variant: "warning",
+    title: "Arquivo do Google Drive acima de 100 MB",
+    description:
+      "Confirmando token de verificação de vírus antes de iniciar o download temporário.",
+  },
+};

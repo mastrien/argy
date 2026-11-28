@@ -1,4 +1,5 @@
 import type { Preview } from "@storybook/react";
+import { ThemeModeProvider } from "../src/components/theme/ThemeModeProvider";
 import "../src/styles/smoothuiTheme.css";
 
 const preview: Preview = {
@@ -25,32 +26,35 @@ const preview: Preview = {
       if (selectedTheme === "side-by-side") {
         return (
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="dark rounded-xl border border-border bg-background p-4 text-foreground">
-              <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                Dark
-              </p>
-              <Story />
-            </div>
-            <div className="rounded-xl border border-border bg-background p-4 text-foreground">
-              <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                Light
-              </p>
-              <Story />
-            </div>
+            <ThemeModeProvider defaultMode="dark" syncDocumentElement={false}>
+              <div className="dark rounded-xl border border-border bg-background p-4 text-foreground">
+                <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Dark
+                </p>
+                <Story />
+              </div>
+            </ThemeModeProvider>
+            <ThemeModeProvider defaultMode="light" syncDocumentElement={false}>
+              <div className="light rounded-xl border border-border bg-background p-4 text-foreground">
+                <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Light
+                </p>
+                <Story />
+              </div>
+            </ThemeModeProvider>
           </div>
         );
       }
 
+      const mode = selectedTheme === "dark" ? "dark" : "light";
       return (
-        <div
-          className={
-            selectedTheme === "dark"
-              ? "dark min-h-[120px] bg-background p-4 text-foreground"
-              : "min-h-[120px] bg-background p-4 text-foreground"
-          }
-        >
-          <Story />
-        </div>
+        <ThemeModeProvider defaultMode={mode} syncDocumentElement={false}>
+          <div
+            className={`${mode} min-h-[120px] bg-background p-4 text-foreground`}
+          >
+            <Story />
+          </div>
+        </ThemeModeProvider>
       );
     },
   ],

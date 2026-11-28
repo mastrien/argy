@@ -70,3 +70,35 @@ export const CancelledNonVideoDrive: Story = {
     ],
   },
 };
+
+export const ConversionErrorVertical: Story = {
+  args: {
+    orientation: "vertical",
+    steps: [
+      {
+        id: "probe",
+        label: "Validar vídeo do YouTube",
+        detail: "Título e duração extraídos",
+        status: "completed",
+      },
+      {
+        id: "temp-video",
+        label: "Baixar vídeo temporário",
+        detail: "tmp_yt_33b.webm salvo",
+        status: "completed",
+      },
+      {
+        id: "extract",
+        label: "Converter para FLAC",
+        detail: "Erro no sidecar ffmpeg (exit code 1)",
+        status: "error",
+      },
+      {
+        id: "cleanup",
+        label: "Apagar vídeo temporário",
+        detail: "Temporário removido após falha",
+        status: "completed",
+      },
+    ],
+  },
+};

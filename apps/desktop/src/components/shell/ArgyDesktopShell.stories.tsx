@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { RefreshCw } from "lucide-react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
-import { ThemeModeProvider } from "@/components/theme/ThemeModeProvider";
 import { ArgyDesktopShell } from "./ArgyDesktopShell";
 
 const meta: Meta<typeof ArgyDesktopShell> = {
@@ -11,13 +10,6 @@ const meta: Meta<typeof ArgyDesktopShell> = {
   parameters: {
     layout: "fullscreen",
   },
-  decorators: [
-    (Story) => (
-      <ThemeModeProvider>
-        <Story />
-      </ThemeModeProvider>
-    ),
-  ],
 };
 
 export default meta;

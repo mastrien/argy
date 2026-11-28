@@ -25,6 +25,8 @@ export interface ArgyDesktopShellProps {
   activeDownloadsCount?: number;
   previewTrack?: PreviewPlayerTrack;
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
+  onTogglePlay?: () => void;
+  onSeekTrack?: (nextSeconds: number) => void;
 }
 
 export function ArgyDesktopShell({
@@ -34,6 +36,8 @@ export function ArgyDesktopShell({
   activeDownloadsCount = 1,
   previewTrack,
   onSubmitUrl,
+  onTogglePlay,
+  onSeekTrack,
 }: ArgyDesktopShellProps) {
   const [activeSection, setActiveSection] =
     useState<DesktopNavigationSection>(initialSection);
@@ -153,7 +157,11 @@ export function ArgyDesktopShell({
         </main>
       </div>
 
-      <DesktopPlayerDockPreview track={previewTrack} />
+      <DesktopPlayerDockPreview
+        onSeek={onSeekTrack}
+        onTogglePlay={onTogglePlay}
+        track={previewTrack}
+      />
     </div>
   );
 }

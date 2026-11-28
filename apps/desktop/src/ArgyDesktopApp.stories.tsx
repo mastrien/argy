@@ -4,6 +4,9 @@ import { ArgyDesktopApp } from "./ArgyDesktopApp";
 const meta: Meta<typeof ArgyDesktopApp> = {
   title: "Foundation/ArgyDesktopApp",
   component: ArgyDesktopApp,
+  args: {
+    syncDocumentTheme: false,
+  },
   parameters: {
     layout: "fullscreen",
   },

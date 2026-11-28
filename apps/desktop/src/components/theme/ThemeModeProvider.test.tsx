@@ -59,4 +59,21 @@ describe("ThemeModeProvider", () => {
 
     expect(screen.getByTestId("theme-label")).toHaveTextContent("dark");
   });
+
+  it("does not touch documentElement or localStorage when syncDocumentElement is false", () => {
+    render(
+      <ThemeModeProvider defaultMode="light" syncDocumentElement={false}>
+        <ThemeProbe />
+      </ThemeModeProvider>,
+    );
+
+    expect(screen.getByTestId("theme-label")).toHaveTextContent("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Alternar tema" }));
+    expect(screen.getByTestId("theme-label")).toHaveTextContent("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(window.localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBeNull();
+  });
 });
