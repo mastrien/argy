@@ -1,4 +1,5 @@
 import '../domain/downloads/media_tool_arguments.dart';
+import 'download_cancel_token.dart';
 
 typedef ProgressCallback = void Function(int percent);
 
@@ -45,7 +46,9 @@ final class VideoInspection {
 }
 
 /// Executa yt-dlp, ffprobe e ffmpeg (no Android, via youtubedl-android).
-/// Falhas são lançadas como `ArgyToolExecutionError`.
+/// Falhas são lançadas como `ArgyToolExecutionError`. Os callbacks de
+/// progresso só informam; cancelar é pelo `cancelToken`, que deve interromper
+/// o processo e fazer a chamada terminar com `ArgyToolExecutionError`.
 abstract interface class MediaToolsPort {
   Future<List<ProbedMediaEntry>> probeYoutubeEntries(String url);
 
@@ -53,6 +56,7 @@ abstract interface class MediaToolsPort {
     String url,
     String stagingDirectory, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   });
 
   Future<VideoInspection> inspectVideo(String videoPath);
@@ -63,5 +67,6 @@ abstract interface class MediaToolsPort {
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   });
 }

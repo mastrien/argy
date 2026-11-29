@@ -4,11 +4,13 @@ final class DriveHttpResponse {
     required this.body,
     this.contentType = '',
     this.contentDisposition,
+    this.contentLength,
   });
 
   final int statusCode;
   final String contentType;
   final String? contentDisposition;
+  final int? contentLength;
   final Stream<List<int>> body;
 
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
@@ -19,4 +21,7 @@ final class DriveHttpResponse {
 /// resposta.
 abstract interface class DriveHttpPort {
   Future<DriveHttpResponse> get(Uri url);
+
+  /// Libera o cliente e descarta o cookie jar.
+  Future<void> close();
 }

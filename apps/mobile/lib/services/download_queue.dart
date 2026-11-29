@@ -75,8 +75,8 @@ class DownloadQueue {
         'Tarefa adicionada à fila.',
       );
       created.add(job);
+      _waiting.add(job);
     }
-    _waiting.addAll(created);
     _notify();
     _startWaitingJobs();
     return created;
@@ -110,7 +110,7 @@ class DownloadQueue {
   }
 
   Future<void> whenIdle() async {
-    while (_inFlight.isNotEmpty || _waiting.isNotEmpty) {
+    while (_inFlight.isNotEmpty) {
       await Future.wait(List.of(_inFlight));
     }
   }

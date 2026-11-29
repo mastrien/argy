@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import '../domain/downloads/google_drive_confirmation_form.dart';
 import '../domain/downloads/video_container_signature.dart';
+import 'download_cancel_token.dart';
 import 'download_workspace_port.dart';
 import 'drive_http_port.dart';
+import 'media_tools_port.dart';
 
 sealed class GoogleDriveFetchOutcome {
   const GoogleDriveFetchOutcome();
@@ -38,15 +40,41 @@ class GoogleDriveVideoFetcher {
   final DownloadWorkspacePort _workspace;
 
   /// Valida antes de gravar: se a resposta não for vídeo, nada vai ao disco.
+  ///
+  /// Cancelar interrompe o stream no próximo chunk (lança `DownloadCancelled`)
+  /// e `onProgress` recebe 0-100 quando o servidor informa o tamanho.
   Future<GoogleDriveFetchOutcome> fetch(
     Uri downloadUrl,
-    String tempPath,
-  ) async {
+    String tempPath, {
+    required DownloadCancelToken cancelToken,
+    required ProgressCallback onProgress,
+  }) async {
     final http = _newHttp();
+    try {
+      return await _fetchWith(
+        http,
+        downloadUrl,
+        tempPath,
+        cancelToken,
+        onProgress,
+      );
+    } finally {
+      await http.close();
+    }
+  }
+
+  Future<GoogleDriveFetchOutcome> _fetchWith(
+    DriveHttpPort http,
+    Uri downloadUrl,
+    String tempPath,
+    DownloadCancelToken cancelToken,
+    ProgressCallback onProgress,
+  ) async {
+    final transfer = _Transfer(tempPath, cancelToken, onProgress);
     final first = await http.get(downloadUrl);
-    if (!first.isSuccess) return _inaccessible(first.statusCode);
+    if (!first.isSuccess) return _discardAndReject(first);
     if (!first.contentType.toLowerCase().startsWith('text/html')) {
-      return _validateAndStore(first, tempPath, confirmedVirusScan: false);
+      return _validateAndStore(first, transfer, confirmedVirusScan: false);
     }
     final html = await utf8.decodeStream(first.body);
     final confirmUrl = extractGoogleDriveConfirmationUrl(html, downloadUrl);
@@ -56,15 +84,22 @@ class GoogleDriveVideoFetcher {
       );
     }
     final confirmed = await http.get(confirmUrl);
-    return _validateAndStore(confirmed, tempPath, confirmedVirusScan: true);
+    return _validateAndStore(confirmed, transfer, confirmedVirusScan: true);
+  }
+
+  Future<GoogleDriveFetchOutcome> _discardAndReject(
+    DriveHttpResponse response,
+  ) async {
+    await response.body.drain<void>();
+    return _inaccessible(response.statusCode);
   }
 
   Future<GoogleDriveFetchOutcome> _validateAndStore(
     DriveHttpResponse response,
-    String tempPath, {
+    _Transfer transfer, {
     required bool confirmedVirusScan,
   }) async {
-    if (!response.isSuccess) return _inaccessible(response.statusCode);
+    if (!response.isSuccess) return _discardAndReject(response);
     final iterator = StreamIterator<List<int>>(response.body);
     try {
       final head = <int>[];
@@ -81,8 +116,8 @@ class GoogleDriveVideoFetcher {
         return GoogleDriveRejectedNonVideo(_notVideoReason(response));
       }
       final written = await _workspace.writeVideoStream(
-        tempPath,
-        _headThenRest(head, iterator),
+        transfer.tempPath,
+        _headThenRest(head, iterator, transfer, response.contentLength),
       );
       return GoogleDriveVideoDownloaded(
         bytesWritten: written,
@@ -97,9 +132,24 @@ class GoogleDriveVideoFetcher {
   Stream<List<int>> _headThenRest(
     List<int> head,
     StreamIterator<List<int>> rest,
+    _Transfer transfer,
+    int? totalBytes,
   ) async* {
+    var received = 0;
+    void note(List<int> chunk) {
+      if (transfer.cancelToken.isCancelled) {
+        throw DownloadCancelled(transfer.cancelToken.reason);
+      }
+      received += chunk.length;
+      if (totalBytes != null && totalBytes > 0) {
+        transfer.onProgress(received * 100 ~/ totalBytes);
+      }
+    }
+
+    note(head);
     yield head;
     while (await rest.moveNext()) {
+      note(rest.current);
       yield rest.current;
     }
   }
@@ -131,4 +181,12 @@ class GoogleDriveVideoFetcher {
     }
     return null;
   }
+}
+
+class _Transfer {
+  const _Transfer(this.tempPath, this.cancelToken, this.onProgress);
+
+  final String tempPath;
+  final DownloadCancelToken cancelToken;
+  final ProgressCallback onProgress;
 }

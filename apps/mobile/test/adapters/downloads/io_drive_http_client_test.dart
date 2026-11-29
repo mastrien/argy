@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:argy/adapters/downloads/io_drive_http_client.dart';
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -113,13 +114,54 @@ void main() {
     };
     final workspace = InMemoryDownloadWorkspace();
 
-    final outcome = await GoogleDriveVideoFetcher(
-      IoDriveHttpClient.new,
-      workspace,
-    ).fetch(_url('/uc?export=download&id=F'), '/staging/j/v.mp4');
+    final outcome =
+        await GoogleDriveVideoFetcher(IoDriveHttpClient.new, workspace).fetch(
+          _url('/uc?export=download&id=F'),
+          '/staging/j/v.mp4',
+          cancelToken: DownloadCancelToken(),
+          onProgress: (_) {},
+        );
 
     expect((outcome as GoogleDriveVideoDownloaded).confirmedVirusScan, isTrue);
     expect(workspace.files['/staging/j/v.mp4'], [...mp4Header, 5, 6]);
     expect(_seen, hasLength(2));
+  });
+
+  test(
+    'cookie de um host não segue para outro destino de redirecionamento',
+    () async {
+      final redirectedCookies = <String>[];
+      _handler = (request) async {
+        if (request.uri.path == '/uc') {
+          request.response
+            ..headers.add('set-cookie', 'download_warning=tok; Path=/')
+            ..statusCode = HttpStatus.found
+            ..headers.set('location', 'http://localhost:${_server.port}/final');
+        } else {
+          redirectedCookies.addAll(request.cookies.map((c) => c.name));
+          request.response.headers.contentType = ContentType.text;
+        }
+        await request.response.close();
+      };
+
+      await IoDriveHttpClient().get(_url('/uc'));
+
+      expect(_seen.map((r) => r.uri.path), ['/uc', '/final']);
+      expect(redirectedCookies, isEmpty);
+    },
+  );
+
+  test('close descarta o jar e o cliente deixa de aceitar chamadas', () async {
+    _handler = (request) async {
+      request.response.headers.add('set-cookie', 'a=b; Path=/');
+      await request.response.close();
+    };
+    final client = IoDriveHttpClient();
+    final response = await client.get(_url('/uc'));
+    await response.body.drain<void>();
+
+    await client.close();
+
+    await expectLater(client.get(_url('/uc')), throwsA(anything));
   });
 }

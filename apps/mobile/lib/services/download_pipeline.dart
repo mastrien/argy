@@ -1,4 +1,5 @@
-import '../domain/argy_error.dart';
+import 'dart:async';
+
 import '../domain/downloads/audio_output_path.dart';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
@@ -47,13 +48,30 @@ class DownloadPipeline {
     } on DownloadCancelled catch (stop) {
       cancelled = true;
       terminalMessage = stop.reason;
-    } on ArgyError catch (error) {
-      terminalMessage = error.message;
     } on Object catch (error) {
-      terminalMessage = describeUnexpectedFailure(error);
+      // Um processo morto pelo cancelamento volta como erro de ferramenta.
+      cancelled = token.isCancelled;
+      terminalMessage = token.isCancelled
+          ? token.reason
+          : describeUnexpectedFailure(error);
     }
-    await _cleanupTemporaryVideo(job.id);
-    await _recordOutcome(job.id, completedMedia, terminalMessage, cancelled);
+    await _finish(job.id, completedMedia, terminalMessage, cancelled);
+  }
+
+  // Falha de banco aqui não pode escapar para a fila; a recuperação na
+  // próxima abertura do app encerra o job que ficar sem estado terminal.
+  Future<void> _finish(
+    String jobId,
+    ({String title, String author, String mediaId})? media,
+    String? message,
+    bool cancelled,
+  ) async {
+    try {
+      await _cleanupTemporaryVideo(jobId);
+      await _recordOutcome(jobId, media, message, cancelled);
+    } on Object {
+      return;
+    }
   }
 
   Future<({String title, String author, String mediaId})> _produceAudio(
@@ -72,6 +90,7 @@ class DownloadPipeline {
     final coverPath = source.coverPath ?? await _extractCover(job.id, source);
     final mediaId = _newId('media');
     final output = await _convert(job, source, coverPath, mediaId, token);
+    _throwIfCancelled(token);
     // A capa precisa sair do staging antes de ele ser apagado.
     final persistentCover = coverPath == null
         ? null
@@ -132,10 +151,10 @@ class DownloadPipeline {
         audioFormat: job.audioFormat,
         bitrateKbps: job.bitrateKbps,
       ),
-      onProgress: (percent) {
-        _throwIfCancelled(token);
-        _recorder.progress(job.id, 70 + (percent.clamp(0, 100) * 25) ~/ 100);
-      },
+      onProgress: (percent) => unawaited(
+        _recorder.progress(job.id, 70 + (percent.clamp(0, 100) * 25) ~/ 100),
+      ),
+      cancelToken: token,
     );
     return output;
   }
@@ -150,14 +169,14 @@ class DownloadPipeline {
     );
     try {
       await _workspace.deleteStagingDirectory(jobId);
-      await _recorder.tempVideoDeleted(jobId);
     } on Object catch (error) {
-      await _recorder.note(
+      return _recorder.note(
         jobId,
         DownloadJobStage.cleaningTempVideo,
         'Falha ao apagar o vídeo temporário: $error',
       );
     }
+    await _recorder.tempVideoDeleted(jobId);
   }
 
   Future<void> _recordOutcome(

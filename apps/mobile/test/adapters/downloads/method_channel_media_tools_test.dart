@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'dart:convert';
 
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/downloads/media_tool_arguments.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
+import 'package:argy/services/download_cancel_token.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -123,13 +126,76 @@ void main() {
         bitrateKbps: 128,
       );
 
-      await tools.convertToAudio(spec, onProgress: (_) {});
+      await tools.convertToAudio(
+        spec,
+        onProgress: (_) {},
+        cancelToken: DownloadCancelToken(),
+      );
 
       expect(calls.single.method, 'runFfmpeg');
       final arguments = (calls.single.arguments as Map<Object?, Object?>);
       expect(arguments['arguments'], buildFfmpegAudioConversionArguments(spec));
       expect(arguments['operationId'], 1);
     });
+
+    test('cancelar o token manda cancelOperation e a chamada falha', () async {
+      final pending = Completer<String?>();
+      mockChannel((call) async {
+        if (call.method == 'runFfmpeg') return pending.future;
+        pending.completeError(
+          PlatformException(code: 'killed', message: 'morto'),
+        );
+        return null;
+      });
+      final token = DownloadCancelToken();
+      const spec = AudioConversionSpec(
+        inputVideoPath: '/in.mp4',
+        outputAudioPath: '/out.mp3',
+        title: 'T',
+        author: 'A',
+        audioFormat: AudioOutputFormat.mp3,
+        bitrateKbps: 128,
+      );
+      final conversion = MethodChannelMediaTools().convertToAudio(
+        spec,
+        onProgress: (_) {},
+        cancelToken: token,
+      );
+      await pumpEventQueue();
+
+      token.cancel();
+
+      await expectLater(conversion, throwsA(isA<ArgyToolExecutionError>()));
+      expect(
+        [for (final call in calls) call.method],
+        ['runFfmpeg', 'cancelOperation'],
+      );
+      expect((calls.last.arguments as Map<Object?, Object?>)['operationId'], 1);
+    });
+
+    test(
+      'token já cancelado cancela a operação assim que ela começa',
+      () async {
+        mockChannel((call) async => call.method == 'runFfmpeg' ? '' : null);
+        final token = DownloadCancelToken()..cancel();
+        const spec = AudioConversionSpec(
+          inputVideoPath: '/in.mp4',
+          outputAudioPath: '/out.mp3',
+          title: 'T',
+          author: 'A',
+          audioFormat: AudioOutputFormat.mp3,
+          bitrateKbps: 128,
+        );
+
+        await MethodChannelMediaTools().convertToAudio(
+          spec,
+          onProgress: (_) {},
+          cancelToken: token,
+        );
+
+        expect(calls.map((call) => call.method), contains('cancelOperation'));
+      },
+    );
 
     test('falha nativa vira ArgyToolExecutionError', () async {
       mockChannel(

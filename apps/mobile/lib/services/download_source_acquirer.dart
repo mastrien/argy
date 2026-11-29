@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../domain/argy_error.dart';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/audio_output_path.dart';
@@ -35,7 +37,7 @@ class DownloadSourceAcquirer {
     DownloadCancelToken token,
   ) => switch (job.sourceProvider) {
     MediaSourceProvider.youtube => _acquireYoutube(job, token),
-    MediaSourceProvider.googleDrive => _acquireDrive(job),
+    MediaSourceProvider.googleDrive => _acquireDrive(job, token),
   };
 
   Future<DownloadedSource> _acquireYoutube(
@@ -51,7 +53,8 @@ class DownloadSourceAcquirer {
     final downloaded = await _tools.downloadYoutubeTempVideo(
       job.sourceUrl,
       _workspace.stagingDirectoryFor(job.id),
-      onProgress: (percent) => _reportDownloadProgress(job.id, percent, token),
+      onProgress: (percent) => _reportProgress(job.id, percent),
+      cancelToken: token,
     );
     await _recorder.tempVideoSaved(
       job.id,
@@ -68,7 +71,10 @@ class DownloadSourceAcquirer {
     );
   }
 
-  Future<DownloadedSource> _acquireDrive(DownloadJob job) async {
+  Future<DownloadedSource> _acquireDrive(
+    DownloadJob job,
+    DownloadCancelToken token,
+  ) async {
     final fileId = extractGoogleDriveFileId(job.sourceUrl);
     final tempPath =
         '${_workspace.stagingDirectoryFor(job.id)}/drive_$fileId.mp4';
@@ -81,6 +87,8 @@ class DownloadSourceAcquirer {
     final outcome = await _driveFetcher.fetch(
       Uri.parse('$_driveBase/uc?export=download&id=$fileId'),
       tempPath,
+      cancelToken: token,
+      onProgress: (percent) => _reportProgress(job.id, percent),
     );
     switch (outcome) {
       case GoogleDriveRejectedNonVideo(:final reason):
@@ -119,13 +127,10 @@ class DownloadSourceAcquirer {
     );
   }
 
-  void _reportDownloadProgress(
-    String jobId,
-    int percent,
-    DownloadCancelToken token,
-  ) {
-    if (token.isCancelled) throw DownloadCancelled(token.reason);
-    _recorder.progress(jobId, 25 + (percent.clamp(0, 100) * 35) ~/ 100);
+  void _reportProgress(String jobId, int percent) {
+    unawaited(
+      _recorder.progress(jobId, 25 + (percent.clamp(0, 100) * 35) ~/ 100),
+    );
   }
 }
 

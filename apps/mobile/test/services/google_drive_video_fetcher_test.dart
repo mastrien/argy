@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/drive_http_port.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +20,7 @@ _fetch(List<DriveHttpResponseSpec> specs) async {
   final outcome = await GoogleDriveVideoFetcher(
     () => http,
     workspace,
-  ).fetch(_url, _temp);
+  ).fetch(_url, _temp, cancelToken: DownloadCancelToken(), onProgress: (_) {});
   return (outcome, workspace, http);
 }
 
@@ -176,5 +179,128 @@ void main() {
         expect(workspace.files[_temp], mp4Header);
       },
     );
+  });
+
+  group('cancelamento, progresso e ciclo de vida do cliente', () {
+    Future<GoogleDriveFetchOutcome> run(
+      FakeDriveHttp http,
+      InMemoryDownloadWorkspace workspace, {
+      DownloadCancelToken? token,
+      void Function(int)? onProgress,
+    }) => GoogleDriveVideoFetcher(() => http, workspace).fetch(
+      _url,
+      _temp,
+      cancelToken: token ?? DownloadCancelToken(),
+      onProgress: onProgress ?? (_) {},
+    );
+
+    test('cancelar no meio do stream interrompe a gravação', () async {
+      final token = DownloadCancelToken();
+      var chunksServed = 0;
+      Stream<List<int>> body() async* {
+        yield mp4Header;
+        for (var i = 0; i < 100; i++) {
+          chunksServed++;
+          if (i == 2) token.cancel();
+          yield [i];
+        }
+      }
+
+      final http = FakeDriveHttp([
+        DriveHttpResponse(
+          statusCode: 200,
+          contentType: 'video/mp4',
+          body: body(),
+        ),
+      ]);
+      final workspace = InMemoryDownloadWorkspace();
+
+      await expectLater(
+        run(http, workspace, token: token),
+        throwsA(isA<DownloadCancelled>()),
+      );
+      expect(chunksServed, lessThan(10));
+      expect(http.closed, isTrue);
+    });
+
+    test('informa o progresso por bytes quando há Content-Length', () async {
+      final seen = <int>[];
+      final http = FakeDriveHttp([
+        DriveHttpResponse(
+          statusCode: 200,
+          contentType: 'video/mp4',
+          contentLength: 20,
+          body: Stream.fromIterable([
+            mp4Header,
+            [1, 2, 3, 4],
+            [5, 6, 7, 8],
+          ]),
+        ),
+      ]);
+
+      await run(http, InMemoryDownloadWorkspace(), onProgress: seen.add);
+
+      expect(seen, [60, 80, 100]);
+    });
+
+    test('sem Content-Length não inventa progresso', () async {
+      final seen = <int>[];
+      final http = FakeDriveHttp([
+        driveResponse(
+          contentType: 'video/mp4',
+          chunks: [
+            mp4Header,
+            [1],
+          ],
+        ),
+      ]);
+
+      await run(http, InMemoryDownloadWorkspace(), onProgress: seen.add);
+
+      expect(seen, isEmpty);
+    });
+
+    test('cada busca usa um cliente novo e fecha o seu', () async {
+      final clients = <FakeDriveHttp>[];
+      final fetcher = GoogleDriveVideoFetcher(() {
+        final client = FakeDriveHttp([
+          driveResponse(contentType: 'video/mp4', chunks: [mp4Header]),
+        ]);
+        clients.add(client);
+        return client;
+      }, InMemoryDownloadWorkspace());
+
+      for (var i = 0; i < 2; i++) {
+        await fetcher.fetch(
+          _url,
+          _temp,
+          cancelToken: DownloadCancelToken(),
+          onProgress: (_) {},
+        );
+      }
+
+      expect(clients, hasLength(2));
+      expect(identical(clients[0], clients[1]), isFalse);
+      expect(clients.every((client) => client.closed), isTrue);
+    });
+
+    test('resposta de erro tem o corpo descartado', () async {
+      var listened = false;
+      late final StreamController<List<int>> controller;
+      controller = StreamController<List<int>>(
+        onListen: () {
+          listened = true;
+          unawaited(controller.close());
+        },
+      );
+      final http = FakeDriveHttp([
+        DriveHttpResponse(statusCode: 403, body: controller.stream),
+      ]);
+
+      final outcome = await run(http, InMemoryDownloadWorkspace());
+
+      expect(outcome, isA<GoogleDriveRejectedNonVideo>());
+      expect(listened, isTrue);
+    });
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/downloads/media_tool_arguments.dart';
+import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/media_tools_port.dart';
 
 import 'in_memory_download_workspace.dart';
@@ -28,6 +29,16 @@ class FakeMediaTools implements MediaToolsPort {
   List<int> progressToReport = const [50, 100];
   void Function()? onConvertStart;
 
+  /// Quando verdadeiro, a ferramenta ignora o cancelamento e termina bem.
+  bool ignoresCancellation = false;
+
+  /// O processo nativo morto pelo cancelamento faz a chamada falhar.
+  void _failIfKilled(DownloadCancelToken token) {
+    if (token.isCancelled && !ignoresCancellation) {
+      throw const ArgyToolExecutionError('processo interrompido');
+    }
+  }
+
   static String stagingOf(String videoPath) =>
       videoPath.substring(0, videoPath.lastIndexOf('/'));
 
@@ -40,6 +51,7 @@ class FakeMediaTools implements MediaToolsPort {
     String url,
     String stagingDirectory, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   }) async {
     downloadStarts.add(url);
     concurrentDownloads++;
@@ -52,6 +64,7 @@ class FakeMediaTools implements MediaToolsPort {
       workspace.simulateToolOutput(jobId, 'temp.jpg', [9, 9, 9]);
       await downloadGate?.future;
       progressToReport.forEach(onProgress);
+      _failIfKilled(cancelToken);
       if (downloadError case final Object error) throw error;
       return DownloadedTempVideo(
         videoPath: '$stagingDirectory/temp.mp4',
@@ -82,10 +95,12 @@ class FakeMediaTools implements MediaToolsPort {
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   }) async {
     conversions.add(spec);
     onConvertStart?.call();
     progressToReport.forEach(onProgress);
+    _failIfKilled(cancelToken);
     if (convertError case final Object error) throw error;
   }
 }

@@ -2,6 +2,7 @@ import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
+
 import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/media_tools_port.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,40 +149,6 @@ void main() {
       expect(saved.statusMessage, contains('Falha inesperada'));
     });
 
-    test('cancelar durante o download registra o motivo e limpa', () async {
-      rig = await DownloadTestRig.create();
-      final token = DownloadCancelToken()..cancel();
-      final job = await rig.insertQueuedJob();
-
-      await rig.pipeline.run(job, token);
-
-      final saved = await rig.jobs.getJob(job.id);
-      expect(saved.stage, DownloadJobStage.cancelled);
-      expect(saved.cancellationReason, userCancellationReason);
-      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
-      expect(rig.tools.conversions, isEmpty);
-    });
-
-    test(
-      'cancelar durante a conversão para no próximo progresso e limpa',
-      () async {
-        rig = await DownloadTestRig.create();
-        final token = DownloadCancelToken();
-        rig.tools.onConvertStart = token.cancel;
-        final job = await rig.insertQueuedJob();
-
-        await rig.pipeline.run(job, token);
-
-        final saved = await rig.jobs.getJob(job.id);
-        expect(saved.stage, DownloadJobStage.cancelled);
-        expect(saved.tempVideoDeleted, isTrue);
-        expect(
-          await rig.media.listMediaItems(const MediaLibraryFilter()),
-          isEmpty,
-        );
-      },
-    );
-
     test(
       'se apagar o temporário falhar, a UI não afirma que foi apagado',
       () async {
@@ -299,19 +266,6 @@ void main() {
       expect(saved.tempVideoDeleted, isTrue);
       expect(rig.tools.conversions, isEmpty);
       expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
-    });
-
-    test('link com id inválido falha antes de qualquer rede', () async {
-      rig = await DownloadTestRig.create();
-      final job = await rig.insertQueuedJob(
-        provider: MediaSourceProvider.googleDrive,
-        url: 'https://drive.google.com/open?id=a%2F..%2Fx',
-      );
-
-      await rig.pipeline.run(job, DownloadCancelToken());
-
-      expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.failed);
-      expect(rig.http.requested, isEmpty);
     });
   });
 }

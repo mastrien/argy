@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/argy_error.dart';
 import '../../domain/downloads/media_tool_arguments.dart';
+import '../../services/download_cancel_token.dart';
 import '../../services/media_tools_port.dart';
 
 const String mediaToolsChannelName = 'dev.argy.mobile/media_tools';
@@ -14,6 +15,8 @@ const String mediaToolsProgressChannelName =
 /// Contrato com o lado nativo (youtubedl-android). Cada método recebe a lista
 /// de argumentos já montada em Dart e devolve a saída padrão do processo:
 ///   runYtDlp(args) / runFfprobe(args) / runFfmpeg(args)
+///   cancelOperation(operationId): mata o processo; a chamada pendente termina
+///   com PlatformException.
 /// O progresso chega pelo EventChannel como `{"id": <operationId>, "percent": n}`.
 final class MethodChannelMediaTools implements MediaToolsPort {
   MethodChannelMediaTools({
@@ -48,14 +51,20 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     String url,
     String stagingDirectory, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   }) async {
-    final output = await _run('runYtDlp', [
-      ...buildYtDlpTempVideoDownloadArguments(
-        url,
-        '$stagingDirectory/temp.%(ext)s',
-      ),
-      '--print-json',
-    ], onProgress: onProgress);
+    final output = await _run(
+      'runYtDlp',
+      [
+        ...buildYtDlpTempVideoDownloadArguments(
+          url,
+          '$stagingDirectory/temp.%(ext)s',
+        ),
+        '--print-json',
+      ],
+      onProgress: onProgress,
+      cancelToken: cancelToken,
+    );
     return parseYtDlpDownloadOutput(output, stagingDirectory);
   }
 
@@ -85,11 +94,13 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,
+    required DownloadCancelToken cancelToken,
   }) async {
     await _run(
       'runFfmpeg',
       buildFfmpegAudioConversionArguments(spec),
       onProgress: onProgress,
+      cancelToken: cancelToken,
     );
   }
 
@@ -97,8 +108,12 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     String method,
     List<String> arguments, {
     ProgressCallback? onProgress,
+    DownloadCancelToken? cancelToken,
   }) async {
     final operationId = _nextOperationId();
+    final stopListening = cancelToken?.onCancel(
+      () => unawaited(_cancelNative(operationId)),
+    );
     StreamSubscription<Object?>? subscription;
     if (onProgress != null) {
       subscription = _progress.receiveBroadcastStream(operationId).listen((
@@ -121,7 +136,18 @@ final class MethodChannelMediaTools implements MediaToolsPort {
         'Falha em $method: ${error.message ?? error.code}',
       );
     } finally {
+      stopListening?.call();
       await subscription?.cancel();
+    }
+  }
+
+  Future<void> _cancelNative(int operationId) async {
+    try {
+      await _channel.invokeMethod<void>('cancelOperation', {
+        'operationId': operationId,
+      });
+    } on PlatformException {
+      // O processo já pode ter terminado; a chamada pendente reporta o desfecho.
     }
   }
 }

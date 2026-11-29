@@ -1,3 +1,4 @@
+import '../domain/argy_error.dart';
 import '../domain/downloads/download_job_stage.dart';
 import 'download_job_repository_port.dart';
 
@@ -25,8 +26,15 @@ class DownloadJobRecorder {
   Future<void> note(String jobId, DownloadJobStage stage, String message) =>
       _repository.appendEvent(jobId, stage, message, _clock());
 
-  Future<void> progress(String jobId, int percent) =>
-      _repository.updateProgress(jobId, percent, _clock());
+  /// Progresso é cosmético e gravado sem esperar: uma falha aqui não pode
+  /// derrubar o download nem virar erro não tratado.
+  Future<void> progress(String jobId, int percent) async {
+    try {
+      await _repository.updateProgress(jobId, percent, _clock());
+    } on ArgyError {
+      return;
+    }
+  }
 
   Future<void> tempVideoSaved(
     String jobId,
