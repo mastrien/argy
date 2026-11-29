@@ -1,5 +1,4 @@
-import 'package:argy/adapters/shared_preferences_appearance_adapter.dart';
-import 'package:argy/domain/appearance/argy_accent_color.dart';
+import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/appearance/appearance_preferences.dart';
 import 'package:argy/domain/argy_error.dart';
 import 'package:flutter/services.dart';
@@ -29,38 +28,32 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
-  test('escolha gravada é relida por uma nova instância', () async {
-    const chosen = AppearancePreferences(
-      themeMode: ArgyThemeMode.light,
-      accentColor: ArgyAccentColor.purple,
+  test('tema gravado é relido por uma nova instância', () async {
+    await SharedPreferencesThemeModeAdapter().saveThemeMode(
+      ArgyThemeMode.light,
     );
 
-    await SharedPreferencesAppearanceAdapter().saveAppearancePreferences(
-      chosen,
-    );
-    final reloaded = await SharedPreferencesAppearanceAdapter()
-        .loadAppearancePreferences();
+    final reloaded = await SharedPreferencesThemeModeAdapter().loadThemeMode();
 
-    expect(reloaded, chosen);
+    expect(reloaded, ArgyThemeMode.light);
   });
 
-  test('armazenamento vazio devolve os padrões', () async {
-    final loaded = await SharedPreferencesAppearanceAdapter()
-        .loadAppearancePreferences();
+  test('armazenamento vazio devolve o tema escuro', () async {
+    final loaded = await SharedPreferencesThemeModeAdapter().loadThemeMode();
 
-    expect(loaded, const AppearancePreferences());
+    expect(loaded, ArgyThemeMode.dark);
   });
 
   test('falhas da plataforma viram ArgyPersistenceError', () async {
     SharedPreferencesAsyncPlatform.instance = _BrokenPreferencesPlatform();
-    final adapter = SharedPreferencesAppearanceAdapter();
+    final adapter = SharedPreferencesThemeModeAdapter();
 
     await expectLater(
-      adapter.loadAppearancePreferences(),
+      adapter.loadThemeMode(),
       throwsA(isA<ArgyPersistenceError>()),
     );
     await expectLater(
-      adapter.saveAppearancePreferences(const AppearancePreferences()),
+      adapter.saveThemeMode(ArgyThemeMode.light),
       throwsA(isA<ArgyPersistenceError>()),
     );
   });

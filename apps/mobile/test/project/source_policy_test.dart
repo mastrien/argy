@@ -51,7 +51,7 @@ void main() {
 
   test('a interface não usa emojis', () {
     final emoji = RegExp(
-      r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]',
+      r'[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]',
       unicode: true,
     );
 
