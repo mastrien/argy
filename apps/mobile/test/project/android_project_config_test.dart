@@ -1,12 +1,20 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 
-String _readProjectFile(String path) => File(path).readAsStringSync();
+import '../support/project_file_source.dart';
+
+List<String> _gradleAssignments(String gradle, String property) => [
+  for (final match in RegExp(
+    r'^\s*' + property + r'\s*=\s*(.+?)\s*$',
+    multiLine: true,
+  ).allMatches(gradle))
+    match.group(1)!,
+];
 
 void main() {
-  final manifest = _readProjectFile('android/app/src/main/AndroidManifest.xml');
-  final gradle = _readProjectFile('android/app/build.gradle.kts');
+  final manifest = readXmlWithoutComments(
+    'android/app/src/main/AndroidManifest.xml',
+  );
+  final gradle = readKotlinWithoutComments('android/app/build.gradle.kts');
 
   test('manifest de release declara as permissões do app', () {
     const requiredPermissions = [
@@ -20,7 +28,11 @@ void main() {
     ];
 
     for (final permission in requiredPermissions) {
-      expect(manifest, contains('"android.permission.$permission"'));
+      final declaration = RegExp(
+        r'<uses-permission\s+android:name="android\.permission\.'
+        '$permission"',
+      );
+      expect(manifest, matches(declaration), reason: permission);
     }
   });
 
@@ -34,8 +46,12 @@ void main() {
   });
 
   test('identidade e minSdk exigido pelo youtubedl-android', () {
-    expect(gradle, contains('applicationId = "dev.mastrien.argy"'));
-    expect(gradle, contains('minSdk = maxOf(flutter.minSdkVersion, 24)'));
+    expect(_gradleAssignments(gradle, 'applicationId'), [
+      '"dev.mastrien.argy"',
+    ]);
+    expect(_gradleAssignments(gradle, 'minSdk'), [
+      'maxOf(flutter.minSdkVersion, 24)',
+    ]);
     expect(manifest, contains('android:label="Argy"'));
   });
 }

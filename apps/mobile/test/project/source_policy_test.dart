@@ -2,7 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/project_file_source.dart';
+
 const int _maxLinesPerSourceFile = 400;
+// Este arquivo cita a palavra proibida na própria regra.
+const String _policyTestName = 'source_policy_test.dart';
 
 Iterable<File> _dartSources(String directory) => Directory(directory)
     .listSync(recursive: true)
@@ -32,12 +36,14 @@ void main() {
   });
 
   // O analyzer estrito barra apenas o `dynamic` implícito.
-  test('código de produção não usa dynamic explícito', () {
+  test('código Dart não usa dynamic explícito', () {
     final explicitDynamic = RegExp(r'\bdynamic\b');
 
     final offenders = _pathsWhere(
-      _dartSources('lib'),
-      (file) => explicitDynamic.hasMatch(file.readAsStringSync()),
+      allSources.where((file) => !file.path.endsWith(_policyTestName)),
+      (file) => explicitDynamic.hasMatch(
+        removeWholeLineDartComments(file.readAsStringSync()),
+      ),
     );
 
     expect(offenders, isEmpty);
