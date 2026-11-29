@@ -1,0 +1,70 @@
+import 'package:argy/services/argy_local_services.dart';
+import 'package:argy/services/download_job_recorder.dart';
+import 'package:argy/services/download_pipeline.dart';
+import 'package:argy/services/download_queue.dart';
+import 'package:argy/services/download_source_acquirer.dart';
+import 'package:argy/services/google_drive_video_fetcher.dart';
+
+import 'fake_drive_http.dart';
+import 'fake_media_tools.dart';
+import 'in_memory_download_job_repository.dart';
+import 'in_memory_download_workspace.dart';
+import 'in_memory_library_ports.dart';
+
+/// Serviços de tela com a fila de downloads real sobre portas em memória.
+class TestServices {
+  TestServices({InMemoryMediaLibrary? library, InMemoryAppSettings? settings})
+    : library = library ?? InMemoryMediaLibrary(),
+      settings = settings ?? InMemoryAppSettings() {
+    int clock() => ++_tick;
+    String newId(String prefix) => '$prefix-${++_sequence}';
+    final recorder = DownloadJobRecorder(jobs, clock);
+    final pipeline = DownloadPipeline(
+      acquirer: DownloadSourceAcquirer(
+        tools: tools,
+        driveFetcher: GoogleDriveVideoFetcher(() => drive, workspace),
+        workspace: workspace,
+        recorder: recorder,
+      ),
+      tools: tools,
+      workspace: workspace,
+      library: this.library,
+      settings: this.settings,
+      recorder: recorder,
+      newId: newId,
+      clock: clock,
+    );
+    queue = DownloadQueue(
+      repository: jobs,
+      tools: tools,
+      settings: this.settings,
+      pipeline: pipeline,
+      workspace: workspace,
+      recorder: recorder,
+      newId: newId,
+      clock: clock,
+    );
+  }
+
+  final InMemoryMediaLibrary library;
+  final InMemoryAppSettings settings;
+  final InMemoryDownloadJobRepository jobs = InMemoryDownloadJobRepository();
+  final InMemoryDownloadWorkspace workspace = InMemoryDownloadWorkspace();
+  final FakeDriveHttp drive = FakeDriveHttp(const []);
+  late final FakeMediaTools tools = FakeMediaTools(workspace);
+  late final DownloadQueue queue;
+  int _tick = 0;
+  int _sequence = 0;
+
+  ArgyLocalServices get services => ArgyLocalServices(
+    media: library,
+    playlists: library,
+    settings: settings,
+    downloads: queue,
+  );
+}
+
+ArgyLocalServices buildTestServices({
+  InMemoryMediaLibrary? library,
+  InMemoryAppSettings? settings,
+}) => TestServices(library: library, settings: settings).services;

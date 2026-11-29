@@ -1,34 +1,62 @@
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'adapters/downloads/io_drive_http_client.dart';
+import 'adapters/downloads/local_download_workspace.dart';
+import 'adapters/downloads/method_channel_media_tools.dart';
 import 'adapters/settings_backed_appearance_adapter.dart';
 import 'adapters/shared_preferences_theme_mode_adapter.dart';
 import 'adapters/sqlite/open_argy_database.dart';
 import 'adapters/sqlite/sqlite_app_settings.dart';
+import 'adapters/sqlite/sqlite_download_jobs.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
 import 'components/argy_mobile_app.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
+import 'services/download_job_recorder.dart';
+import 'services/download_pipeline.dart';
+import 'services/download_queue.dart';
+import 'services/download_source_acquirer.dart';
+import 'services/google_drive_video_fetcher.dart';
+import 'services/media_tools_port.dart';
 
 const String argyDatabaseFileName = 'argy.db';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final databasesPath = await getDatabasesPath();
+  final cache = await getTemporaryDirectory();
+  final support = await getApplicationSupportDirectory();
   await bootstrapArgyApp(
     databaseFactory,
     '$databasesPath/$argyDatabaseFileName',
+    workspace: LocalDownloadWorkspace(
+      stagingRoot: '${cache.path}/argy_staging',
+      coversRoot: '${support.path}/covers',
+    ),
+    tools: MethodChannelMediaTools(),
   );
 }
 
 Future<void> bootstrapArgyApp(
   DatabaseFactory factory,
-  String databasePath,
-) async {
+  String databasePath, {
+  required LocalDownloadWorkspace workspace,
+  required MediaToolsPort tools,
+}) async {
   final database = await openArgyDatabase(factory, databasePath);
   final settings = SqliteAppSettings(database);
+  final media = SqliteMediaLibrary(database);
+  final downloads = _buildDownloadQueue(
+    SqliteDownloadJobs(database),
+    media,
+    settings,
+    workspace,
+    tools,
+  );
   final appearance = AppearanceController(
     SettingsBackedAppearanceAdapter(
       themeModeStore: SharedPreferencesThemeModeAdapter(),
@@ -37,15 +65,55 @@ Future<void> bootstrapArgyApp(
   );
   // Restaurar antes do primeiro frame evita piscar o tema padrão.
   await appearance.restore();
+  await downloads.recoverInterruptedJobs();
   runApp(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth(argyMobileAppVersion),
       appearance: appearance,
       services: ArgyLocalServices(
-        media: SqliteMediaLibrary(database),
+        media: media,
         playlists: SqlitePlaylistLibrary(database),
         settings: settings,
+        downloads: downloads,
       ),
     ),
+  );
+}
+
+DownloadQueue _buildDownloadQueue(
+  SqliteDownloadJobs repository,
+  SqliteMediaLibrary media,
+  SqliteAppSettings settings,
+  LocalDownloadWorkspace workspace,
+  MediaToolsPort tools,
+) {
+  int clock() => DateTime.now().millisecondsSinceEpoch;
+  var sequence = 0;
+  String newId(String prefix) => '$prefix-${clock()}-${++sequence}';
+  final recorder = DownloadJobRecorder(repository, clock);
+  final pipeline = DownloadPipeline(
+    acquirer: DownloadSourceAcquirer(
+      tools: tools,
+      driveFetcher: GoogleDriveVideoFetcher(IoDriveHttpClient.new, workspace),
+      workspace: workspace,
+      recorder: recorder,
+    ),
+    tools: tools,
+    workspace: workspace,
+    library: media,
+    settings: settings,
+    recorder: recorder,
+    newId: newId,
+    clock: clock,
+  );
+  return DownloadQueue(
+    repository: repository,
+    tools: tools,
+    settings: settings,
+    pipeline: pipeline,
+    workspace: workspace,
+    recorder: recorder,
+    newId: newId,
+    clock: clock,
   );
 }

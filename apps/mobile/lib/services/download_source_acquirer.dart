@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import '../domain/argy_error.dart';
+import '../domain/downloads/download_job.dart';
+import '../domain/downloads/audio_output_path.dart';
+import '../domain/downloads/download_job_stage.dart';
+import '../domain/downloads/download_source_detection.dart';
+import '../domain/media/media_source_provider.dart';
+import 'download_cancel_token.dart';
+import 'download_job_recorder.dart';
+import 'download_workspace_port.dart';
+import 'downloaded_source.dart';
+import 'google_drive_video_fetcher.dart';
+import 'media_tools_port.dart';
+
+const String driveBaseUrl = 'https://drive.google.com';
+
+/// Etapa de aquisição: devolve o vídeo temporário ou lança `DownloadCancelled`
+/// (origem rejeitada) / `ArgyError` (falha).
+class DownloadSourceAcquirer {
+  const DownloadSourceAcquirer({
+    required this._tools,
+    required this._driveFetcher,
+    required this._workspace,
+    required this._recorder,
+    this._driveBase = driveBaseUrl,
+  });
+
+  final MediaToolsPort _tools;
+  final GoogleDriveVideoFetcher _driveFetcher;
+  final DownloadWorkspacePort _workspace;
+  final DownloadJobRecorder _recorder;
+  final String _driveBase;
+
+  Future<DownloadedSource> acquire(
+    DownloadJob job,
+    DownloadCancelToken token,
+  ) => switch (job.sourceProvider) {
+    MediaSourceProvider.youtube => _acquireYoutube(job, token),
+    MediaSourceProvider.googleDrive => _acquireDrive(job, token),
+  };
+
+  Future<DownloadedSource> _acquireYoutube(
+    DownloadJob job,
+    DownloadCancelToken token,
+  ) async {
+    await _recorder.enterStage(
+      job.id,
+      DownloadJobStage.downloadingTempVideo,
+      25,
+      'Baixando vídeo temporário do YouTube...',
+    );
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
+    final downloaded = await _tools.downloadYoutubeTempVideo(
+      job.sourceUrl,
+      _workspace.stagingDirectoryFor(job.id),
+      onProgress: (percent) => _reportProgress(job.id, percent),
+      cancelToken: token,
+    );
+    await _recorder.tempVideoSaved(
+      job.id,
+      downloaded.videoPath,
+      downloaded.bytes,
+      'Vídeo temporário salvo (${downloaded.bytes} bytes).',
+    );
+    return DownloadedSource(
+      videoPath: downloaded.videoPath,
+      title: downloaded.title.trim().isEmpty ? job.title : downloaded.title,
+      author: downloaded.author.trim().isEmpty ? job.author : downloaded.author,
+      durationSeconds: downloaded.durationSeconds,
+      coverPath: downloaded.coverJpgPath,
+    );
+  }
+
+  Future<DownloadedSource> _acquireDrive(
+    DownloadJob job,
+    DownloadCancelToken token,
+  ) async {
+    final fileId = extractGoogleDriveFileId(job.sourceUrl);
+    final tempPath =
+        '${_workspace.stagingDirectoryFor(job.id)}/drive_$fileId.mp4';
+    await _recorder.enterStage(
+      job.id,
+      DownloadJobStage.downloadingTempVideo,
+      25,
+      'Validando e baixando vídeo público do Drive...',
+    );
+    final outcome = await _driveFetcher.fetch(
+      Uri.parse('$_driveBase/uc?export=download&id=$fileId'),
+      tempPath,
+      cancelToken: token,
+      onProgress: (percent) => _reportProgress(job.id, percent),
+    );
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
+    switch (outcome) {
+      case GoogleDriveRejectedNonVideo(:final reason):
+        throw DownloadCancelled(reason);
+      case GoogleDriveVideoDownloaded():
+        return _inspectDriveVideo(job, tempPath, outcome);
+    }
+  }
+
+  Future<DownloadedSource> _inspectDriveVideo(
+    DownloadJob job,
+    String tempPath,
+    GoogleDriveVideoDownloaded downloaded,
+  ) async {
+    final scanNote = downloaded.confirmedVirusScan
+        ? ' após confirmação de vírus'
+        : '';
+    await _recorder.tempVideoSaved(
+      job.id,
+      tempPath,
+      downloaded.bytesWritten,
+      'Vídeo temporário salvo$scanNote (${downloaded.bytesWritten} bytes).',
+    );
+    final inspection = await _tools.inspectVideo(tempPath);
+    if (!inspection.hasVideoStream) {
+      throw const DownloadCancelled(
+        'Download cancelado: o arquivo baixado do Drive não possui trilha de vídeo.',
+      );
+    }
+    final fileName = downloaded.fileName;
+    return DownloadedSource(
+      videoPath: tempPath,
+      title: fileName == null ? job.title : titleFromVideoFileName(fileName),
+      author: 'Google Drive',
+      durationSeconds: inspection.durationSeconds,
+    );
+  }
+
+  void _reportProgress(String jobId, int percent) {
+    unawaited(
+      _recorder.progress(jobId, 25 + (percent.clamp(0, 100) * 35) ~/ 100),
+    );
+  }
+}
+
+String describeUnexpectedFailure(Object error) => switch (error) {
+  ArgyError(:final message) => message,
+  _ => 'Falha inesperada no download: $error',
+};

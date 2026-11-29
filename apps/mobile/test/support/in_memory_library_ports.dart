@@ -7,7 +7,6 @@ import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/domain/media/playlist_summary.dart';
 import 'package:argy/domain/settings/app_settings.dart';
 import 'package:argy/services/app_settings_port.dart';
-import 'package:argy/services/argy_local_services.dart';
 import 'package:argy/services/media_library_port.dart';
 import 'package:argy/services/playlist_library_port.dart';
 
@@ -43,8 +42,28 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   bool failsOnWrite = false;
 
   @override
-  Future<MediaItem> insertMediaItem(NewMediaItemRecord record) =>
-      throw UnimplementedError();
+  Future<MediaItem> insertMediaItem(NewMediaItemRecord record) async {
+    final item = MediaItem(
+      id: record.id,
+      title: record.title,
+      author: record.author,
+      sourceUrl: record.sourceUrl,
+      sourceProvider: record.sourceProvider,
+      durationSeconds: record.durationSeconds,
+      category:
+          record.manualCategory ??
+          classifyMediaCategoryByDuration(record.durationSeconds),
+      isCategoryManual: record.manualCategory != null,
+      audioFormat: record.audioFormat,
+      bitrateKbps: record.bitrateKbps,
+      filePath: record.filePath,
+      coverArtPath: record.coverArtPath,
+      lastPositionSeconds: 0,
+      createdAtEpochMs: record.createdAtEpochMs,
+    );
+    items.add(item);
+    return item;
+  }
 
   @override
   Future<List<MediaItem>> listMediaItems(MediaLibraryFilter filter) async {
@@ -171,16 +190,4 @@ class InMemoryAppSettings implements AppSettingsPort {
   Future<void> saveAccentColor(ArgyAccentColor accentColor) async {
     stored = stored.copyWith(accentColor: accentColor);
   }
-}
-
-ArgyLocalServices buildTestServices({
-  InMemoryMediaLibrary? library,
-  InMemoryAppSettings? settings,
-}) {
-  final media = library ?? InMemoryMediaLibrary();
-  return ArgyLocalServices(
-    media: media,
-    playlists: media,
-    settings: settings ?? InMemoryAppSettings(),
-  );
 }

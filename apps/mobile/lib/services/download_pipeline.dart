@@ -1,0 +1,213 @@
+import 'dart:async';
+
+import '../domain/downloads/audio_output_path.dart';
+import '../domain/downloads/download_job.dart';
+import '../domain/downloads/download_job_stage.dart';
+import '../domain/downloads/media_tool_arguments.dart';
+import '../domain/media/media_item.dart';
+import 'app_settings_port.dart';
+import 'download_cancel_token.dart';
+import 'download_job_recorder.dart';
+import 'download_source_acquirer.dart';
+import 'download_workspace_port.dart';
+import 'downloaded_source.dart';
+import 'media_library_port.dart';
+import 'media_tools_port.dart';
+
+typedef IdFactory = String Function(String prefix);
+
+class DownloadPipeline {
+  const DownloadPipeline({
+    required this._acquirer,
+    required this._tools,
+    required this._workspace,
+    required this._library,
+    required this._settings,
+    required this._recorder,
+    required this._newId,
+    required this._clock,
+  });
+
+  final DownloadSourceAcquirer _acquirer;
+  final MediaToolsPort _tools;
+  final DownloadWorkspacePort _workspace;
+  final MediaLibraryPort _library;
+  final AppSettingsPort _settings;
+  final DownloadJobRecorder _recorder;
+  final IdFactory _newId;
+  final EpochMsClock _clock;
+
+  /// Nunca lança: todo desfecho vira estado terminal gravado no job. A limpeza
+  /// do temporário acontece sempre antes do estado terminal.
+  Future<void> run(DownloadJob job, DownloadCancelToken token) async {
+    ({String title, String author, String mediaId})? completedMedia;
+    String? terminalMessage;
+    var cancelled = false;
+    try {
+      completedMedia = await _produceAudio(job, token);
+    } on DownloadCancelled catch (stop) {
+      cancelled = true;
+      terminalMessage = stop.reason;
+    } on Object catch (error) {
+      // Um processo morto pelo cancelamento volta como erro de ferramenta.
+      cancelled = token.isCancelled;
+      terminalMessage = token.isCancelled
+          ? token.reason
+          : describeUnexpectedFailure(error);
+    }
+    await _finish(job.id, completedMedia, terminalMessage, cancelled);
+  }
+
+  // Falha de banco aqui não pode escapar para a fila; a recuperação na
+  // próxima abertura do app encerra o job que ficar sem estado terminal.
+  Future<void> _finish(
+    String jobId,
+    ({String title, String author, String mediaId})? media,
+    String? message,
+    bool cancelled,
+  ) async {
+    try {
+      await _cleanupTemporaryVideo(jobId);
+    } on Object {
+      // O estado terminal abaixo precisa ser gravado mesmo assim.
+    }
+    try {
+      await _recordOutcome(jobId, media, message, cancelled);
+    } on Object {
+      return;
+    }
+  }
+
+  Future<({String title, String author, String mediaId})> _produceAudio(
+    DownloadJob job,
+    DownloadCancelToken token,
+  ) async {
+    await _recorder.enterStage(
+      job.id,
+      DownloadJobStage.validatingSource,
+      10,
+      'Validando origem da mídia.',
+    );
+    _throwIfCancelled(token);
+    final source = await _acquirer.acquire(job, token);
+    _throwIfCancelled(token);
+    final coverPath = source.coverPath ?? await _extractCover(job.id, source);
+    _throwIfCancelled(token);
+    final mediaId = _newId('media');
+    final output = await _convert(job, source, coverPath, mediaId, token);
+    _throwIfCancelled(token);
+    // A capa precisa sair do staging antes de ele ser apagado.
+    final persistentCover = coverPath == null
+        ? null
+        : await _workspace.persistCover(coverPath, mediaId);
+    await _library.insertMediaItem(
+      NewMediaItemRecord(
+        id: mediaId,
+        title: source.title,
+        author: source.author,
+        sourceUrl: job.sourceUrl,
+        sourceProvider: job.sourceProvider,
+        durationSeconds: source.durationSeconds,
+        manualCategory: job.manualCategory,
+        audioFormat: job.audioFormat,
+        bitrateKbps: job.bitrateKbps,
+        filePath: output,
+        coverArtPath: persistentCover,
+        createdAtEpochMs: _clock(),
+      ),
+    );
+    return (title: source.title, author: source.author, mediaId: mediaId);
+  }
+
+  Future<String?> _extractCover(String jobId, DownloadedSource source) =>
+      _tools.extractFrameCover(
+        source.videoPath,
+        '${_workspace.stagingDirectoryFor(jobId)}/cover.jpg',
+      );
+
+  Future<String> _convert(
+    DownloadJob job,
+    DownloadedSource source,
+    String? coverPath,
+    String mediaId,
+    DownloadCancelToken token,
+  ) async {
+    await _recorder.enterStage(
+      job.id,
+      DownloadJobStage.convertingAudio,
+      70,
+      'Extraindo áudio com ffmpeg.',
+    );
+    final settings = await _settings.loadAppSettings();
+    final output = buildAudioOutputPath(
+      outputDirectory: settings.outputDirectory,
+      title: source.title,
+      mediaId: mediaId,
+      format: job.audioFormat,
+    );
+    await _workspace.ensureDirectory(settings.outputDirectory);
+    await _tools.convertToAudio(
+      AudioConversionSpec(
+        inputVideoPath: source.videoPath,
+        outputAudioPath: output,
+        coverJpgPath: coverPath,
+        title: source.title,
+        author: source.author,
+        audioFormat: job.audioFormat,
+        bitrateKbps: job.bitrateKbps,
+      ),
+      onProgress: (percent) => unawaited(
+        _recorder.progress(job.id, 70 + (percent.clamp(0, 100) * 25) ~/ 100),
+      ),
+      cancelToken: token,
+    );
+    return output;
+  }
+
+  Future<void> _cleanupTemporaryVideo(String jobId) async {
+    if (!await _workspace.stagingDirectoryExists(jobId)) return;
+    // Apagar o arquivo vale mais que registrar a etapa: falha de banco aqui
+    // não pode deixar o vídeo temporário no disco.
+    await _recorder
+        .enterStage(
+          jobId,
+          DownloadJobStage.cleaningTempVideo,
+          95,
+          'Apagando o vídeo temporário.',
+        )
+        .catchError((Object _) {});
+    try {
+      await _workspace.deleteStagingDirectory(jobId);
+    } on Object catch (error) {
+      return _recorder.note(
+        jobId,
+        DownloadJobStage.cleaningTempVideo,
+        'Falha ao apagar o vídeo temporário: $error',
+      );
+    }
+    await _recorder.tempVideoDeleted(jobId);
+  }
+
+  Future<void> _recordOutcome(
+    String jobId,
+    ({String title, String author, String mediaId})? media,
+    String? message,
+    bool cancelled,
+  ) async {
+    if (media != null) {
+      return _recorder.completed(
+        jobId,
+        media.title,
+        media.author,
+        media.mediaId,
+      );
+    }
+    final reason = message ?? 'Falha desconhecida.';
+    if (cancelled) return _recorder.cancelled(jobId, reason);
+    return _recorder.failed(jobId, reason);
+  }
+
+  void _throwIfCancelled(DownloadCancelToken token) {
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
+  }
+}
