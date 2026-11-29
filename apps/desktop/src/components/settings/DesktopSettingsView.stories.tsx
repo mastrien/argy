@@ -64,7 +64,19 @@ export const CheckingUpdatesState: Story = {
       outputDirectory: "C:/Users/Argy/Music/Argy",
       defaultAudioFormat: "mp3",
       defaultBitrateKbps: 320,
+      accentColor: "pink",
     },
     isCheckingUpdates: true,
+  },
+};
+
+export const PurpleAccentSelected: Story = {
+  args: {
+    settings: {
+      outputDirectory: "C:/Users/Argy/Music/Argy",
+      defaultAudioFormat: "mp3",
+      defaultBitrateKbps: 320,
+      accentColor: "purple",
+    },
   },
 };

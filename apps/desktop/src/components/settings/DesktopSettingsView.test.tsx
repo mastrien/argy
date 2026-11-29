@@ -36,6 +36,38 @@ describe("DesktopSettingsView", () => {
       outputDirectory: "D:/ArgyAudio",
       defaultAudioFormat: "flac",
       defaultBitrateKbps: 320,
+      accentColor: "pink",
+    });
+  });
+
+  it("allows picking an accent color option and submits it with settings", () => {
+    const onSaveSettings = vi.fn();
+    render(
+      <DesktopSettingsView
+        onSaveSettings={onSaveSettings}
+        settings={{
+          outputDirectory: "C:/Argy/Audio",
+          defaultAudioFormat: "mp3",
+          defaultBitrateKbps: 320,
+          accentColor: "pink",
+        }}
+      />,
+    );
+
+    const greenBtn = screen.getByRole("button", {
+      name: "Cor de destaque Verde",
+    });
+    fireEvent.click(greenBtn);
+    expect(greenBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configurações" }),
+    );
+    expect(onSaveSettings).toHaveBeenCalledWith({
+      outputDirectory: "C:/Argy/Audio",
+      defaultAudioFormat: "mp3",
+      defaultBitrateKbps: 320,
+      accentColor: "green",
     });
   });
 

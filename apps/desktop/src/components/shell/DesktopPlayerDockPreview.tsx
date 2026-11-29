@@ -1,7 +1,5 @@
 import {
-  Disc3,
   ListMusic,
-  Mic,
   Pause,
   Play,
   RotateCcw,
@@ -11,6 +9,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { MediaCoverThumbnail } from "@/components/library/MediaCoverThumbnail";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { SmoothScrubber } from "@/components/smoothui/SmoothScrubber";
@@ -26,6 +25,7 @@ export interface PreviewPlayerTrack {
   title: string;
   author: string;
   category: MediaCategory;
+  coverArtPath?: string | null;
   currentSeconds: number;
   durationSeconds: number;
   isPlaying: boolean;
@@ -116,7 +116,7 @@ export function DesktopPlayerDockPreview({
   }, [hasTrack, playableSrc, isPlaying, mediaId, onAudioError]);
 
   return (
-    <footer className="border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
+    <footer className="shrink-0 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
       {playableSrc ? (
         <audio
           onEnded={() => onAudioEnded?.()}
@@ -145,13 +145,12 @@ export function DesktopPlayerDockPreview({
 
       <div className="mx-auto flex max-w-6xl flex-col gap-3 md:flex-row md:items-center">
         <div className="flex min-w-0 items-center gap-3 md:w-72">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-brand-ink">
-            {track?.category === "podcast" ? (
-              <Mic className="size-5" />
-            ) : (
-              <Disc3 className="size-5" />
-            )}
-          </div>
+          <MediaCoverThumbnail
+            category={track?.category ?? "music"}
+            coverArtPath={track?.coverArtPath}
+            size="md"
+            title={track?.title ?? "Argy"}
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">
               {track ? track.title : "Nenhum áudio em reprodução"}

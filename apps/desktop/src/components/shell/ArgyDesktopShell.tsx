@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { createDefaultDesktopLibraryPort } from "@/adapters/createDesktopLibraryPort";
 import { TransparentDownloadsView } from "@/components/downloads/TransparentDownloadsView";
 import { LibraryMediaListView } from "@/components/library/LibraryMediaListView";
@@ -7,6 +7,7 @@ import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
 import { DesktopSettingsView } from "@/components/settings/DesktopSettingsView";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
+import { useOptionalDesktopThemeMode } from "@/components/theme/ThemeModeProvider";
 import {
   DESKTOP_NAVIGATION_ITEMS,
   type DesktopNavigationSection,
@@ -59,7 +60,17 @@ export function ArgyDesktopShell({
     () => libraryPort ?? createDefaultDesktopLibraryPort(),
     [libraryPort],
   );
+  const optionalTheme = useOptionalDesktopThemeMode();
+  const setThemeAccentColor = optionalTheme?.setAccentColor;
   const ctrl = useArgyDesktopController(port, initialSection);
+  const persistedAccent = ctrl.settings.accentColor;
+
+  useEffect(() => {
+    if (persistedAccent && setThemeAccentColor) {
+      setThemeAccentColor(persistedAccent);
+    }
+  }, [persistedAccent, setThemeAccentColor]);
+
   const playback = useDesktopPlaybackController({
     items: ctrl.libraryItems,
     libraryPort: port,
@@ -83,15 +94,15 @@ export function ArgyDesktopShell({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <div className="flex flex-1 overflow-hidden">
+    <div className="flex h-screen max-h-screen flex-col overflow-hidden bg-background text-foreground">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <DesktopSidebarNav
           activeDownloadsCount={activeDownloadsCount ?? ctrl.activeJobsCount}
           activeSection={ctrl.activeSection}
           onSelectSection={ctrl.handleSelectSection}
         />
 
-        <main className="flex flex-1 flex-col gap-5 overflow-y-auto p-6">
+        <main className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
           {bannerAlert}
 
           {playback.playbackError ? (
@@ -236,7 +247,7 @@ export function ArgyDesktopShell({
       </div>
 
       {playback.isQueueOpen ? (
-        <div className="mx-auto w-full max-w-6xl px-4 pb-2">
+        <div className="mx-auto w-full max-w-6xl shrink-0 border-t border-border bg-background/95 px-4 py-2">
           <PlayerQueueDrawer
             activePlaylistName={playback.activePlaylistName}
             activeTrackId={playback.activeTrackId}

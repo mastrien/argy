@@ -21,6 +21,7 @@ import {
   type MediaCategory,
   type PlaylistSummary,
 } from "@/domain/mediaCategorization";
+import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
 
 export interface LibraryMediaListViewProps {
   items: readonly LibraryMediaItem[];
@@ -136,13 +137,13 @@ export function LibraryMediaListView({
                 key={item.id}
               >
                 <div className="flex min-w-64 flex-1 items-start gap-3">
-                  <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand">
-                    {item.category === "podcast" ? (
-                      <Mic className="size-4" />
-                    ) : (
-                      <Disc3 className="size-4" />
-                    )}
-                  </span>
+                  <MediaCoverThumbnail
+                    category={item.category}
+                    className="mt-0.5"
+                    coverArtPath={item.coverArtPath}
+                    size="md"
+                    title={item.title}
+                  />
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="truncate text-sm font-semibold text-foreground">
                       {item.title}

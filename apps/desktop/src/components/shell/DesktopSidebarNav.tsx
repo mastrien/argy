@@ -36,7 +36,7 @@ export function DesktopSidebarNav({
   appVersion = "0.1.0",
 }: DesktopSidebarNavProps) {
   return (
-    <aside className="flex w-60 shrink-0 flex-col justify-between border-r border-border bg-card/70 p-4">
+    <aside className="flex min-h-0 w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-card/70 p-4">
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2.5 px-1">
           <span className="flex size-9 items-center justify-center rounded-xl bg-brand/15 text-brand">

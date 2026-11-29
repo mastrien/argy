@@ -9,6 +9,7 @@ import type {
   PlaylistSummary,
 } from "@/domain/mediaCategorization";
 import { mergeClassNames } from "@/lib/mergeClassNames";
+import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
 
 export interface PlaylistsManagerViewProps {
   playlists: readonly PlaylistSummary[];
@@ -161,14 +162,22 @@ export function PlaylistsManagerView({
                     className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3 py-2"
                     key={track.id}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {track.title}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {track.author} •{" "}
-                        {formatDurationTimestamp(track.durationSeconds)}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <MediaCoverThumbnail
+                        category={track.category}
+                        coverArtPath={track.coverArtPath}
+                        size="sm"
+                        title={track.title}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {track.title}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {track.author} •{" "}
+                          {formatDurationTimestamp(track.durationSeconds)}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <SmoothButton

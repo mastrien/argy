@@ -343,6 +343,7 @@ export function useDesktopPlaybackController({
         title: currentTrack.title,
         author: currentTrack.author,
         category: currentTrack.category,
+        coverArtPath: currentTrack.coverArtPath,
         currentSeconds,
         durationSeconds: currentTrack.durationSeconds,
         isPlaying,

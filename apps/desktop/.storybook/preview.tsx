@@ -1,5 +1,10 @@
 import type { Preview } from "@storybook/react";
 import { ThemeModeProvider } from "../src/components/theme/ThemeModeProvider";
+import {
+  type DesktopAccentColor,
+  isValidDesktopAccentColor,
+  SUPPORTED_ACCENT_COLORS,
+} from "../src/domain/mediaCategorization";
 import "../src/styles/smoothuiTheme.css";
 
 const preview: Preview = {
@@ -17,16 +22,35 @@ const preview: Preview = {
         ],
       },
     },
+    accent: {
+      description: "Cor de destaque do Argy Desktop",
+      defaultValue: "pink",
+      toolbar: {
+        title: "Destaque",
+        icon: "paintbrush",
+        items: SUPPORTED_ACCENT_COLORS.map((color) => ({
+          value: color.id,
+          title: color.label,
+        })),
+      },
+    },
   },
   decorators: [
     (Story, context) => {
       const selectedTheme =
         (context.globals["theme"] as string | undefined) ?? "side-by-side";
+      const rawAccent = context.globals["accent"] as string | undefined;
+      const selectedAccent: DesktopAccentColor =
+        rawAccent && isValidDesktopAccentColor(rawAccent) ? rawAccent : "pink";
 
       if (selectedTheme === "side-by-side") {
         return (
           <div className="grid gap-4 md:grid-cols-2">
-            <ThemeModeProvider defaultMode="dark" syncDocumentElement={false}>
+            <ThemeModeProvider
+              defaultAccent={selectedAccent}
+              defaultMode="dark"
+              syncDocumentElement={false}
+            >
               <div className="dark rounded-xl border border-border bg-background p-4 text-foreground">
                 <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Dark
@@ -34,7 +58,11 @@ const preview: Preview = {
                 <Story />
               </div>
             </ThemeModeProvider>
-            <ThemeModeProvider defaultMode="light" syncDocumentElement={false}>
+            <ThemeModeProvider
+              defaultAccent={selectedAccent}
+              defaultMode="light"
+              syncDocumentElement={false}
+            >
               <div className="light rounded-xl border border-border bg-background p-4 text-foreground">
                 <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Light
@@ -48,7 +76,11 @@ const preview: Preview = {
 
       const mode = selectedTheme === "dark" ? "dark" : "light";
       return (
-        <ThemeModeProvider defaultMode={mode} syncDocumentElement={false}>
+        <ThemeModeProvider
+          defaultAccent={selectedAccent}
+          defaultMode={mode}
+          syncDocumentElement={false}
+        >
           <div
             className={`${mode} min-h-[120px] bg-background p-4 text-foreground`}
           >

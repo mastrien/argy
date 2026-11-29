@@ -202,7 +202,11 @@ impl MediaToolsDriver for SidecarCommandDriver {
         let mut cover_path: Option<PathBuf> = None;
         for entry in std::fs::read_dir(staging_dir)?.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("jpg") {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
+            if matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp")) {
                 cover_path = Some(path);
             } else if path.is_file() {
                 video_path = Some(path);

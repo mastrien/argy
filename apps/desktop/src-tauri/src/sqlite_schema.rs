@@ -2,6 +2,26 @@ use rusqlite::{params, Connection};
 
 use crate::error::ArgyResult;
 
+pub fn ensure_app_settings_accent_color_column(conn: &Connection) -> ArgyResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(app_settings)")?;
+    let mut rows = stmt.query([])?;
+    let mut has_accent_color = false;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "accent_color" {
+            has_accent_color = true;
+            break;
+        }
+    }
+    if !has_accent_color {
+        conn.execute(
+            "ALTER TABLE app_settings ADD COLUMN accent_color TEXT NOT NULL DEFAULT 'pink'",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
 pub fn initialize_sqlite_schema(
     conn: &Connection,
     default_output_directory: &str,
@@ -49,7 +69,8 @@ pub fn initialize_sqlite_schema(
             id INTEGER PRIMARY KEY CHECK (id = 1),
             output_directory TEXT NOT NULL,
             default_audio_format TEXT NOT NULL,
-            default_bitrate_kbps INTEGER NOT NULL
+            default_bitrate_kbps INTEGER NOT NULL,
+            accent_color TEXT NOT NULL DEFAULT 'pink'
         );
 
         CREATE TABLE IF NOT EXISTS download_jobs (
@@ -87,11 +108,50 @@ pub fn initialize_sqlite_schema(
         ",
     )?;
 
+    ensure_app_settings_accent_color_column(conn)?;
+
     conn.execute(
-        "INSERT OR IGNORE INTO app_settings (id, output_directory, default_audio_format, default_bitrate_kbps)
-         VALUES (1, ?1, 'mp3', 320)",
+        "INSERT OR IGNORE INTO app_settings (id, output_directory, default_audio_format, default_bitrate_kbps, accent_color)
+         VALUES (1, ?1, 'mp3', 320, 'pink')",
         params![default_output_directory],
     )?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    use super::initialize_sqlite_schema;
+
+    #[test]
+    fn migrates_existing_four_column_app_settings_table_to_include_pink_accent() {
+        let conn = Connection::open_in_memory().expect("open sqlite");
+        conn.execute_batch(
+            "CREATE TABLE app_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                output_directory TEXT NOT NULL,
+                default_audio_format TEXT NOT NULL,
+                default_bitrate_kbps INTEGER NOT NULL
+            );
+            INSERT INTO app_settings (id, output_directory, default_audio_format, default_bitrate_kbps)
+            VALUES (1, 'D:/ArgyAudio', 'flac', 320);",
+        )
+        .expect("seed legacy app_settings");
+
+        initialize_sqlite_schema(&conn, "C:/Default").expect("migrate schema");
+
+        let (dir, fmt, accent): (String, String, String) = conn
+            .query_row(
+                "SELECT output_directory, default_audio_format, accent_color FROM app_settings WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("query migrated row");
+
+        assert_eq!(dir, "D:/ArgyAudio");
+        assert_eq!(fmt, "flac");
+        assert_eq!(accent, "pink");
+    }
 }
