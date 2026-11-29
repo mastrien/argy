@@ -44,6 +44,7 @@ describe("ArgyDesktopShell", () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
+    delete document.documentElement.dataset.accent;
   });
 
   it("navigates between sidebar sections, reclassifies an item, and updates player dock", async () => {
@@ -337,6 +338,60 @@ describe("ArgyDesktopShell", () => {
     );
     await waitFor(() => {
       expect(saveSpy).toHaveBeenCalledWith("p1", 350);
+    });
+  });
+
+  it("renders cover thumbnails in library and dock, locks shell viewport, and persists accent color", async () => {
+    const coverDataUrl = "data:image/png;base64,iVBORw0KGgo=";
+    const seedMusic = SEED_ITEMS[0];
+    if (!seedMusic) {
+      throw new Error("Expected SEED_ITEMS[0] to be defined");
+    }
+    const libraryPort = new InMemoryDesktopLibraryAdapter({
+      initialItems: [
+        {
+          ...seedMusic,
+          coverArtPath: coverDataUrl,
+        },
+      ],
+    });
+    const saveSettingsSpy = vi.spyOn(libraryPort, "saveDesktopSettings");
+
+    const { container } = render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="music" libraryPort={libraryPort} />
+      </ThemeModeProvider>,
+    );
+
+    const listThumb = await screen.findByRole("img", {
+      name: "Capa de Lo-Fi Sunset",
+    });
+    expect(listThumb).toHaveAttribute("src", coverDataUrl);
+
+    const shellRoot = container.firstElementChild;
+    expect(shellRoot).toHaveClass("h-screen", "overflow-hidden");
+    const dockFooter = container.querySelector("footer");
+    expect(dockFooter).toHaveClass("shrink-0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reproduzir" }));
+    expect(
+      screen.getAllByRole("img", { name: "Capa de Lo-Fi Sunset" }).length,
+    ).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
+    const purpleButton = await screen.findByRole("button", {
+      name: "Cor de destaque Roxo",
+    });
+    fireEvent.click(purpleButton);
+    expect(document.documentElement.dataset.accent).toBe("purple");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Salvar configurações" }),
+    );
+    await waitFor(() => {
+      expect(saveSettingsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ accentColor: "purple" }),
+      );
     });
   });
 });

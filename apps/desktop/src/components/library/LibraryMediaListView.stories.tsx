@@ -2,6 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react";
 import type { LibraryMediaItem, PlaylistSummary } from "@/domain/mediaCategorization";
 import { LibraryMediaListView } from "./LibraryMediaListView";
 
+const SAMPLE_MUSIC_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#ec4899"/><circle cx="40" cy="40" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>',
+)}`;
+
+const SAMPLE_PODCAST_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#0f766e"/><rect x="30" y="18" width="20" height="30" rx="10" fill="#fff"/></svg>',
+)}`;
+
 const SAMPLE_ITEMS: readonly LibraryMediaItem[] = [
   {
     id: "m1",
@@ -15,7 +23,7 @@ const SAMPLE_ITEMS: readonly LibraryMediaItem[] = [
     audioFormat: "mp3",
     bitrateKbps: 320,
     filePath: "C:/Argy/Audio/nocturne.mp3",
-    coverArtPath: null,
+    coverArtPath: SAMPLE_MUSIC_COVER,
     lastPositionSeconds: 0,
     createdAtEpochMs: 1_700_000_000_000,
   },
@@ -31,7 +39,7 @@ const SAMPLE_ITEMS: readonly LibraryMediaItem[] = [
     audioFormat: "opus",
     bitrateKbps: 160,
     filePath: "C:/Argy/Audio/local-first.opus",
-    coverArtPath: null,
+    coverArtPath: SAMPLE_PODCAST_COVER,
     lastPositionSeconds: 420,
     createdAtEpochMs: 1_700_000_010_000,
   },

@@ -20,6 +20,7 @@ export const DEFAULT_IN_MEMORY_SETTINGS: DesktopAppSettings = {
   outputDirectory: "C:/Argy/Audio",
   defaultAudioFormat: "mp3",
   defaultBitrateKbps: 320,
+  accentColor: "pink",
 };
 
 export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
@@ -129,7 +130,11 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     if (trimmedDir.length === 0) {
       throw new Error("A pasta de saída não pode estar vazia.");
     }
-    this.settings = { ...nextSettings, outputDirectory: trimmedDir };
+    this.settings = {
+      ...nextSettings,
+      outputDirectory: trimmedDir,
+      accentColor: nextSettings.accentColor ?? this.settings.accentColor ?? "pink",
+    };
     return { ...this.settings };
   }
 

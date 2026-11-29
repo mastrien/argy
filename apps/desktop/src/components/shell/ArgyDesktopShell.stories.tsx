@@ -5,6 +5,14 @@ import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { ArgyDesktopShell } from "./ArgyDesktopShell";
 
+const SAMPLE_MUSIC_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#ec4899"/><circle cx="40" cy="40" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>',
+)}`;
+
+const SAMPLE_PODCAST_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#0f766e"/><rect x="30" y="18" width="20" height="30" rx="10" fill="#fff"/></svg>',
+)}`;
+
 const DEMO_LIBRARY_PORT = new InMemoryDesktopLibraryAdapter({
   initialItems: [
     {
@@ -19,7 +27,7 @@ const DEMO_LIBRARY_PORT = new InMemoryDesktopLibraryAdapter({
       audioFormat: "mp3",
       bitrateKbps: 320,
       filePath: "C:/Argy/Audio/midnight.mp3",
-      coverArtPath: null,
+      coverArtPath: SAMPLE_MUSIC_COVER,
       lastPositionSeconds: 0,
       createdAtEpochMs: 100,
     },
@@ -35,7 +43,7 @@ const DEMO_LIBRARY_PORT = new InMemoryDesktopLibraryAdapter({
       audioFormat: "opus",
       bitrateKbps: 160,
       filePath: "C:/Argy/Audio/deep-dive.opus",
-      coverArtPath: null,
+      coverArtPath: SAMPLE_PODCAST_COVER,
       lastPositionSeconds: 1320,
       createdAtEpochMs: 200,
     },
@@ -95,6 +103,7 @@ export const ActiveTransparentDownload: Story = {
       title: "Deep Dive Arquitetura Local",
       author: "Argy Cast",
       category: "podcast",
+      coverArtPath: SAMPLE_PODCAST_COVER,
       currentSeconds: 1320,
       durationSeconds: 3100,
       isPlaying: true,
@@ -124,6 +133,7 @@ export const UpdateBannerWithMusicLibrary: Story = {
       title: "Midnight Coding Session",
       author: "Synth Lab",
       category: "music",
+      coverArtPath: SAMPLE_MUSIC_COVER,
       currentSeconds: 94,
       durationSeconds: 245,
       isPlaying: false,

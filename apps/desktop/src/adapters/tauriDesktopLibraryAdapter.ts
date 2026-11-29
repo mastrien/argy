@@ -30,6 +30,28 @@ export function resolvePlayableMediaSrc(filePath: string): string | null {
   return convertFileSrc(trimmed);
 }
 
+const DIRECT_MEDIA_PROTOCOLS = ["data:", "http://", "https://", "blob:", "asset:"];
+
+export function resolveMediaCoverSrc(
+  coverArtPath: string | null | undefined,
+): string | null {
+  if (!coverArtPath) {
+    return null;
+  }
+  const trimmed = coverArtPath.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const lowered = trimmed.toLowerCase();
+  if (DIRECT_MEDIA_PROTOCOLS.some((prefix) => lowered.startsWith(prefix))) {
+    return trimmed;
+  }
+  if (!isTauriRuntimeAvailable()) {
+    return null;
+  }
+  return convertFileSrc(trimmed);
+}
+
 export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
   async listLibraryItems(
     filter?: MediaLibraryFilterInput,

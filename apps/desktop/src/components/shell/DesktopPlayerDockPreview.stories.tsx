@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { DesktopPlayerDockPreview } from "./DesktopPlayerDockPreview";
 
+const SAMPLE_COVER_SVG = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#ec4899"/><circle cx="40" cy="40" r="18" fill="none" stroke="#fff" stroke-width="5"/></svg>',
+)}`;
+
 const meta: Meta<typeof DesktopPlayerDockPreview> = {
   title: "Shell/DesktopPlayerDockPreview",
   component: DesktopPlayerDockPreview,
@@ -32,6 +36,7 @@ export const MusicShuffleActive: Story = {
       title: "Analog Drift",
       author: "Night Synth",
       category: "music",
+      coverArtPath: SAMPLE_COVER_SVG,
       currentSeconds: 82,
       durationSeconds: 215,
       isPlaying: true,

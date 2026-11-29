@@ -198,16 +198,7 @@ impl MediaToolsDriver for SidecarCommandDriver {
             "yt-dlp download",
         )?;
 
-        let mut video_path: Option<PathBuf> = None;
-        let mut cover_path: Option<PathBuf> = None;
-        for entry in std::fs::read_dir(staging_dir)?.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("jpg") {
-                cover_path = Some(path);
-            } else if path.is_file() {
-                video_path = Some(path);
-            }
-        }
+        let (video_path, cover_path) = detect_staging_video_and_cover(staging_dir)?;
         let resolved_video = video_path.ok_or_else(|| {
             ArgyError::Internal("Vídeo temporário não gerado pelo yt-dlp.".into())
         })?;
@@ -269,5 +260,63 @@ impl MediaToolsDriver for SidecarCommandDriver {
             "ffmpeg convert",
         )?;
         Ok(())
+    }
+}
+
+pub(crate) fn detect_staging_video_and_cover(
+    staging_dir: &Path,
+) -> ArgyResult<(Option<PathBuf>, Option<PathBuf>)> {
+    let mut video_path: Option<PathBuf> = None;
+    let mut cover_path: Option<PathBuf> = None;
+    for entry in std::fs::read_dir(staging_dir)?.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        if matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp")) {
+            cover_path = Some(path);
+        } else {
+            video_path = Some(path);
+        }
+    }
+    Ok((video_path, cover_path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_staging_video_and_cover;
+
+    #[test]
+    fn detects_case_insensitive_cover_and_ignores_tools_dir() {
+        let temp_root =
+            std::env::temp_dir().join(format!("argy-sidecar-cover-test-{}", std::process::id()));
+        let tools_dir = temp_root.join(".tools");
+        std::fs::create_dir_all(&tools_dir).expect("create tools dir");
+        std::fs::write(tools_dir.join("ffmpeg.exe"), b"tool").expect("write tool");
+        std::fs::write(temp_root.join("temp_media.WEBM"), b"video").expect("write video");
+        std::fs::write(temp_root.join("temp_media.WEBP"), b"cover").expect("write cover");
+
+        let (video, cover) = detect_staging_video_and_cover(&temp_root).expect("scan staging dir");
+
+        assert_eq!(
+            video
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str()),
+            Some("temp_media.WEBM")
+        );
+        assert_eq!(
+            cover
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str()),
+            Some("temp_media.WEBP")
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_root);
     }
 }

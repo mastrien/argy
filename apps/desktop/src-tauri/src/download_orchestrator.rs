@@ -69,7 +69,13 @@ fn persist_cover_art(
         return Ok(None);
     };
     std::fs::create_dir_all(covers_root)?;
-    let dest = covers_root.join(format!("{media_id}.jpg"));
+    let ext = src_cover
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .filter(|e| matches!(e.as_str(), "jpg" | "jpeg" | "png" | "webp"))
+        .unwrap_or_else(|| "jpg".to_string());
+    let dest = covers_root.join(format!("{media_id}.{ext}"));
     std::fs::copy(src_cover, &dest)?;
     Ok(Some(dest.to_string_lossy().into_owned()))
 }

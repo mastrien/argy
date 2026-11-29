@@ -1,11 +1,14 @@
-import { FolderOpen, RefreshCw, Save } from "lucide-react";
+import { Check, FolderOpen, Palette, RefreshCw, Save } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
+import { useOptionalDesktopThemeMode } from "@/components/theme/ThemeModeProvider";
 import {
   type AudioBitrateKbps,
   type AudioOutputFormat,
+  type DesktopAccentColor,
   type DesktopAppSettings,
+  SUPPORTED_ACCENT_COLORS,
   SUPPORTED_AUDIO_BITRATES,
   SUPPORTED_AUDIO_FORMATS,
 } from "@/domain/mediaCategorization";
@@ -29,6 +32,7 @@ export function DesktopSettingsView({
   onSaveSettings,
   onCheckForUpdates,
 }: DesktopSettingsViewProps) {
+  const optionalTheme = useOptionalDesktopThemeMode();
   const [outputDirectory, setOutputDirectory] = useState(
     settings.outputDirectory,
   );
@@ -36,15 +40,26 @@ export function DesktopSettingsView({
     useState<AudioOutputFormat>(settings.defaultAudioFormat);
   const [defaultBitrateKbps, setDefaultBitrateKbps] =
     useState<AudioBitrateKbps>(settings.defaultBitrateKbps);
+  const [accentColor, setAccentColor] = useState<DesktopAccentColor>(
+    settings.accentColor ?? optionalTheme?.accentColor ?? "pink",
+  );
 
   useEffect(() => {
     setOutputDirectory(settings.outputDirectory);
     setDefaultAudioFormat(settings.defaultAudioFormat);
     setDefaultBitrateKbps(settings.defaultBitrateKbps);
+    if (settings.accentColor) {
+      setAccentColor(settings.accentColor);
+    }
   }, [settings]);
 
   const isLossless = defaultAudioFormat === "flac";
   const canSave = outputDirectory.trim().length > 0 && !isSaving;
+
+  function handleSelectAccentColor(nextAccent: DesktopAccentColor) {
+    setAccentColor(nextAccent);
+    optionalTheme?.setAccentColor(nextAccent);
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,6 +71,7 @@ export function DesktopSettingsView({
       outputDirectory: trimmedDir,
       defaultAudioFormat,
       defaultBitrateKbps,
+      accentColor,
     });
   }
 
@@ -153,6 +169,42 @@ export function DesktopSettingsView({
                 FLAC utiliza compressão sem perdas (lossless).
               </p>
             ) : null}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <Palette className="size-3.5 text-brand-ink" />
+            <span>Cor de destaque da interface</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor de destaque da interface">
+            {SUPPORTED_ACCENT_COLORS.map((option) => {
+              const isSelected = accentColor === option.id;
+              return (
+                <button
+                  aria-label={`Cor de destaque ${option.label}`}
+                  aria-pressed={isSelected}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                    isSelected
+                      ? "border-brand bg-brand/15 text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                  key={option.id}
+                  onClick={() => handleSelectAccentColor(option.id)}
+                  type="button"
+                >
+                  <span
+                    className="flex size-4 items-center justify-center rounded-full border border-black/15"
+                    style={{ backgroundColor: option.swatchHex }}
+                  >
+                    {isSelected ? (
+                      <Check className="size-2.5 text-white drop-shadow" />
+                    ) : null}
+                  </span>
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

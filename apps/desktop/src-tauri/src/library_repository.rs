@@ -5,9 +5,9 @@ use rusqlite::{params, Connection, Row};
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::media_domain::{
-    classify_media_category_by_duration, validate_audio_bitrate_kbps, AudioOutputFormat,
-    DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter, MediaSourceProvider,
-    NewMediaItemRecord, UpdateAppSettingsInput,
+    classify_media_category_by_duration, validate_audio_bitrate_kbps, AccentColor,
+    AudioOutputFormat, DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter,
+    MediaSourceProvider, NewMediaItemRecord, UpdateAppSettingsInput,
 };
 use crate::sqlite_schema::initialize_sqlite_schema;
 
@@ -154,22 +154,29 @@ impl LibraryDatabase {
     pub fn get_app_settings(&self) -> ArgyResult<DesktopAppSettings> {
         self.with_connection(|conn| {
             conn.query_row(
-                "SELECT output_directory, default_audio_format, default_bitrate_kbps
+                "SELECT output_directory, default_audio_format, default_bitrate_kbps, accent_color
                  FROM app_settings WHERE id = 1",
                 [],
                 |row| {
                     let format_raw: String = row.get(1)?;
                     let bitrate_raw: i64 = row.get(2)?;
-                    Ok((row.get::<_, String>(0)?, format_raw, bitrate_raw))
+                    let accent_raw: String = row.get(3)?;
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        format_raw,
+                        bitrate_raw,
+                        accent_raw,
+                    ))
                 },
             )
             .map_err(ArgyError::from)
-            .and_then(|(output_directory, format_raw, bitrate_raw)| {
+            .and_then(|(output_directory, format_raw, bitrate_raw, accent_raw)| {
                 Ok(DesktopAppSettings {
                     output_directory,
                     default_audio_format: AudioOutputFormat::parse_db_value(&format_raw)?,
                     default_bitrate_kbps: u16::try_from(bitrate_raw)
                         .map_err(|_| ArgyError::Database("Bitrate inválido no banco.".into()))?,
+                    accent_color: AccentColor::parse_db_value(&accent_raw)?,
                 })
             })
         })
@@ -190,18 +197,20 @@ impl LibraryDatabase {
         self.with_connection(|conn| {
             conn.execute(
                 "UPDATE app_settings
-                 SET output_directory = ?1, default_audio_format = ?2, default_bitrate_kbps = ?3
+                 SET output_directory = ?1, default_audio_format = ?2, default_bitrate_kbps = ?3, accent_color = ?4
                  WHERE id = 1",
                 params![
                     output_dir,
                     input.default_audio_format.as_str(),
-                    i64::from(input.default_bitrate_kbps)
+                    i64::from(input.default_bitrate_kbps),
+                    input.accent_color.as_str()
                 ],
             )?;
             Ok(DesktopAppSettings {
                 output_directory: output_dir,
                 default_audio_format: input.default_audio_format,
                 default_bitrate_kbps: input.default_bitrate_kbps,
+                accent_color: input.accent_color,
             })
         })
     }
@@ -262,7 +271,7 @@ mod tests {
     use super::LibraryDatabase;
     use crate::error::ArgyError;
     use crate::media_domain::{
-        AudioOutputFormat, MediaCategory, MediaLibraryFilter, MediaSourceProvider,
+        AccentColor, AudioOutputFormat, MediaCategory, MediaLibraryFilter, MediaSourceProvider,
         NewMediaItemRecord, UpdateAppSettingsInput,
     };
 
@@ -342,11 +351,13 @@ mod tests {
         let defaults = db.get_app_settings().expect("read defaults");
         assert_eq!(defaults.default_audio_format, AudioOutputFormat::Mp3);
         assert_eq!(defaults.default_bitrate_kbps, 320);
+        assert_eq!(defaults.accent_color, AccentColor::Pink);
 
         let invalid = db.update_app_settings(UpdateAppSettingsInput {
             output_directory: "   ".to_string(),
             default_audio_format: AudioOutputFormat::Flac,
             default_bitrate_kbps: 320,
+            accent_color: AccentColor::Pink,
         });
         assert!(matches!(invalid, Err(ArgyError::InvalidInput(_))));
 
@@ -355,10 +366,15 @@ mod tests {
                 output_directory: "D:/Musicas".to_string(),
                 default_audio_format: AudioOutputFormat::Opus,
                 default_bitrate_kbps: 192,
+                accent_color: AccentColor::Purple,
             })
             .expect("save valid settings");
         assert_eq!(saved.output_directory, "D:/Musicas");
         assert_eq!(saved.default_audio_format, AudioOutputFormat::Opus);
         assert_eq!(saved.default_bitrate_kbps, 192);
+        assert_eq!(saved.accent_color, AccentColor::Purple);
+
+        let reloaded = db.get_app_settings().expect("reload persisted settings");
+        assert_eq!(reloaded, saved);
     }
 }

@@ -28,9 +28,9 @@ pub use download_domain::{
 pub use error::{ArgyError, ArgyResult};
 pub use library_repository::LibraryDatabase;
 pub use media_domain::{
-    classify_media_category_by_duration, validate_audio_bitrate_kbps, AudioOutputFormat,
-    DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter, MediaSourceProvider,
-    NewMediaItemRecord, PlaylistSummary, UpdateAppSettingsInput,
+    classify_media_category_by_duration, validate_audio_bitrate_kbps, AccentColor,
+    AudioOutputFormat, DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter,
+    MediaSourceProvider, NewMediaItemRecord, PlaylistSummary, UpdateAppSettingsInput,
     PODCAST_DURATION_THRESHOLD_SECONDS,
 };
 pub use runtime_health::{
@@ -63,6 +63,7 @@ pub fn run() -> Result<(), tauri::Error> {
             let settings = database
                 .get_app_settings()
                 .map_err(|err| std::io::Error::other(err.to_string()))?;
+            std::fs::create_dir_all(&covers_root)?;
             let asset_scope = app.asset_protocol_scope();
             asset_scope.allow_directory(&covers_root, true)?;
             asset_scope.allow_directory(&default_output_dir, true)?;

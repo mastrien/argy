@@ -155,12 +155,56 @@ pub struct PlaylistSummary {
     pub created_at_epoch_ms: i64,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccentColor {
+    #[default]
+    Pink,
+    Green,
+    Orange,
+    Yellow,
+    Red,
+    Blue,
+    Purple,
+}
+
+impl AccentColor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pink => "pink",
+            Self::Green => "green",
+            Self::Orange => "orange",
+            Self::Yellow => "yellow",
+            Self::Red => "red",
+            Self::Blue => "blue",
+            Self::Purple => "purple",
+        }
+    }
+
+    pub fn parse_db_value(raw: &str) -> ArgyResult<Self> {
+        match raw {
+            "pink" => Ok(Self::Pink),
+            "green" => Ok(Self::Green),
+            "orange" => Ok(Self::Orange),
+            "yellow" => Ok(Self::Yellow),
+            "red" => Ok(Self::Red),
+            "blue" => Ok(Self::Blue),
+            "purple" => Ok(Self::Purple),
+            other => Err(ArgyError::Database(format!(
+                "Cor de destaque inválida no banco: {other}"
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopAppSettings {
     pub output_directory: String,
     pub default_audio_format: AudioOutputFormat,
     pub default_bitrate_kbps: u16,
+    #[serde(default)]
+    pub accent_color: AccentColor,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -169,6 +213,8 @@ pub struct UpdateAppSettingsInput {
     pub output_directory: String,
     pub default_audio_format: AudioOutputFormat,
     pub default_bitrate_kbps: u16,
+    #[serde(default)]
+    pub accent_color: AccentColor,
 }
 
 #[cfg(test)]

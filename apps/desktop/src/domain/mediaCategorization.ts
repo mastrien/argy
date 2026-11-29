@@ -8,6 +8,37 @@ export type AudioBitrateKbps = 128 | 160 | 192 | 256 | 320;
 
 export type MediaSourceProvider = "youtube" | "google-drive";
 
+export type DesktopAccentColor =
+  | "pink"
+  | "green"
+  | "orange"
+  | "yellow"
+  | "red"
+  | "blue"
+  | "purple";
+
+export interface DesktopAccentColorOption {
+  readonly id: DesktopAccentColor;
+  readonly label: string;
+  readonly swatchHex: string;
+}
+
+export const SUPPORTED_ACCENT_COLORS: readonly DesktopAccentColorOption[] = [
+  { id: "pink", label: "Rosa", swatchHex: "#ec4899" },
+  { id: "green", label: "Verde", swatchHex: "#10b981" },
+  { id: "orange", label: "Laranja", swatchHex: "#f97316" },
+  { id: "yellow", label: "Amarelo", swatchHex: "#eab308" },
+  { id: "red", label: "Vermelho", swatchHex: "#ef4444" },
+  { id: "blue", label: "Azul", swatchHex: "#3b82f6" },
+  { id: "purple", label: "Roxo", swatchHex: "#a855f7" },
+];
+
+export function isValidDesktopAccentColor(
+  value: string,
+): value is DesktopAccentColor {
+  return SUPPORTED_ACCENT_COLORS.some((option) => option.id === value);
+}
+
 export const SUPPORTED_AUDIO_FORMATS: readonly AudioOutputFormat[] = [
   "mp3",
   "m4a",
@@ -51,6 +82,7 @@ export interface DesktopAppSettings {
   outputDirectory: string;
   defaultAudioFormat: AudioOutputFormat;
   defaultBitrateKbps: AudioBitrateKbps;
+  accentColor?: DesktopAccentColor;
 }
 
 export function classifyMediaCategoryByDuration(

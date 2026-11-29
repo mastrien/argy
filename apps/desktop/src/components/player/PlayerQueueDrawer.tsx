@@ -1,4 +1,5 @@
 import { ListMusic, Play, Shuffle, Trash2, X } from "lucide-react";
+import { MediaCoverThumbnail } from "@/components/library/MediaCoverThumbnail";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { formatDurationTimestamp } from "@/domain/formatDurationTimestamp";
@@ -95,23 +96,31 @@ export function PlayerQueueDrawer({
                 )}
                 key={track.id}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-5 shrink-0 font-mono text-[11px] text-muted-foreground">
-                      {index + 1}.
-                    </span>
-                    <span className="truncate font-medium text-foreground">
-                      {track.title}
-                    </span>
-                    {isCurrent ? (
-                      <SmoothBadge size="sm" variant="success">
-                        Tocando
-                      </SmoothBadge>
-                    ) : null}
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="w-5 shrink-0 font-mono text-[11px] text-muted-foreground">
+                    {index + 1}.
+                  </span>
+                  <MediaCoverThumbnail
+                    category={track.category}
+                    coverArtPath={track.coverArtPath}
+                    size="xs"
+                    title={track.title}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-medium text-foreground">
+                        {track.title}
+                      </span>
+                      {isCurrent ? (
+                        <SmoothBadge size="sm" variant="success">
+                          Tocando
+                        </SmoothBadge>
+                      ) : null}
+                    </div>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {track.author} · {formatDurationTimestamp(track.durationSeconds)}
+                    </p>
                   </div>
-                  <p className="truncate pl-7 text-[11px] text-muted-foreground">
-                    {track.author} · {formatDurationTimestamp(track.durationSeconds)}
-                  </p>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
