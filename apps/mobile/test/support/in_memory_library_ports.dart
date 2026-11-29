@@ -1,0 +1,186 @@
+import 'package:argy/domain/appearance/argy_accent_color.dart';
+import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/media/audio_output_format.dart';
+import 'package:argy/domain/media/media_category.dart';
+import 'package:argy/domain/media/media_item.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
+import 'package:argy/domain/media/playlist_summary.dart';
+import 'package:argy/domain/settings/app_settings.dart';
+import 'package:argy/services/app_settings_port.dart';
+import 'package:argy/services/argy_local_services.dart';
+import 'package:argy/services/media_library_port.dart';
+import 'package:argy/services/playlist_library_port.dart';
+
+MediaItem sampleMediaItem(
+  String id, {
+  String title = 'Faixa',
+  String author = 'Autor',
+  int durationSeconds = 200,
+  MediaCategory category = MediaCategory.music,
+}) => MediaItem(
+  id: id,
+  title: title,
+  author: author,
+  sourceUrl: 'https://example.com/$id',
+  sourceProvider: MediaSourceProvider.youtube,
+  durationSeconds: durationSeconds,
+  category: category,
+  isCategoryManual: false,
+  audioFormat: AudioOutputFormat.mp3,
+  bitrateKbps: 320,
+  filePath: '/music/$id.mp3',
+  lastPositionSeconds: 0,
+  createdAtEpochMs: 1,
+);
+
+class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
+  InMemoryMediaLibrary([Iterable<MediaItem> items = const []])
+    : items = [...items];
+
+  final List<MediaItem> items;
+  final List<PlaylistSummary> playlists = [];
+  final Map<String, List<String>> tracksByPlaylist = {};
+  bool failsOnWrite = false;
+
+  @override
+  Future<MediaItem> insertMediaItem(NewMediaItemRecord record) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<MediaItem>> listMediaItems(MediaLibraryFilter filter) async {
+    final query = filter.searchQuery?.trim().toLowerCase() ?? '';
+    return [
+      for (final item in items)
+        if ((filter.category == null || item.category == filter.category) &&
+            (query.isEmpty ||
+                item.title.toLowerCase().contains(query) ||
+                item.author.toLowerCase().contains(query)))
+          item,
+    ];
+  }
+
+  @override
+  Future<MediaItem> updateMediaCategory(
+    String mediaId,
+    MediaCategory category,
+  ) async {
+    _throwIfFailing();
+    final index = items.indexWhere((item) => item.id == mediaId);
+    final old = items[index];
+    return items[index] = MediaItem(
+      id: old.id,
+      title: old.title,
+      author: old.author,
+      sourceUrl: old.sourceUrl,
+      sourceProvider: old.sourceProvider,
+      durationSeconds: old.durationSeconds,
+      category: category,
+      isCategoryManual: true,
+      audioFormat: old.audioFormat,
+      bitrateKbps: old.bitrateKbps,
+      filePath: old.filePath,
+      lastPositionSeconds: old.lastPositionSeconds,
+      createdAtEpochMs: old.createdAtEpochMs,
+    );
+  }
+
+  @override
+  Future<void> deleteMediaItem(String mediaId) async {
+    _throwIfFailing();
+    items.removeWhere((item) => item.id == mediaId);
+    for (final ids in tracksByPlaylist.values) {
+      ids.remove(mediaId);
+    }
+  }
+
+  @override
+  Future<PlaylistSummary> createPlaylist(
+    String playlistId,
+    String name,
+    int createdAtEpochMs,
+  ) async {
+    _throwIfFailing();
+    final created = PlaylistSummary(
+      id: playlistId,
+      name: name.trim(),
+      trackCount: 0,
+      createdAtEpochMs: createdAtEpochMs,
+    );
+    playlists.insert(0, created);
+    tracksByPlaylist[playlistId] = [];
+    return created;
+  }
+
+  @override
+  Future<List<PlaylistSummary>> listPlaylists() async => [
+    for (final playlist in playlists)
+      PlaylistSummary(
+        id: playlist.id,
+        name: playlist.name,
+        trackCount: tracksByPlaylist[playlist.id]!.length,
+        createdAtEpochMs: playlist.createdAtEpochMs,
+      ),
+  ];
+
+  @override
+  Future<void> deletePlaylist(String playlistId) async {
+    playlists.removeWhere((playlist) => playlist.id == playlistId);
+    tracksByPlaylist.remove(playlistId);
+  }
+
+  @override
+  Future<void> addTrackToPlaylist(String playlistId, String mediaId) async {
+    final ids = tracksByPlaylist[playlistId];
+    if (ids == null) throw const ArgyNotFoundError('Playlist inexistente.');
+    if (!ids.contains(mediaId)) ids.add(mediaId);
+  }
+
+  @override
+  Future<void> removeTrackFromPlaylist(
+    String playlistId,
+    String mediaId,
+  ) async => tracksByPlaylist[playlistId]?.remove(mediaId);
+
+  @override
+  Future<List<MediaItem>> listPlaylistTracks(String playlistId) async => [
+    for (final id in tracksByPlaylist[playlistId] ?? <String>[])
+      items.firstWhere((item) => item.id == id),
+  ];
+
+  void _throwIfFailing() {
+    if (failsOnWrite) throw const ArgyPersistenceError('banco indisponível');
+  }
+}
+
+class InMemoryAppSettings implements AppSettingsPort {
+  AppSettings stored = const AppSettings.initial();
+  bool failsOnSave = false;
+
+  @override
+  Future<AppSettings> loadAppSettings() async => stored;
+
+  @override
+  Future<AppSettings> saveAppSettings(AppSettings settings) async {
+    if (failsOnSave) throw const ArgyPersistenceError('disco cheio');
+    return stored = validateAppSettings(
+      settings,
+    ).copyWith(accentColor: stored.accentColor);
+  }
+
+  @override
+  Future<void> saveAccentColor(ArgyAccentColor accentColor) async {
+    stored = stored.copyWith(accentColor: accentColor);
+  }
+}
+
+ArgyLocalServices buildTestServices({
+  InMemoryMediaLibrary? library,
+  InMemoryAppSettings? settings,
+}) {
+  final media = library ?? InMemoryMediaLibrary();
+  return ArgyLocalServices(
+    media: media,
+    playlists: media,
+    settings: settings ?? InMemoryAppSettings(),
+  );
+}

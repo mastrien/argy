@@ -6,21 +6,25 @@ import '../smoothui/smooth_alert.dart';
 import '../smoothui/smooth_animated_tabs.dart';
 import '../theme/appearance_controller.dart';
 import 'accent_color_picker.dart';
+import 'app_settings_controller.dart';
+import 'download_defaults_section.dart';
 
 class AppearanceSettingsSection extends StatelessWidget {
   const AppearanceSettingsSection({
     required this.controller,
+    required this.settings,
     required this.appVersion,
     super.key,
   });
 
   final AppearanceController controller;
+  final AppSettingsController settings;
   final String appVersion;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, settings]),
       builder: (context, _) => ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -42,6 +46,16 @@ class AppearanceSettingsSection extends StatelessWidget {
             selected: controller.preferences.accentColor,
             onSelected: controller.selectAccentColor,
           ),
+          const SizedBox(height: 24),
+          if (settings.errorMessage case final message?) ...[
+            SmoothAlert(
+              variant: SmoothAlertVariant.destructive,
+              title: 'As configurações não foram salvas',
+              description: message,
+            ),
+            const SizedBox(height: 16),
+          ],
+          DownloadDefaultsSection(controller: settings),
           const SizedBox(height: 24),
           Text('Versão $appVersion'),
         ],

@@ -3,22 +3,29 @@ import 'package:argy/components/theme/appearance_controller.dart';
 import 'package:argy/components/theme/argy_smooth_palette.dart';
 import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:argy/domain/appearance/appearance_preferences.dart';
+import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/in_memory_appearance_adapter.dart';
+import '../support/in_memory_library_ports.dart';
 import '../support/pump_with_argy_theme.dart';
 
 Future<InMemoryAppearanceAdapter> _pumpAppOnSettings(
   WidgetTester tester, {
   bool failsOnSave = false,
 }) async {
+  // A tela de Ajustes ficou longa; uma janela alta mantém tudo montado.
+  tester.view.physicalSize = const Size(800, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final adapter = InMemoryAppearanceAdapter()..failsOnSave = failsOnSave;
   await tester.pumpWidget(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth('9.8.7'),
       appearance: AppearanceController(adapter),
+      services: buildTestServices(),
     ),
   );
   await tester.tap(find.text('Ajustes'));
@@ -42,6 +49,7 @@ void main() {
       ArgyMobileApp(
         health: evaluateMobileRuntimeHealth('9.8.7'),
         appearance: AppearanceController(InMemoryAppearanceAdapter()),
+        services: buildTestServices(),
       ),
     );
 
@@ -100,5 +108,48 @@ void main() {
       _activeTheme(tester).colorScheme.primary,
       paletteFor(Brightness.dark, ArgyAccentColor.blue).brand,
     );
+  });
+
+  testWidgets('Músicas e Podcasts listam cada um a sua categoria', (
+    tester,
+  ) async {
+    final library = InMemoryMediaLibrary([
+      sampleMediaItem('a', title: 'Canção'),
+      sampleMediaItem('b', title: 'Episódio', category: MediaCategory.podcast),
+    ]);
+    await tester.pumpWidget(
+      ArgyMobileApp(
+        health: evaluateMobileRuntimeHealth('9.8.7'),
+        appearance: AppearanceController(InMemoryAppearanceAdapter()),
+        services: buildTestServices(library: library),
+      ),
+    );
+
+    await tester.tap(find.text('Músicas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Canção'), findsOneWidget);
+    expect(find.text('Episódio'), findsNothing);
+
+    await tester.tap(find.text('Podcasts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Episódio'), findsOneWidget);
+    expect(find.text('Canção'), findsNothing);
+  });
+
+  testWidgets('a aba Playlists mostra as playlists existentes', (tester) async {
+    final library = InMemoryMediaLibrary();
+    await library.createPlaylist('p', 'Estudo', 1);
+    await tester.pumpWidget(
+      ArgyMobileApp(
+        health: evaluateMobileRuntimeHealth('9.8.7'),
+        appearance: AppearanceController(InMemoryAppearanceAdapter()),
+        services: buildTestServices(library: library),
+      ),
+    );
+
+    await tester.tap(find.text('Playlists'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Estudo'), findsOneWidget);
   });
 }

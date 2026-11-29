@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+
+import '../../domain/media/media_item.dart';
+import '../../domain/media/playlist_summary.dart';
+import '../../services/playlist_library_port.dart';
+import '../shell/section_empty_state_message.dart';
+import '../smoothui/smooth_alert.dart';
+import 'media_item_tile.dart';
+import 'playlists_controller.dart';
+
+class PlaylistsSection extends StatefulWidget {
+  const PlaylistsSection({required this.playlists, super.key});
+
+  final PlaylistLibraryPort playlists;
+
+  @override
+  State<PlaylistsSection> createState() => _PlaylistsSectionState();
+}
+
+class _PlaylistsSectionState extends State<PlaylistsSection> {
+  late final PlaylistsController _controller = PlaylistsController(
+    widget.playlists,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.load();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_controller.errorMessage case final message?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SmoothAlert(
+                variant: SmoothAlertVariant.destructive,
+                title: 'Operação não concluída',
+                description: message,
+              ),
+            ),
+          Expanded(
+            child: _controller.opened == null
+                ? _buildSummaries()
+                : _buildOpenedPlaylist(_controller.opened!),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaries() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: TextButton.icon(
+              onPressed: _promptNewPlaylist,
+              icon: const Icon(Icons.add),
+              label: const Text('Nova playlist'),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _controller.summaries.isEmpty
+              ? const SectionEmptyStateMessage(
+                  message: 'Nenhuma playlist criada ainda.',
+                )
+              : ListView(
+                  children: [
+                    for (final playlist in _controller.summaries)
+                      ListTile(
+                        title: Text(playlist.name),
+                        subtitle: Text('${playlist.trackCount} faixas'),
+                        onTap: () => _controller.open(playlist),
+                        trailing: IconButton(
+                          tooltip: 'Excluir ${playlist.name}',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _controller.delete(playlist),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOpenedPlaylist(PlaylistSummary playlist) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          leading: IconButton(
+            tooltip: 'Voltar às playlists',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _controller.close,
+          ),
+          title: Text(playlist.name),
+        ),
+        Expanded(
+          child: _controller.openedTracks.isEmpty
+              ? const SectionEmptyStateMessage(
+                  message: 'Esta playlist ainda não tem faixas.',
+                )
+              : ListView(
+                  children: [
+                    for (final MediaItem track in _controller.openedTracks)
+                      MediaItemTile(
+                        item: track,
+                        actions: const [MediaItemAction.removeFromPlaylist],
+                        onAction: (_) => _controller.removeTrack(track),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _promptNewPlaylist() async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => const _NewPlaylistDialog(),
+    );
+    if (name == null) return;
+    await _controller.create(name);
+  }
+}
+
+class _NewPlaylistDialog extends StatefulWidget {
+  const _NewPlaylistDialog();
+
+  @override
+  State<_NewPlaylistDialog> createState() => _NewPlaylistDialogState();
+}
+
+class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
+  final TextEditingController _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nova playlist'),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Nome da playlist'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _name.text),
+          child: const Text('Criar'),
+        ),
+      ],
+    );
+  }
+}

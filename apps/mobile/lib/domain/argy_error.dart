@@ -14,3 +14,7 @@ final class ArgyInvalidInputError extends ArgyError {
 final class ArgyPersistenceError extends ArgyError {
   const ArgyPersistenceError(super.message);
 }
+
+final class ArgyNotFoundError extends ArgyError {
+  const ArgyNotFoundError(super.message);
+}

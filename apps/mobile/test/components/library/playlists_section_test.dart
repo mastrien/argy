@@ -1,0 +1,85 @@
+import 'package:argy/components/library/playlists_section.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/in_memory_library_ports.dart';
+import '../../support/pump_with_argy_theme.dart';
+
+Future<InMemoryMediaLibrary> _pumpPlaylists(WidgetTester tester) async {
+  final library = InMemoryMediaLibrary([
+    sampleMediaItem('a', title: 'Alegria'),
+    sampleMediaItem('b', title: 'Brisa'),
+  ]);
+  await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+  await tester.pumpAndSettle();
+  return library;
+}
+
+void main() {
+  testWidgets('estado vazio e criação de playlist', (tester) async {
+    final library = await _pumpPlaylists(tester);
+    expect(find.text('Nenhuma playlist criada ainda.'), findsOneWidget);
+
+    await tester.tap(find.text('Nova playlist'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  Estudo ');
+    await tester.tap(find.text('Criar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Estudo'), findsOneWidget);
+    expect(find.text('0 faixas'), findsOneWidget);
+    expect(library.playlists.single.name, 'Estudo');
+  });
+
+  testWidgets('nome vazio mostra o erro de domínio', (tester) async {
+    final library = await _pumpPlaylists(tester);
+    library.failsOnWrite = true;
+
+    await tester.tap(find.text('Nova playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Criar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('banco indisponível'), findsOneWidget);
+  });
+
+  testWidgets('abre a playlist, remove faixa e volta', (tester) async {
+    final library = await _pumpPlaylists(tester);
+    await library.createPlaylist('p', 'Favoritas', 1);
+    await library.addTrackToPlaylist('p', 'a');
+    await library.addTrackToPlaylist('p', 'b');
+    await tester.pumpWidget(const SizedBox());
+    await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 faixas'), findsOneWidget);
+    await tester.tap(find.text('Favoritas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alegria'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ações de Alegria'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover da playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alegria'), findsNothing);
+    expect(find.text('Brisa'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Voltar às playlists'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 faixas'), findsOneWidget);
+  });
+
+  testWidgets('excluir playlist a retira da lista', (tester) async {
+    final library = await _pumpPlaylists(tester);
+    await library.createPlaylist('p', 'Favoritas', 1);
+    await tester.pumpWidget(const SizedBox());
+    await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Excluir Favoritas'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Favoritas'), findsNothing);
+    expect(library.playlists, isEmpty);
+  });
+}

@@ -34,6 +34,10 @@ void main() {
       isA<NetworkCoverSource>(),
     );
     expect(
+      resolveMediaCoverSource('http://img.example/capa.jpg'),
+      isA<NetworkCoverSource>(),
+    );
+    expect(
       resolveMediaCoverSource('/data/covers/abc.jpg'),
       isA<LocalFileCoverSource>(),
     );
