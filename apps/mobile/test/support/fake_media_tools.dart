@@ -1,0 +1,94 @@
+import 'dart:async';
+
+import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/downloads/media_tool_arguments.dart';
+import 'package:argy/services/media_tools_port.dart';
+
+import 'in_memory_download_workspace.dart';
+
+class FakeMediaTools implements MediaToolsPort {
+  FakeMediaTools(this.workspace);
+
+  final InMemoryDownloadWorkspace workspace;
+
+  List<ProbedMediaEntry> probedEntries = const [];
+  VideoInspection inspection = const VideoInspection(
+    hasVideoStream: true,
+    durationSeconds: 300,
+  );
+  int downloadedDurationSeconds = 240;
+  String? frameCoverResult;
+  Object? downloadError;
+  Object? convertError;
+  Completer<void>? downloadGate;
+  final List<AudioConversionSpec> conversions = [];
+  final List<String> downloadStarts = [];
+  int concurrentDownloads = 0;
+  int peakConcurrentDownloads = 0;
+  List<int> progressToReport = const [50, 100];
+  void Function()? onConvertStart;
+
+  static String stagingOf(String videoPath) =>
+      videoPath.substring(0, videoPath.lastIndexOf('/'));
+
+  @override
+  Future<List<ProbedMediaEntry>> probeYoutubeEntries(String url) async =>
+      probedEntries;
+
+  @override
+  Future<DownloadedTempVideo> downloadYoutubeTempVideo(
+    String url,
+    String stagingDirectory, {
+    required ProgressCallback onProgress,
+  }) async {
+    downloadStarts.add(url);
+    concurrentDownloads++;
+    if (concurrentDownloads > peakConcurrentDownloads) {
+      peakConcurrentDownloads = concurrentDownloads;
+    }
+    try {
+      final jobId = stagingDirectory.split('/').last;
+      workspace.simulateToolOutput(jobId, 'temp.mp4', List.filled(2048, 1));
+      workspace.simulateToolOutput(jobId, 'temp.jpg', [9, 9, 9]);
+      await downloadGate?.future;
+      progressToReport.forEach(onProgress);
+      if (downloadError case final Object error) throw error;
+      return DownloadedTempVideo(
+        videoPath: '$stagingDirectory/temp.mp4',
+        bytes: 2048,
+        title: 'Título do vídeo',
+        author: 'Canal',
+        durationSeconds: downloadedDurationSeconds,
+        coverJpgPath: '$stagingDirectory/temp.jpg',
+      );
+    } finally {
+      concurrentDownloads--;
+    }
+  }
+
+  @override
+  Future<VideoInspection> inspectVideo(String videoPath) async => inspection;
+
+  @override
+  Future<String?> extractFrameCover(String videoPath, String coverPath) async {
+    final result = frameCoverResult;
+    if (result == null) return null;
+    final jobId = stagingOf(videoPath).split('/').last;
+    workspace.simulateToolOutput(jobId, 'cover.jpg', [7, 7]);
+    return result;
+  }
+
+  @override
+  Future<void> convertToAudio(
+    AudioConversionSpec spec, {
+    required ProgressCallback onProgress,
+  }) async {
+    conversions.add(spec);
+    onConvertStart?.call();
+    progressToReport.forEach(onProgress);
+    if (convertError case final Object error) throw error;
+  }
+}
+
+ArgyToolExecutionError toolFailure(String message) =>
+    ArgyToolExecutionError(message);

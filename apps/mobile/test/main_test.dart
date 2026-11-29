@@ -1,3 +1,5 @@
+import 'package:argy/adapters/downloads/local_download_workspace.dart';
+import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
 import 'package:argy/main.dart' as app;
@@ -20,7 +22,15 @@ void main() {
         InMemorySharedPreferencesAsync.withData({themeModeStorageKey: 'light'});
 
     await tester.runAsync(
-      () => app.bootstrapArgyApp(databaseFactoryFfi, inMemoryDatabasePath),
+      () => app.bootstrapArgyApp(
+        databaseFactoryFfi,
+        inMemoryDatabasePath,
+        workspace: const LocalDownloadWorkspace(
+          stagingRoot: '/nonexistent/staging',
+          coversRoot: '/nonexistent/covers',
+        ),
+        tools: MethodChannelMediaTools(),
+      ),
     );
     await tester.pump();
 

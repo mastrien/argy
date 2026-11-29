@@ -5,12 +5,12 @@ import '../domain/media/media_category.dart';
 import '../domain/mobile_runtime_health.dart';
 import '../domain/navigation/mobile_navigation_section.dart';
 import '../services/argy_local_services.dart';
+import 'downloads/downloads_section.dart';
 import 'library/media_library_section.dart';
 import 'library/playlists_section.dart';
 import 'settings/app_settings_controller.dart';
 import 'settings/appearance_settings_section.dart';
 import 'shell/argy_mobile_shell.dart';
-import 'shell/section_empty_state.dart';
 import 'theme/appearance_controller.dart';
 import 'theme/build_argy_theme.dart';
 
@@ -90,7 +90,9 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         settings: _settings,
         appVersion: widget.health.appVersion,
       ),
-      MobileNavigationSection.downloads => SectionEmptyState(section: section),
+      MobileNavigationSection.downloads => DownloadsSection(
+        queue: services.downloads,
+      ),
     };
   }
 }

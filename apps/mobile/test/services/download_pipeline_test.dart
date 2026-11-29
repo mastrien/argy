@@ -1,0 +1,317 @@
+import 'package:argy/domain/downloads/download_job_stage.dart';
+import 'package:argy/domain/media/media_category.dart';
+import 'package:argy/domain/media/media_item.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
+import 'package:argy/services/download_cancel_token.dart';
+import 'package:argy/services/media_tools_port.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/download_test_rig.dart';
+import '../support/fake_drive_http.dart';
+import '../support/fake_media_tools.dart';
+
+void main() {
+  late DownloadTestRig rig;
+
+  tearDown(() => rig.close());
+
+  group('YouTube', () {
+    test('estágios na ordem exata e limpeza antes de concluir', () async {
+      rig = await DownloadTestRig.create();
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      final stages = await rig.stagesOf(job.id);
+      expect(stages, [
+        DownloadJobStage.validatingSource,
+        DownloadJobStage.downloadingTempVideo,
+        DownloadJobStage.downloadingTempVideo,
+        DownloadJobStage.convertingAudio,
+        DownloadJobStage.cleaningTempVideo,
+        DownloadJobStage.cleaningTempVideo,
+        DownloadJobStage.completed,
+      ]);
+      final saved = await rig.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.completed);
+      expect(saved.progressPercent, 100);
+      expect(saved.tempVideoDeleted, isTrue);
+      expect(saved.tempVideoBytes, 2048);
+      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+    });
+
+    test('a capa vai para fora do staging antes de ele ser apagado', () async {
+      rig = await DownloadTestRig.create();
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      final item = (await rig.media.listMediaItems(
+        const MediaLibraryFilter(),
+      )).single;
+      expect(item.coverArtPath, startsWith('/covers/media-1'));
+      expect(item.coverArtPath, endsWith('.jpg'));
+      expect(rig.workspace.covers.keys, contains(item.coverArtPath));
+      expect(item.coverArtPath, isNot(contains('/staging/')));
+      expect(
+        rig.workspace.files.keys.where((p) => p.startsWith('/staging/')),
+        isEmpty,
+      );
+    });
+
+    test(
+      'indexa a mídia com título e categoria automática pela duração',
+      () async {
+        rig = await DownloadTestRig.create();
+        rig.tools.downloadedDurationSeconds = 1201;
+        final job = await rig.insertQueuedJob();
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final item = (await rig.media.listMediaItems(
+          const MediaLibraryFilter(),
+        )).single;
+        expect(item.title, 'Título do vídeo');
+        expect(item.author, 'Canal');
+        expect(item.category, MediaCategory.podcast);
+        expect(item.isCategoryManual, isFalse);
+        expect(item.sourceProvider, MediaSourceProvider.youtube);
+        expect(item.filePath, startsWith('/storage/emulated/0/Music/Argy/'));
+        expect(item.filePath, endsWith('_media-1.mp3'));
+        expect((await rig.jobs.getJob(job.id)).resultMediaId, item.id);
+      },
+    );
+
+    test('sem capa do yt-dlp, extrai um quadro do vídeo', () async {
+      rig = await DownloadTestRig.create();
+      rig.tools.frameCoverResult = '/staging/dl-x/cover.jpg';
+      final job = await rig.insertQueuedJob(id: 'dl-x');
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      expect(
+        rig.tools.conversions.single.coverJpgPath,
+        '/staging/dl-x/temp.jpg',
+      );
+    });
+
+    test(
+      'falha no download: limpa o temporário e só então marca falha',
+      () async {
+        rig = await DownloadTestRig.create();
+        rig.tools.downloadError = toolFailure('yt-dlp saiu com erro 1');
+        final job = await rig.insertQueuedJob();
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.failed);
+        expect(saved.statusMessage, 'yt-dlp saiu com erro 1');
+        expect(saved.tempVideoDeleted, isTrue);
+        final stages = await rig.stagesOf(job.id);
+        expect(stages.last, DownloadJobStage.failed);
+        expect(
+          stages.indexOf(DownloadJobStage.cleaningTempVideo),
+          lessThan(stages.indexOf(DownloadJobStage.failed)),
+        );
+        expect(
+          await rig.media.listMediaItems(const MediaLibraryFilter()),
+          isEmpty,
+        );
+      },
+    );
+
+    test('falha na conversão não deixa vídeo temporário nem mídia', () async {
+      rig = await DownloadTestRig.create();
+      rig.tools.convertError = toolFailure('ffmpeg falhou');
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.failed);
+      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+      expect(
+        await rig.media.listMediaItems(const MediaLibraryFilter()),
+        isEmpty,
+      );
+    });
+
+    test('erro inesperado também vira falha explicada', () async {
+      rig = await DownloadTestRig.create();
+      rig.tools.downloadError = StateError('boom');
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      final saved = await rig.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.failed);
+      expect(saved.statusMessage, contains('Falha inesperada'));
+    });
+
+    test('cancelar durante o download registra o motivo e limpa', () async {
+      rig = await DownloadTestRig.create();
+      final token = DownloadCancelToken()..cancel();
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, token);
+
+      final saved = await rig.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.cancelled);
+      expect(saved.cancellationReason, userCancellationReason);
+      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+      expect(rig.tools.conversions, isEmpty);
+    });
+
+    test(
+      'cancelar durante a conversão para no próximo progresso e limpa',
+      () async {
+        rig = await DownloadTestRig.create();
+        final token = DownloadCancelToken();
+        rig.tools.onConvertStart = token.cancel;
+        final job = await rig.insertQueuedJob();
+
+        await rig.pipeline.run(job, token);
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.cancelled);
+        expect(saved.tempVideoDeleted, isTrue);
+        expect(
+          await rig.media.listMediaItems(const MediaLibraryFilter()),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'se apagar o temporário falhar, a UI não afirma que foi apagado',
+      () async {
+        rig = await DownloadTestRig.create();
+        rig.workspace.failsOnDelete = true;
+        final job = await rig.insertQueuedJob();
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.completed);
+        expect(saved.tempVideoDeleted, isFalse);
+        final messages = [
+          for (final event in await rig.jobs.listEvents(job.id)) event.message,
+        ];
+        expect(messages.any((m) => m.startsWith('Falha ao apagar')), isTrue);
+      },
+    );
+  });
+
+  group('Google Drive', () {
+    const driveUrl = 'https://drive.google.com/file/d/FILE1/view';
+
+    test(
+      'não-vídeo cancela de imediato, sem temporário nem etapa de limpeza',
+      () async {
+        rig = await DownloadTestRig.create(
+          driveResponses: [htmlResponse('<html>Entrar</html>')],
+        );
+        final job = await rig.insertQueuedJob(
+          provider: MediaSourceProvider.googleDrive,
+          url: driveUrl,
+        );
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.cancelled);
+        expect(saved.cancellationReason, contains('exige login'));
+        expect(saved.tempVideoPath, isNull);
+        expect(rig.workspace.writeAttempts, isEmpty);
+        expect(
+          await rig.stagesOf(job.id),
+          isNot(contains(DownloadJobStage.cleaningTempVideo)),
+        );
+        expect(rig.http.requested.single.queryParameters, {
+          'export': 'download',
+          'id': 'FILE1',
+        });
+      },
+    );
+
+    test(
+      'vídeo válido: grava, inspeciona, converte, limpa e conclui',
+      () async {
+        rig = await DownloadTestRig.create(
+          driveResponses: [
+            driveResponse(
+              contentType: 'video/mp4',
+              disposition: 'attachment; filename="Aula 1.mp4"',
+              chunks: [
+                mp4Header,
+                [1, 2, 3],
+              ],
+            ),
+          ],
+        );
+        rig.tools.frameCoverResult = '/staging/dl-x/cover.jpg';
+        final job = await rig.insertQueuedJob(
+          provider: MediaSourceProvider.googleDrive,
+          url: driveUrl,
+        );
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.completed);
+        expect(saved.tempVideoBytes, mp4Header.length + 3);
+        expect(saved.tempVideoDeleted, isTrue);
+        final item = (await rig.media.listMediaItems(
+          const MediaLibraryFilter(),
+        )).single;
+        expect(item.title, 'Aula 1');
+        expect(item.author, 'Google Drive');
+        expect(item.durationSeconds, 300);
+        expect(item.coverArtPath, startsWith('/covers/'));
+        final stages = await rig.stagesOf(job.id);
+        expect(
+          stages.indexOf(DownloadJobStage.cleaningTempVideo),
+          lessThan(stages.indexOf(DownloadJobStage.completed)),
+        );
+      },
+    );
+
+    test('ffprobe sem trilha de vídeo cancela e apaga o temporário', () async {
+      rig = await DownloadTestRig.create(
+        driveResponses: [
+          driveResponse(contentType: 'video/mp4', chunks: [mp4Header]),
+        ],
+      );
+      rig.tools.inspection = const VideoInspection(
+        hasVideoStream: false,
+        durationSeconds: 10,
+      );
+      final job = await rig.insertQueuedJob(
+        provider: MediaSourceProvider.googleDrive,
+        url: driveUrl,
+      );
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      final saved = await rig.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.cancelled);
+      expect(saved.cancellationReason, contains('não possui trilha de vídeo'));
+      expect(saved.tempVideoDeleted, isTrue);
+      expect(rig.tools.conversions, isEmpty);
+      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+    });
+
+    test('link com id inválido falha antes de qualquer rede', () async {
+      rig = await DownloadTestRig.create();
+      final job = await rig.insertQueuedJob(
+        provider: MediaSourceProvider.googleDrive,
+        url: 'https://drive.google.com/open?id=a%2F..%2Fx',
+      );
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.failed);
+      expect(rig.http.requested, isEmpty);
+    });
+  });
+}

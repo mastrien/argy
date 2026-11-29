@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/in_memory_appearance_adapter.dart';
 import '../support/in_memory_library_ports.dart';
+import '../support/test_services.dart';
 import '../support/pump_with_argy_theme.dart';
 
 Future<InMemoryAppearanceAdapter> _pumpAppOnSettings(
@@ -44,7 +45,9 @@ Future<void> _tapAccent(WidgetTester tester, ArgyAccentColor accent) async {
 }
 
 void main() {
-  testWidgets('sobe em Downloads com o estado vazio', (tester) async {
+  testWidgets('sobe em Downloads com o estado vazio e o campo de link', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ArgyMobileApp(
         health: evaluateMobileRuntimeHealth('9.8.7'),
@@ -53,10 +56,7 @@ void main() {
       ),
     );
 
-    expect(
-      find.textContaining('área de Downloads ainda não está disponível'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Nenhum download ainda'), findsOneWidget);
   });
 
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (

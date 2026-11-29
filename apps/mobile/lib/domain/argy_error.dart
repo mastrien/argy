@@ -18,3 +18,11 @@ final class ArgyPersistenceError extends ArgyError {
 final class ArgyNotFoundError extends ArgyError {
   const ArgyNotFoundError(super.message);
 }
+
+final class ArgyToolExecutionError extends ArgyError {
+  const ArgyToolExecutionError(super.message);
+}
+
+final class ArgyNetworkError extends ArgyError {
+  const ArgyNetworkError(super.message);
+}

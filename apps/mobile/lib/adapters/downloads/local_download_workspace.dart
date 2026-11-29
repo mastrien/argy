@@ -1,0 +1,77 @@
+import 'dart:io';
+
+import '../../domain/argy_error.dart';
+import '../../services/download_workspace_port.dart';
+
+const Set<String> _coverExtensions = {'jpg', 'jpeg', 'png', 'webp'};
+
+final class LocalDownloadWorkspace implements DownloadWorkspacePort {
+  const LocalDownloadWorkspace({
+    required this.stagingRoot,
+    required this.coversRoot,
+  });
+
+  final String stagingRoot;
+  final String coversRoot;
+
+  @override
+  String stagingDirectoryFor(String jobId) => '$stagingRoot/$jobId';
+
+  @override
+  Future<int> writeVideoStream(String path, Stream<List<int>> bytes) async {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    final sink = file.openWrite();
+    var written = 0;
+    try {
+      await for (final chunk in bytes) {
+        sink.add(chunk);
+        written += chunk.length;
+      }
+      await sink.flush();
+    } on IOException catch (error) {
+      throw ArgyNetworkError('Falha ao gravar o vídeo temporário: $error');
+    } finally {
+      await sink.close();
+    }
+    return written;
+  }
+
+  @override
+  Future<int?> fileSizeBytes(String path) async {
+    final file = File(path);
+    return await file.exists() ? file.length() : null;
+  }
+
+  @override
+  Future<bool> stagingDirectoryExists(String jobId) =>
+      Directory(stagingDirectoryFor(jobId)).exists();
+
+  @override
+  Future<void> deleteStagingDirectory(String jobId) async {
+    final directory = Directory(stagingDirectoryFor(jobId));
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
+  @override
+  Future<String?> persistCover(String sourcePath, String mediaId) async {
+    final source = File(sourcePath);
+    if (!await source.exists()) return null;
+    await Directory(coversRoot).create(recursive: true);
+    final dot = sourcePath.lastIndexOf('.');
+    final extension = dot == -1
+        ? 'jpg'
+        : sourcePath.substring(dot + 1).toLowerCase();
+    final safeExtension = _coverExtensions.contains(extension)
+        ? extension
+        : 'jpg';
+    final destination = '$coversRoot/$mediaId.$safeExtension';
+    await source.copy(destination);
+    return destination;
+  }
+
+  @override
+  Future<void> ensureDirectory(String path) async {
+    await Directory(path).create(recursive: true);
+  }
+}
