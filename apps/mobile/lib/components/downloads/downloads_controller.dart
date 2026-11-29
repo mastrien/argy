@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/argy_error.dart';
 import '../../domain/downloads/download_job.dart';
+import '../../domain/downloads/link_submission_failure.dart';
 import '../../services/download_job_repository_port.dart';
 import '../../services/download_queue.dart';
 import '../shared/dispose_safe_notifier.dart';
@@ -20,14 +21,15 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
   final Map<String, List<DownloadAuditEvent>> _eventsByJob = {};
   final Set<String> _expanded = {};
   String? _errorMessage;
-  // Separado: a recarga da lista, disparada pela fila, não pode apagá-lo.
-  String? _enqueueError;
   bool _isEnqueuing = false;
 
   List<DownloadJob> get jobs => _jobs;
-  String? get errorMessage => _enqueueError ?? _errorMessage;
+  String? get errorMessage => _errorMessage;
+  List<LinkSubmissionFailure> get failedLinks => _queue.failedLinks;
   bool get isEnqueuing => _isEnqueuing || _queue.probingLinks.isNotEmpty;
   List<String> get probingLinks => _queue.probingLinks;
+
+  void dismissFailedLink(String url) => _queue.dismissFailedLink(url);
   bool isExpanded(String jobId) => _expanded.contains(jobId);
   List<DownloadAuditEvent> eventsFor(String jobId) =>
       _eventsByJob[jobId] ?? const [];
@@ -41,19 +43,20 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
     }
   });
 
-  /// Devolve `true` quando o link virou ao menos um job.
+  /// Devolve `true` quando o link virou ao menos um job. A falha aparece em
+  /// [failedLinks].
   Future<bool> addUrl(String url) async {
     _isEnqueuing = true;
-    _enqueueError = null;
     notifyListeners();
     try {
       await _queue.enqueue(url);
-    } on ArgyError catch (error) {
-      _enqueueError = error.message;
+      return true;
+    } on Object {
+      return false;
+    } finally {
+      _isEnqueuing = false;
+      await refresh();
     }
-    _isEnqueuing = false;
-    await refresh();
-    return _enqueueError == null;
   }
 
   Future<void> cancel(DownloadJob job) => _guard(() => _queue.cancel(job.id));

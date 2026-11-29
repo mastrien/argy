@@ -66,39 +66,6 @@ void main() {
       expect(bridge, contains('FFmpeg.getInstance().init'));
     });
 
-    test('atualiza o yt-dlp antes de usá-lo, com espera limitada', () {
-      final updater = readKotlinWithoutComments(
-        'android/app/src/main/kotlin/dev/mastrien/argy/tools/YtDlpAutoUpdater.kt',
-      );
-      final initialized = bridge.indexOf('ensureInitialized()\n');
-      final update = bridge.indexOf(
-        'if (method == "runYtDlp") ytDlpUpdater.awaitUpdateIfStale()',
-      );
-      final cancelCheck = bridge.indexOf(
-        'if (cancelledOperations.contains(operationId))',
-      );
-
-      expect(initialized, isNonNegative);
-      expect(update, greaterThan(initialized));
-      // Um cancelamento feito durante a espera ainda precisa ser honrado.
-      expect(cancelCheck, greaterThan(update));
-      expect(updater, contains('YoutubeDL.UpdateChannel.STABLE'));
-      expect(updater, contains('update.get(remaining, TimeUnit.MILLISECONDS)'));
-      expect(updater, contains('if (remaining <= 0) return'));
-      expect(updater, contains('catch (error: TimeoutException)'));
-      expect(updater, contains('catch (error: ExecutionException)'));
-      expect(
-        updater,
-        matches(
-          RegExp(
-            r'updateYoutubeDL\(context, [^\n]+\)\s+'
-            r'preferences\.edit\(\)\.putLong\(LAST_CHECK_KEY',
-          ),
-        ),
-        reason: 'a data só é gravada depois de a atualização dar certo',
-      );
-    });
-
     test('procura as bibliotecas do ffmpeg nos pacotes python e ffmpeg', () {
       expect(
         bridge,

@@ -4,6 +4,7 @@ import '../../services/download_queue.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import 'download_job_card.dart';
+import 'failed_link_card.dart';
 import 'downloads_controller.dart';
 import 'probing_link_card.dart';
 
@@ -78,7 +79,11 @@ class _DownloadsSectionState extends State<DownloadsSection> {
   }
 
   Widget _buildJobs() {
-    if (_controller.jobs.isEmpty && _controller.probingLinks.isEmpty) {
+    final hasNothingToShow =
+        _controller.jobs.isEmpty &&
+        _controller.probingLinks.isEmpty &&
+        _controller.failedLinks.isEmpty;
+    if (hasNothingToShow) {
       return const SectionEmptyStateMessage(
         message: 'Nenhum download ainda. Cole um link acima para começar.',
       );
@@ -86,6 +91,15 @@ class _DownloadsSectionState extends State<DownloadsSection> {
     return ListView(
       children: [
         for (final link in _controller.probingLinks) ProbingLinkCard(url: link),
+        for (final failure in _controller.failedLinks)
+          FailedLinkCard(
+            key: ValueKey('failed-${failure.url}'),
+            failure: failure,
+            onRetry: _controller.isEnqueuing
+                ? null
+                : () => _controller.addUrl(failure.url),
+            onDismiss: () => _controller.dismissFailedLink(failure.url),
+          ),
         for (final job in _controller.jobs)
           DownloadJobCard(
             key: ValueKey(job.id),

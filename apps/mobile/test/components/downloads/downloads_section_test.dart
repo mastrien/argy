@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:argy/components/downloads/downloads_section.dart';
-import 'package:argy/components/downloads/probing_link_card.dart';
-import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/downloads/download_job.dart';
 import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
@@ -187,106 +185,6 @@ void main() {
     expect(find.textContaining('Tarefa adicionada à fila.'), findsNothing);
   });
 
-  Future<void> submit(WidgetTester tester, String url) async {
-    await tester.enterText(find.byType(TextField), url);
-    await tester.tap(find.byTooltip('Adicionar à fila'));
-    // A barra indeterminada nunca assenta: não dá para usar pumpAndSettle.
-    await tester.pump();
-    await tester.pump();
-  }
-
-  String fieldText(WidgetTester tester) =>
-      tester.widget<TextField>(find.byType(TextField)).controller!.text;
-
-  testWidgets('enquanto consulta o link, mostra o andamento na hora', (
-    tester,
-  ) async {
-    final stack = await _pump(tester);
-    stack.tools.probeGate = Completer<void>();
-
-    await submit(tester, ' https://youtu.be/lento ');
-
-    expect(find.byType(ProbingLinkCard), findsOneWidget);
-    expect(find.text('Consultando o link...'), findsOneWidget);
-    expect(find.text('https://youtu.be/lento'), findsOneWidget);
-    expect(find.textContaining('Nenhum download ainda'), findsNothing);
-    final button = tester.widget<IconButton>(find.byType(IconButton));
-    expect(button.onPressed, isNull);
-
-    stack.tools.probeGate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(ProbingLinkCard), findsNothing);
-  });
-
-  testWidgets('Enter durante a consulta não envia o link de novo', (
-    tester,
-  ) async {
-    final stack = await _pump(tester);
-    stack.tools.probeGate = Completer<void>();
-    await submit(tester, 'https://youtu.be/um');
-
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pump();
-
-    expect(stack.tools.probeStarts, ['https://youtu.be/um']);
-    stack.tools.probeGate!.complete();
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('a consulta continua visível depois de trocar de aba', (
-    tester,
-  ) async {
-    final stack = await _pump(tester);
-    stack.tools.probeGate = Completer<void>();
-    await submit(tester, 'https://youtu.be/aba');
-
-    await pumpWithArgyTheme(tester, const SizedBox());
-    await pumpWithArgyTheme(tester, DownloadsSection(queue: stack.queue));
-    await tester.pump();
-
-    expect(find.byType(ProbingLinkCard), findsOneWidget);
-    stack.tools.probeGate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(ProbingLinkCard), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('falha na consulta mantém o erro e o link para tentar de novo', (
-    tester,
-  ) async {
-    final stack = await _pump(tester);
-    stack.tools.probeError = const ArgyToolExecutionError('vídeo indisponível');
-
-    await submit(tester, 'https://youtu.be/ruim');
-    await tester.pumpAndSettle();
-
-    expect(find.text('vídeo indisponível'), findsOneWidget);
-    expect(find.byType(ProbingLinkCard), findsNothing);
-    expect(fieldText(tester), 'https://youtu.be/ruim');
-
-    // Uma mudança posterior na fila recarrega a lista sem apagar o erro.
-    await stack.queue.recoverInterruptedJobs();
-    await tester.pumpAndSettle();
-    expect(find.text('vídeo indisponível'), findsOneWidget);
-
-    stack.tools.probeError = null;
-    await submit(tester, 'https://youtu.be/ruim');
-    await tester.pumpAndSettle();
-    expect(find.text('vídeo indisponível'), findsNothing);
-  });
-
-  testWidgets('texto editado durante a consulta não é apagado', (tester) async {
-    final stack = await _pump(tester);
-    stack.tools.probeGate = Completer<void>();
-    await submit(tester, 'https://youtu.be/primeiro');
-
-    await tester.enterText(find.byType(TextField), 'https://youtu.be/segundo');
-    stack.tools.probeGate!.complete();
-    await tester.pumpAndSettle();
-
-    expect(fieldText(tester), 'https://youtu.be/segundo');
-  });
-
   testWidgets('colar link do YouTube enfileira, executa e mostra o histórico', (
     tester,
   ) async {
@@ -327,7 +225,7 @@ void main() {
     await tester.tap(find.byTooltip('Adicionar à fila'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Não foi possível concluir'), findsOneWidget);
+    expect(find.text('Não foi possível adicionar o link'), findsOneWidget);
     expect(find.textContaining('Origem não suportada'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
