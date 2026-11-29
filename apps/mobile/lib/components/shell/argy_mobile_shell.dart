@@ -17,6 +17,7 @@ class ArgyMobileShell extends StatefulWidget {
     this.track,
     this.onTogglePlay,
     this.onOpenPlayer,
+    this.banner,
     super.key,
   });
 
@@ -25,6 +26,7 @@ class ArgyMobileShell extends StatefulWidget {
   final MiniPlayerTrack? track;
   final VoidCallback? onTogglePlay;
   final VoidCallback? onOpenPlayer;
+  final Widget? banner;
 
   @override
   State<ArgyMobileShell> createState() => _ArgyMobileShellState();
@@ -44,6 +46,7 @@ class _ArgyMobileShellState extends State<ArgyMobileShell> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ?widget.banner,
               _buildHeader(context),
               // Cada seção rola dentro deste espaço; a barra inferior não rola.
               Expanded(

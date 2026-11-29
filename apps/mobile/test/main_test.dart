@@ -2,6 +2,7 @@ import 'package:argy/adapters/downloads/local_download_workspace.dart';
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
+import 'support/fake_update_ports.dart';
 import 'package:argy/main.dart' as app;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,7 @@ void main() {
           coversRoot: '/nonexistent/covers',
         ),
         tools: MethodChannelMediaTools(),
+        updates: UpdateRig().controller,
       ),
     );
     await tester.pump();

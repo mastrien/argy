@@ -30,3 +30,7 @@ final class ArgyNetworkError extends ArgyError {
 final class ArgyPlaybackError extends ArgyError {
   const ArgyPlaybackError(super.message);
 }
+
+final class ArgyUpdateError extends ArgyError {
+  const ArgyUpdateError(super.message);
+}
