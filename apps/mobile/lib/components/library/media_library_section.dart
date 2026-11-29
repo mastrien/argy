@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
+import '../../domain/playback/playback_queue_engine.dart';
 import '../../services/media_library_port.dart';
 import '../../services/playlist_library_port.dart';
+import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import 'media_item_tile.dart';
@@ -15,12 +17,14 @@ class MediaLibrarySection extends StatefulWidget {
     required this.category,
     required this.library,
     required this.playlists,
+    required this.playback,
     super.key,
   });
 
   final MediaCategory category;
   final MediaLibraryPort library;
   final PlaylistLibraryPort playlists;
+  final PlaybackController playback;
 
   @override
   State<MediaLibrarySection> createState() => _MediaLibrarySectionState();
@@ -91,7 +95,13 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
         final item = _controller.items[index];
         return MediaItemTile(
           item: item,
+          onTap: () => widget.playback.playTracks(
+            _controller.items,
+            startTrackId: item.id,
+          ),
           actions: const [
+            MediaItemAction.playNext,
+            MediaItemAction.addToQueue,
             MediaItemAction.reclassify,
             MediaItemAction.addToPlaylist,
             MediaItemAction.delete,
@@ -104,6 +114,10 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
 
   Future<void> _handleAction(MediaItem item, MediaItemAction action) async {
     switch (action) {
+      case MediaItemAction.playNext:
+        await widget.playback.enqueue(item, QueuePlacement.next);
+      case MediaItemAction.addToQueue:
+        await widget.playback.enqueue(item, QueuePlacement.end);
       case MediaItemAction.reclassify:
         final target = item.category == MediaCategory.music
             ? MediaCategory.podcast

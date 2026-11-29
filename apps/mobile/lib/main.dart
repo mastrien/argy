@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'adapters/audio/just_audio_player.dart';
 import 'adapters/downloads/io_drive_http_client.dart';
 import 'adapters/downloads/local_download_workspace.dart';
 import 'adapters/downloads/method_channel_media_tools.dart';
@@ -13,6 +14,7 @@ import 'adapters/sqlite/sqlite_download_jobs.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
 import 'components/argy_mobile_app.dart';
+import 'components/player/playback_controller.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
@@ -21,6 +23,7 @@ import 'services/download_pipeline.dart';
 import 'services/download_queue.dart';
 import 'services/download_source_acquirer.dart';
 import 'services/google_drive_video_fetcher.dart';
+import 'services/playback_position_saver.dart';
 import 'services/media_tools_port.dart';
 
 const String argyDatabaseFileName = 'argy.db';
@@ -75,6 +78,10 @@ Future<void> bootstrapArgyApp(
         playlists: SqlitePlaylistLibrary(database),
         settings: settings,
         downloads: downloads,
+        playback: PlaybackController(
+          player: JustAudioPlayer(),
+          saver: PlaybackPositionSaver(media),
+        ),
       ),
     ),
   );

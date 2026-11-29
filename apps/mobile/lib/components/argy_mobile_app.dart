@@ -6,6 +6,8 @@ import '../domain/mobile_runtime_health.dart';
 import '../domain/navigation/mobile_navigation_section.dart';
 import '../services/argy_local_services.dart';
 import 'downloads/downloads_section.dart';
+import 'player/mini_player_track_mapper.dart';
+import 'player/player_sheet.dart';
 import 'library/media_library_section.dart';
 import 'library/playlists_section.dart';
 import 'settings/app_settings_controller.dart';
@@ -65,7 +67,20 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
           home: shell,
         );
       },
-      child: ArgyMobileShell(sectionBuilder: _buildSection),
+      child: _buildShell(),
+    );
+  }
+
+  Widget _buildShell() {
+    final playback = widget.services.playback;
+    return ListenableBuilder(
+      listenable: playback,
+      builder: (context, _) => ArgyMobileShell(
+        sectionBuilder: _buildSection,
+        track: miniPlayerTrackFrom(playback),
+        onTogglePlay: playback.togglePlay,
+        onOpenPlayer: () => showPlayerSheet(context, playback),
+      ),
     );
   }
 
@@ -76,14 +91,17 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         category: MediaCategory.music,
         library: services.media,
         playlists: services.playlists,
+        playback: services.playback,
       ),
       MobileNavigationSection.podcasts => MediaLibrarySection(
         category: MediaCategory.podcast,
         library: services.media,
         playlists: services.playlists,
+        playback: services.playback,
       ),
       MobileNavigationSection.playlists => PlaylistsSection(
         playlists: services.playlists,
+        playback: services.playback,
       ),
       MobileNavigationSection.settings => AppearanceSettingsSection(
         controller: widget.appearance,

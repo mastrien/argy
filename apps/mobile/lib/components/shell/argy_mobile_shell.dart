@@ -16,6 +16,7 @@ class ArgyMobileShell extends StatefulWidget {
     this.initialSection = MobileNavigationSection.downloads,
     this.track,
     this.onTogglePlay,
+    this.onOpenPlayer,
     super.key,
   });
 
@@ -23,6 +24,7 @@ class ArgyMobileShell extends StatefulWidget {
   final MobileNavigationSection initialSection;
   final MiniPlayerTrack? track;
   final VoidCallback? onTogglePlay;
+  final VoidCallback? onOpenPlayer;
 
   @override
   State<ArgyMobileShell> createState() => _ArgyMobileShellState();
@@ -59,6 +61,7 @@ class _ArgyMobileShellState extends State<ArgyMobileShell> {
             MiniPlayerDock(
               track: widget.track,
               onTogglePlay: widget.onTogglePlay,
+              onOpen: widget.onOpenPlayer,
             ),
             ArgyBottomNavigation(
               activeSection: _section,

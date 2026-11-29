@@ -12,4 +12,7 @@ abstract interface class MediaLibraryPort {
   Future<MediaItem> updateMediaCategory(String mediaId, MediaCategory category);
 
   Future<void> deleteMediaItem(String mediaId);
+
+  /// Grava `last_position_seconds` limitado a `[0, duration_seconds]`.
+  Future<MediaItem> updatePlaybackPosition(String mediaId, int positionSeconds);
 }

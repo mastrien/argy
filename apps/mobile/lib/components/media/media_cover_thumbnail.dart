@@ -10,7 +10,8 @@ import '../theme/argy_smooth_palette.dart';
 enum MediaCoverSize {
   xs(32),
   sm(36),
-  md(44);
+  md(44),
+  lg(180);
 
   const MediaCoverSize(this.dimension);
 

@@ -252,4 +252,29 @@ void main() {
       expect((await playlists.listPlaylists()).single.name, 'Nome');
     },
   );
+
+  test('posição de reprodução é gravada com clamp e relida do banco', () async {
+    await media.insertMediaItem(_record('p', durationSeconds: 1900));
+
+    final saved = await media.updatePlaybackPosition('p', 745);
+    expect(saved.lastPositionSeconds, 745);
+    expect(
+      (await media.updatePlaybackPosition('p', 2400)).lastPositionSeconds,
+      1900,
+    );
+    expect(
+      (await media.updatePlaybackPosition('p', -5)).lastPositionSeconds,
+      0,
+    );
+
+    await media.updatePlaybackPosition('p', 300);
+    final reloaded = (await media.listMediaItems(
+      const MediaLibraryFilter(),
+    )).single;
+    expect(reloaded.lastPositionSeconds, 300);
+    await expectLater(
+      () => media.updatePlaybackPosition('nada', 1),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+  });
 }

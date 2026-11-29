@@ -3,15 +3,21 @@ import 'package:flutter/material.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
 import '../../services/playlist_library_port.dart';
+import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import 'media_item_tile.dart';
 import 'playlists_controller.dart';
 
 class PlaylistsSection extends StatefulWidget {
-  const PlaylistsSection({required this.playlists, super.key});
+  const PlaylistsSection({
+    required this.playlists,
+    required this.playback,
+    super.key,
+  });
 
   final PlaylistLibraryPort playlists;
+  final PlaybackController playback;
 
   @override
   State<PlaylistsSection> createState() => _PlaylistsSectionState();
@@ -122,6 +128,12 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
                     for (final MediaItem track in _controller.openedTracks)
                       MediaItemTile(
                         item: track,
+                        onTap: () => widget.playback.playTracks(
+                          _controller.openedTracks,
+                          startTrackId: track.id,
+                          playlistId: playlist.id,
+                          playlistName: playlist.name,
+                        ),
                         actions: const [MediaItemAction.removeFromPlaylist],
                         onAction: (_) => _controller.removeTrack(track),
                       ),

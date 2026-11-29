@@ -5,6 +5,7 @@ import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/domain/media/playlist_summary.dart';
+import 'package:argy/domain/playback/podcast_playback.dart';
 import 'package:argy/domain/settings/app_settings.dart';
 import 'package:argy/services/app_settings_port.dart';
 import 'package:argy/services/media_library_port.dart';
@@ -99,6 +100,40 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       bitrateKbps: old.bitrateKbps,
       filePath: old.filePath,
       lastPositionSeconds: old.lastPositionSeconds,
+      createdAtEpochMs: old.createdAtEpochMs,
+    );
+  }
+
+  final List<(String, int)> savedPositions = [];
+
+  @override
+  Future<MediaItem> updatePlaybackPosition(
+    String mediaId,
+    int positionSeconds,
+  ) async {
+    _throwIfFailing();
+    final index = items.indexWhere((item) => item.id == mediaId);
+    if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
+    final old = items[index];
+    final clamped = clampPlaybackPositionSeconds(
+      positionSeconds,
+      old.durationSeconds,
+    );
+    savedPositions.add((mediaId, clamped));
+    return items[index] = MediaItem(
+      id: old.id,
+      title: old.title,
+      author: old.author,
+      sourceUrl: old.sourceUrl,
+      sourceProvider: old.sourceProvider,
+      durationSeconds: old.durationSeconds,
+      category: old.category,
+      isCategoryManual: old.isCategoryManual,
+      audioFormat: old.audioFormat,
+      bitrateKbps: old.bitrateKbps,
+      filePath: old.filePath,
+      coverArtPath: old.coverArtPath,
+      lastPositionSeconds: clamped,
       createdAtEpochMs: old.createdAtEpochMs,
     );
   }

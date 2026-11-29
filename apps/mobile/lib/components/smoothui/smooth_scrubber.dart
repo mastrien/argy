@@ -26,6 +26,18 @@ class _SmoothScrubberState extends State<SmoothScrubber> {
   // seek só é emitido ao soltar.
   double? _dragSeconds;
 
+  // Depois de soltar, o controle fica no ponto escolhido até a posição
+  // reproduzida chegar lá; sem isso ele pularia de volta ao valor antigo.
+  double? _committedSeconds;
+
+  @override
+  void didUpdateWidget(SmoothScrubber oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentSeconds != widget.currentSeconds) {
+      _committedSeconds = null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = ArgySmoothPalette.of(context);
@@ -34,7 +46,7 @@ class _SmoothScrubberState extends State<SmoothScrubber> {
         ? widget.durationSeconds
         : 0.0;
     final position = clampPlaybackPosition(
-      _dragSeconds ?? widget.currentSeconds,
+      _dragSeconds ?? _committedSeconds ?? widget.currentSeconds,
       duration,
     );
     final canSeek = widget.isEnabled && duration > 0;
@@ -60,8 +72,12 @@ class _SmoothScrubberState extends State<SmoothScrubber> {
   }
 
   void _commitSeek(double seconds) {
-    setState(() => _dragSeconds = null);
-    widget.onSeek(clampPlaybackPosition(seconds, widget.durationSeconds));
+    final target = clampPlaybackPosition(seconds, widget.durationSeconds);
+    setState(() {
+      _dragSeconds = null;
+      _committedSeconds = target;
+    });
+    widget.onSeek(target);
   }
 
   Widget _buildTimestamp(double seconds, ArgySmoothPalette palette) => Text(

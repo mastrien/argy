@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/in_memory_library_ports.dart';
 import '../../support/pump_with_argy_theme.dart';
+import '../../support/test_playback.dart';
+
+late PlayerRig _rig;
 
 Future<InMemoryMediaLibrary> _pumpLibrary(
   WidgetTester tester, {
@@ -21,12 +24,15 @@ Future<InMemoryMediaLibrary> _pumpLibrary(
       category: MediaCategory.podcast,
     ),
   ])..failsOnWrite = failsOnWrite;
+  _rig = buildTestPlayback(library);
+  addTearDown(_rig.controller.dispose);
   await pumpWithArgyTheme(
     tester,
     MediaLibrarySection(
       category: category,
       library: library,
       playlists: library,
+      playback: _rig.controller,
     ),
   );
   await tester.pumpAndSettle();
@@ -139,5 +145,39 @@ void main() {
     expect(find.text('Operação não concluída'), findsOneWidget);
     expect(find.text('banco indisponível'), findsOneWidget);
     expect(find.text('Alegria'), findsOneWidget);
+  });
+
+  testWidgets('tocar no item inicia a reprodução a partir dele', (
+    tester,
+  ) async {
+    await _pumpLibrary(tester);
+
+    await tester.tap(find.text('Brisa'));
+    await tester.pumpAndSettle();
+
+    expect(_rig.controller.currentTrack!.id, 'b');
+    expect(_rig.controller.queue.orderedTracks.map((t) => t.id), ['a', 'b']);
+    expect(_rig.player.loadedFiles, ['/music/b.mp3']);
+  });
+
+  testWidgets('tocar em seguida e adicionar ao fim montam a fila', (
+    tester,
+  ) async {
+    await _pumpLibrary(tester);
+    await _rig.controller.playTracks([sampleMediaItem('x')]);
+
+    await _openMenu(tester, 'Alegria');
+    await tester.tap(find.text('Adicionar ao fim da fila'));
+    await tester.pumpAndSettle();
+    await _openMenu(tester, 'Brisa');
+    await tester.tap(find.text('Tocar em seguida'));
+    await tester.pumpAndSettle();
+
+    expect(_rig.controller.queue.orderedTracks.map((t) => t.id), [
+      'x',
+      'b',
+      'a',
+    ]);
+    expect(_rig.controller.currentTrack!.id, 'x');
   });
 }
