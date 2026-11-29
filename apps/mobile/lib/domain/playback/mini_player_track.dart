@@ -8,6 +8,7 @@ final class MiniPlayerTrack {
     this.coverArtPath,
     this.isPlaying = false,
     this.badgeLabel,
+    this.errorMessage,
   });
 
   final String title;
@@ -16,4 +17,5 @@ final class MiniPlayerTrack {
   final String? coverArtPath;
   final bool isPlaying;
   final String? badgeLabel;
+  final String? errorMessage;
 }

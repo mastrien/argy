@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
 import '../media/media_cover_thumbnail.dart';
+import '../smoothui/smooth_alert.dart';
 import '../smoothui/smooth_button.dart';
 import '../smoothui/smooth_scrubber.dart';
 import '../theme/argy_smooth_palette.dart';
@@ -44,6 +45,14 @@ class PlayerSheet extends StatelessWidget {
                 coverArtPath: track.coverArtPath,
                 size: MediaCoverSize.lg,
               ),
+              if (controller.errorMessage case final message?) ...[
+                const SizedBox(height: 12),
+                SmoothAlert(
+                  variant: SmoothAlertVariant.destructive,
+                  title: 'Não foi possível reproduzir',
+                  description: message,
+                ),
+              ],
               const SizedBox(height: 16),
               _buildTitles(context, track),
               const SizedBox(height: 8),

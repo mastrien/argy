@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
@@ -105,6 +107,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   }
 
   final List<(String, int)> savedPositions = [];
+  Completer<void>? saveGate;
 
   @override
   Future<MediaItem> updatePlaybackPosition(
@@ -112,6 +115,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
     int positionSeconds,
   ) async {
     _throwIfFailing();
+    await saveGate?.future;
     final index = items.indexWhere((item) => item.id == mediaId);
     if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
     final old = items[index];

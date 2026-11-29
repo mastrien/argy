@@ -238,4 +238,64 @@ void main() {
 
     expect(find.text('Playlist: Favoritas'), findsOneWidget);
   });
+
+  testWidgets('soltar o scrubber chama seekTo com o valor exato', (
+    tester,
+  ) async {
+    final rig = await _pumpSheet(tester, [_podcast('a')]);
+
+    tester.widget<Slider>(find.byType(Slider)).onChangeEnd!(120);
+    await tester.pumpAndSettle();
+
+    expect(rig.player.seeks.last, const Duration(seconds: 120));
+  });
+
+  testWidgets('aleatório liga e desliga pela interface', (tester) async {
+    final rig = await _pumpSheet(tester, [
+      sampleMediaItem('m1'),
+      sampleMediaItem('m2'),
+      sampleMediaItem('m3'),
+    ]);
+
+    await tester.tap(find.bySemanticsLabel('Ativar modo aleatório'));
+    await tester.pumpAndSettle();
+    expect(rig.controller.queue.shuffleEnabled, isTrue);
+
+    await tester.tap(find.bySemanticsLabel('Desativar modo aleatório'));
+    await tester.pumpAndSettle();
+    expect(rig.controller.queue.shuffleEnabled, isFalse);
+    expect(rig.controller.queue.orderedTracks.map((t) => t.id), [
+      'm1',
+      'm2',
+      'm3',
+    ]);
+  });
+
+  testWidgets('erro de reprodução aparece no player e no mini-player', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final stack = TestServices(
+      library: InMemoryMediaLibrary([sampleMediaItem('m1', title: 'Canção')]),
+    );
+    addTearDown(stack.queue.dispose);
+    stack.player.failsOnLoad = true;
+    await tester.pumpWidget(
+      ArgyMobileApp(
+        health: evaluateMobileRuntimeHealth('9.8.7'),
+        appearance: AppearanceController(InMemoryAppearanceAdapter()),
+        services: stack.services,
+      ),
+    );
+
+    await stack.playback.playTracks(stack.library.items);
+    await tester.pumpAndSettle();
+
+    expect(find.text('arquivo ausente'), findsOneWidget);
+    await tester.tap(find.text('Canção'));
+    await tester.pumpAndSettle();
+    expect(find.text('Não foi possível reproduzir'), findsOneWidget);
+  });
 }

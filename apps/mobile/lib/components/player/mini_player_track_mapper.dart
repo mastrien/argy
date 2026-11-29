@@ -14,6 +14,7 @@ MiniPlayerTrack? miniPlayerTrackFrom(PlaybackController playback) {
     coverArtPath: track.coverArtPath,
     isPlaying: playback.isPlaying,
     badgeLabel: _badgeFor(playback),
+    errorMessage: playback.errorMessage,
   );
 }
 

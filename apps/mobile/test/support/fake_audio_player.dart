@@ -13,17 +13,21 @@ class FakeAudioPlayer implements AudioPlayerPort {
   final List<Duration> seeks = [];
   final List<double> speeds = [];
   bool playing = false;
+  int playCalls = 0;
   bool failsOnLoad = false;
+  Completer<void>? loadGate;
 
   @override
   Future<void> load(String filePath, {required Duration startAt}) async {
     if (failsOnLoad) throw const ArgyPlaybackError('arquivo ausente');
     loadedFiles.add(filePath);
     startPositions.add(startAt);
+    await loadGate?.future;
   }
 
   @override
   Future<void> play() async {
+    playCalls++;
     playing = true;
     _playing.add(true);
   }
