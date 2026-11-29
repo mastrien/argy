@@ -6,24 +6,34 @@ import '../../domain/media/media_item.dart';
 import '../media/media_cover_thumbnail.dart';
 import '../theme/argy_smooth_palette.dart';
 
-enum MediaItemAction { reclassify, addToPlaylist, delete, removeFromPlaylist }
+enum MediaItemAction {
+  playNext,
+  addToQueue,
+  reclassify,
+  addToPlaylist,
+  delete,
+  removeFromPlaylist,
+}
 
 class MediaItemTile extends StatelessWidget {
   const MediaItemTile({
     required this.item,
     required this.actions,
     required this.onAction,
+    this.onTap,
     super.key,
   });
 
   final MediaItem item;
   final List<MediaItemAction> actions;
   final ValueChanged<MediaItemAction> onAction;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = ArgySmoothPalette.of(context);
     return ListTile(
+      onTap: onTap,
       leading: MediaCoverThumbnail(
         title: item.title,
         category: item.category,
@@ -48,6 +58,8 @@ class MediaItemTile extends StatelessWidget {
   }
 
   String _label(MediaItemAction action) => switch (action) {
+    MediaItemAction.playNext => 'Tocar em seguida',
+    MediaItemAction.addToQueue => 'Adicionar ao fim da fila',
     MediaItemAction.reclassify =>
       item.category == MediaCategory.music
           ? 'Mover para Podcasts'

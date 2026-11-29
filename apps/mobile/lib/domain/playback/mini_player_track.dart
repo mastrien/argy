@@ -7,6 +7,7 @@ final class MiniPlayerTrack {
     required this.category,
     this.coverArtPath,
     this.isPlaying = false,
+    this.badgeLabel,
   });
 
   final String title;
@@ -14,4 +15,5 @@ final class MiniPlayerTrack {
   final MediaCategory category;
   final String? coverArtPath;
   final bool isPlaying;
+  final String? badgeLabel;
 }

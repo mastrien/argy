@@ -26,3 +26,7 @@ final class ArgyToolExecutionError extends ArgyError {
 final class ArgyNetworkError extends ArgyError {
   const ArgyNetworkError(super.message);
 }
+
+final class ArgyPlaybackError extends ArgyError {
+  const ArgyPlaybackError(super.message);
+}

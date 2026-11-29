@@ -4,6 +4,7 @@ import '../../domain/argy_error.dart';
 import '../../domain/media/audio_output_format.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/playback/podcast_playback.dart';
 import '../../services/media_library_port.dart';
 import 'sqlite_failure_translation.dart';
 import 'sqlite_media_row_mapping.dart';
@@ -97,6 +98,26 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
         );
         if (affected == 0) throw _notFound(mediaId);
       });
+
+  @override
+  Future<MediaItem> updatePlaybackPosition(
+    String mediaId,
+    int positionSeconds,
+  ) => guardSqliteOperation('Falha ao salvar a posição', () async {
+    final existing = await _requireById(mediaId);
+    await _database.update(
+      'media_items',
+      {
+        'last_position_seconds': clampPlaybackPositionSeconds(
+          positionSeconds,
+          existing.durationSeconds,
+        ),
+      },
+      where: 'id = ?',
+      whereArgs: [mediaId],
+    );
+    return _requireById(mediaId);
+  });
 
   Future<MediaItem> _requireById(String mediaId) async {
     final rows = await _database.query(

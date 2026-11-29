@@ -4,14 +4,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/playback/mini_player_track.dart';
 import '../media/media_cover_thumbnail.dart';
+import '../smoothui/smooth_badge.dart';
 import '../smoothui/smooth_button.dart';
 import '../theme/argy_smooth_palette.dart';
 
 class MiniPlayerDock extends StatelessWidget {
-  const MiniPlayerDock({this.track, this.onTogglePlay, super.key});
+  const MiniPlayerDock({this.track, this.onTogglePlay, this.onOpen, super.key});
 
   final MiniPlayerTrack? track;
   final VoidCallback? onTogglePlay;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -25,13 +27,22 @@ class MiniPlayerDock extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            MediaCoverThumbnail(
-              title: current?.title ?? 'Argy',
-              category: current?.category ?? MediaCategory.music,
-              coverArtPath: current?.coverArtPath,
+            Expanded(
+              child: InkWell(
+                onTap: current == null ? null : onOpen,
+                child: Row(
+                  children: [
+                    MediaCoverThumbnail(
+                      title: current?.title ?? 'Argy',
+                      category: current?.category ?? MediaCategory.music,
+                      coverArtPath: current?.coverArtPath,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: _buildTitles(palette)),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(width: 12),
-            Expanded(child: _buildTitles(palette)),
             const SizedBox(width: 8),
             SmoothButton(
               icon: isPlaying ? LucideIcons.pause : LucideIcons.play,
@@ -68,6 +79,14 @@ class MiniPlayerDock extends StatelessWidget {
           palette.mutedForeground,
           12,
         ),
+        if (track?.badgeLabel case final badge?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: SmoothBadge(
+              label: badge,
+              variant: SmoothBadgeVariant.secondary,
+            ),
+          ),
       ],
     );
   }

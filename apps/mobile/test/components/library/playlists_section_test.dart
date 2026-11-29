@@ -1,16 +1,29 @@
 import 'package:argy/components/library/playlists_section.dart';
+import 'package:argy/components/player/playback_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/in_memory_library_ports.dart';
 import '../../support/pump_with_argy_theme.dart';
+import '../../support/test_playback.dart';
+
+PlayerRig? _rig;
+
+PlaybackController _playback(InMemoryMediaLibrary library) {
+  _rig = buildTestPlayback(library);
+  addTearDown(_rig!.controller.dispose);
+  return _rig!.controller;
+}
 
 Future<InMemoryMediaLibrary> _pumpPlaylists(WidgetTester tester) async {
   final library = InMemoryMediaLibrary([
     sampleMediaItem('a', title: 'Alegria'),
     sampleMediaItem('b', title: 'Brisa'),
   ]);
-  await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+  await pumpWithArgyTheme(
+    tester,
+    PlaylistsSection(playlists: library, playback: _playback(library)),
+  );
   await tester.pumpAndSettle();
   return library;
 }
@@ -49,7 +62,10 @@ void main() {
     await library.addTrackToPlaylist('p', 'a');
     await library.addTrackToPlaylist('p', 'b');
     await tester.pumpWidget(const SizedBox());
-    await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+    await pumpWithArgyTheme(
+      tester,
+      PlaylistsSection(playlists: library, playback: _playback(library)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('2 faixas'), findsOneWidget);
@@ -73,7 +89,10 @@ void main() {
     final library = await _pumpPlaylists(tester);
     await library.createPlaylist('p', 'Favoritas', 1);
     await tester.pumpWidget(const SizedBox());
-    await pumpWithArgyTheme(tester, PlaylistsSection(playlists: library));
+    await pumpWithArgyTheme(
+      tester,
+      PlaylistsSection(playlists: library, playback: _playback(library)),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Excluir Favoritas'));
@@ -81,5 +100,30 @@ void main() {
 
     expect(find.text('Favoritas'), findsNothing);
     expect(library.playlists, isEmpty);
+  });
+
+  testWidgets('tocar numa faixa da playlist toca a playlist com seu nome', (
+    tester,
+  ) async {
+    final library = await _pumpPlaylists(tester);
+    await library.createPlaylist('p', 'Favoritas', 1);
+    await library.addTrackToPlaylist('p', 'a');
+    await library.addTrackToPlaylist('p', 'b');
+    await tester.pumpWidget(const SizedBox());
+    await pumpWithArgyTheme(
+      tester,
+      PlaylistsSection(playlists: library, playback: _playback(library)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favoritas'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Brisa'));
+    await tester.pumpAndSettle();
+
+    final controller = _rig!.controller;
+    expect(controller.currentTrack!.id, 'b');
+    expect(controller.queue.activePlaylistName, 'Favoritas');
+    expect(controller.queue.orderedTracks.map((t) => t.id), ['a', 'b']);
   });
 }

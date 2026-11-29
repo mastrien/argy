@@ -1,0 +1,220 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../domain/argy_error.dart';
+import '../../domain/media/media_category.dart';
+import '../../domain/media/media_item.dart';
+import '../../domain/playback/playback_queue.dart';
+import '../../domain/playback/playback_queue_engine.dart';
+import '../../domain/playback/podcast_playback.dart';
+import '../../services/audio_player_port.dart';
+import '../../services/playback_position_saver.dart';
+import '../shared/dispose_safe_notifier.dart';
+
+class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
+  PlaybackController({
+    required this._player,
+    required this._saver,
+    this._random,
+  }) {
+    _subscriptions = [
+      _player.positionStream.listen(_onPosition),
+      _player.playingStream.listen(_onPlaying),
+      _player.completedStream.listen((_) => unawaited(_onCompleted())),
+    ];
+  }
+
+  final AudioPlayerPort _player;
+  final PlaybackPositionSaver _saver;
+  final RandomSource? _random;
+  late final List<StreamSubscription<Object?>> _subscriptions;
+
+  PlaybackQueue _queue = const PlaybackQueue();
+  bool _isPlaying = false;
+  int _positionSeconds = 0;
+  double _podcastRate = 1;
+  String? _errorMessage;
+
+  PlaybackQueue get queue => _queue;
+  MediaItem? get currentTrack => _queue.currentTrack;
+  bool get isPlaying => _isPlaying;
+  int get positionSeconds => _positionSeconds;
+  double get podcastRate => _podcastRate;
+  String? get errorMessage => _errorMessage;
+  double get currentRate => currentTrack == null
+      ? musicPlaybackRate
+      : playbackRateFor(currentTrack!.category, _podcastRate);
+
+  Future<void> playTracks(
+    List<MediaItem> tracks, {
+    String? startTrackId,
+    String? playlistId,
+    String? playlistName,
+  }) async {
+    await _flushPosition();
+    _queue = startPlaybackQueue(
+      tracks: tracks,
+      startTrackId: startTrackId,
+      shuffleEnabled: _queue.shuffleEnabled,
+      activePlaylistId: playlistId,
+      activePlaylistName: playlistName,
+      randomSource: _random,
+    );
+    await _loadCurrentAndPlay();
+  }
+
+  Future<void> togglePlay() => _guard(() async {
+    if (currentTrack == null) return;
+    if (_isPlaying) {
+      await _player.pause();
+      await _flushPosition();
+    } else {
+      await _player.play();
+    }
+  });
+
+  Future<void> stepNext() => _step(QueueDirection.next);
+
+  Future<void> stepPrevious() => _step(QueueDirection.previous);
+
+  Future<void> seekTo(int seconds) => _guard(() async {
+    final track = currentTrack;
+    if (track == null) return;
+    _positionSeconds = clampPlaybackPositionSeconds(
+      seconds,
+      track.durationSeconds,
+    );
+    await _player.seek(Duration(seconds: _positionSeconds));
+    await _flushPosition();
+  });
+
+  Future<void> skipBy(int deltaSeconds) {
+    final track = currentTrack;
+    if (track == null) return Future.value();
+    return seekTo(
+      computeSkippedPositionSeconds(
+        _positionSeconds,
+        deltaSeconds,
+        track.durationSeconds,
+      ),
+    );
+  }
+
+  Future<void> setShuffle(bool enabled) => _guard(() async {
+    _queue = toggleShuffle(_queue, enabled, randomSource: _random);
+  });
+
+  Future<void> setPodcastRate(double rate) => _guard(() async {
+    if (!isSupportedPodcastPlaybackRate(rate)) {
+      throw const ArgyInvalidInputError('Velocidade não suportada.');
+    }
+    _podcastRate = rate;
+    if (currentTrack != null) await _player.setSpeed(currentRate);
+  });
+
+  Future<void> enqueue(MediaItem track, QueuePlacement placement) async {
+    final wasEmpty = _queue.isEmpty;
+    _queue = enqueueTrack(_queue, track, placement);
+    if (wasEmpty) return _loadCurrentAndPlay();
+    notifyListeners();
+  }
+
+  Future<void> removeFromQueue(MediaItem track) async {
+    final wasCurrent = currentTrack?.id == track.id;
+    if (wasCurrent) await _flushPosition();
+    _queue = removeTrackFromQueue(_queue, track.id);
+    if (!wasCurrent) return notifyListeners();
+    if (_queue.isEmpty) return _stopPlayback();
+    await _loadCurrentAndPlay();
+  }
+
+  Future<void> selectFromQueue(MediaItem track) async {
+    await _flushPosition();
+    _queue = selectQueuedTrack(_queue, track.id);
+    await _loadCurrentAndPlay();
+  }
+
+  @override
+  void dispose() {
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    super.dispose();
+  }
+
+  Future<void> _step(QueueDirection direction) async {
+    final canStep = direction == QueueDirection.next
+        ? _queue.canStepForward
+        : _queue.canStepBackward;
+    if (!canStep) return;
+    await _flushPosition();
+    _queue = stepQueue(_queue, direction);
+    await _loadCurrentAndPlay();
+  }
+
+  Future<void> _loadCurrentAndPlay() => _guard(() async {
+    final track = currentTrack;
+    if (track == null) return _stopPlayback();
+    final resume = resolveInitialResumeSeconds(track);
+    _positionSeconds = resume;
+    _saver.beginTrack(track, resume);
+    await _player.load(track.filePath, startAt: Duration(seconds: resume));
+    await _player.setSpeed(currentRate);
+    await _player.play();
+  });
+
+  void _stopPlayback() {
+    _isPlaying = false;
+    _positionSeconds = 0;
+    notifyListeners();
+  }
+
+  void _onPosition(Duration position) {
+    final track = currentTrack;
+    if (track == null) return;
+    _positionSeconds = position.inSeconds;
+    notifyListeners();
+    if (_isPlaying) {
+      unawaited(_persist(track, _saver.saveIfDue(track, _positionSeconds)));
+    }
+  }
+
+  void _onPlaying(bool playing) {
+    if (_isPlaying == playing) return;
+    _isPlaying = playing;
+    notifyListeners();
+  }
+
+  Future<void> _onCompleted() async {
+    final track = currentTrack;
+    if (track == null) return;
+    if (track.category == MediaCategory.podcast) {
+      await _persist(track, _saver.saveNow(track, track.durationSeconds));
+    }
+    if (_queue.canStepForward) return _step(QueueDirection.next);
+    _isPlaying = false;
+    notifyListeners();
+  }
+
+  Future<void> _flushPosition() async {
+    final track = currentTrack;
+    if (track == null) return;
+    await _persist(track, _saver.saveNow(track, _positionSeconds));
+  }
+
+  Future<void> _persist(MediaItem track, Future<MediaItem?> saving) async {
+    final saved = await saving;
+    if (saved != null) _queue = updateTrackInQueue(_queue, saved);
+  }
+
+  Future<void> _guard(Future<void> Function() action) async {
+    try {
+      await action();
+      _errorMessage = null;
+    } on ArgyError catch (error) {
+      _errorMessage = error.message;
+    }
+    notifyListeners();
+  }
+}
