@@ -10,6 +10,7 @@
 - **Granularidade de arquivos**: manter arquivos curtos (alvo `<= 250` linhas; limite máximo rígido de `400` linhas) para leitura integral em uma única chamada de ferramenta, sem truncamento.
 - **Funções enxutas e puras**: responsabilidade única por função (alvo `<= 40` linhas) e retorno antecipado (*early return*).
 - **Tipagem estrita e erros explícitos**:
+  - Dart com `strict-casts`, `strict-inference` e `strict-raw-types` — proibido `dynamic` e `// ignore:`; erros de domínio tipados (`ArgyError`).
   - TypeScript com `strict: true` — proibido usar `any` ou suprimir erros com `@ts-ignore`.
   - Rust com erros tipados (`Result<T, ArgyError>`) — proibido `.unwrap()` e `.expect()` em código de produção (permitido apenas em testes).
 - **Nomes *Greppáveis***: proibido usar nomes genéricos (`utils.ts`, `helpers.ts`, `data`, `handle`, `index.ts` com re-exports opacos). Preferir identificadores de domínio específicos fáceis de localizar via `grep` (ex.: `classifyMediaCategoryByDuration`, `GoogleDrivePublicVideoProbe`, `TempVideoCleanupRecord`).
@@ -24,6 +25,10 @@
   - `pnpm test`
   - `pnpm build:storybook`
   - `cargo fmt --check && cargo clippy -- -D warnings && cargo test` (em `apps/desktop/src-tauri`)
+- Em PRs que tocam `apps/mobile`, também são obrigatórios (em `apps/mobile`, com o Flutter na versão fixada em `.github/workflows/ci-mobile.yml`):
+  - `dart format --output=none --set-exit-if-changed .`
+  - `flutter analyze --fatal-infos --fatal-warnings`
+  - `flutter test`
 
 ## Storybook JS & Design System
 - Todo componente visual em `apps/desktop` deve possuir `.stories.tsx` cobrindo todos os estados relevantes (vazio, carregando, progresso, erro, concluído) e ambos os temas (**Dark** e **Light**).
