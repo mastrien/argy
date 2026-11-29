@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart'
-    show mediaToolsChannelName;
+    show mediaToolsChannelName, mediaToolsProgressChannelName;
 import 'package:argy/adapters/update/method_channel_apk_installer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -244,5 +244,88 @@ void main() {
 
   test('o canal de ferramentas de mídia não colide com o do instalador', () {
     expect(mediaToolsChannelName, isNot(apkInstallerChannelName));
+  });
+
+  group('ponte nativa de ferramentas de mídia (youtubedl-android)', () {
+    final bridge = readKotlinWithoutComments(
+      'android/app/src/main/kotlin/dev/mastrien/argy/tools/NativeMediaToolsBridge.kt',
+    );
+
+    test('canais e métodos batem com o contrato do Dart', () {
+      expect(bridge, contains('"$mediaToolsChannelName"'));
+      expect(bridge, contains('"$mediaToolsProgressChannelName"'));
+      for (final method in [
+        'runYtDlp',
+        'runFfmpeg',
+        'runFfprobe',
+        'cancelOperation',
+      ]) {
+        expect(bridge, contains('"$method"'), reason: method);
+      }
+      expect(activity, contains('NativeMediaToolsBridge('));
+    });
+
+    test('executa os binários do pacote ffmpeg e cancela o processo', () {
+      expect(bridge, contains('"libffmpeg.so"'));
+      expect(bridge, contains('"libffprobe.so"'));
+      expect(bridge, contains('LD_LIBRARY_PATH'));
+      expect(bridge, contains('destroyProcessById(processIdFor(operationId))'));
+      expect(bridge, contains('runningProcesses[operationId]?.destroy()'));
+      expect(bridge, contains('FFmpeg.getInstance().init'));
+    });
+
+    test('dependências fixadas e extração das bibliotecas nativas ligada', () {
+      for (final module in ['library', 'ffmpeg']) {
+        expect(
+          gradle,
+          contains('"io.github.junkfood02.youtubedl-android:$module:0.18.1"'),
+        );
+      }
+      expect(gradle, contains('useLegacyPackaging = true'));
+      expect(gradle, contains('isMinifyEnabled = false'));
+      expect(gradle, contains('abiFilters += listOf('));
+    });
+  });
+
+  group('sessão de mídia do Android (audio_service)', () {
+    test(
+      'serviço e receiver declarados, e a activity compartilha o engine',
+      () {
+        expect(manifest, contains('com.ryanheise.audioservice.AudioService'));
+        expect(
+          manifest,
+          contains('android:foregroundServiceType="mediaPlayback"'),
+        );
+        expect(manifest, contains('android.media.browse.MediaBrowserService'));
+        expect(
+          manifest,
+          contains('com.ryanheise.audioservice.MediaButtonReceiver'),
+        );
+        expect(manifest, contains('android.intent.action.MEDIA_BUTTON'));
+        expect(
+          activity,
+          contains('class MainActivity : AudioServiceActivity()'),
+        );
+        expect(
+          activity,
+          contains('import com.ryanheise.audioservice.AudioServiceActivity'),
+        );
+      },
+    );
+
+    test('permissões de serviço em primeiro plano de mídia e notificações', () {
+      for (final permission in [
+        'FOREGROUND_SERVICE',
+        'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+        'POST_NOTIFICATIONS',
+        'WAKE_LOCK',
+      ]) {
+        expect(
+          manifest,
+          contains('android.permission.$permission'),
+          reason: permission,
+        );
+      }
+    });
   });
 }

@@ -149,12 +149,13 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _step(QueueDirection direction) async {
-    _generation++;
     final canStep = direction == QueueDirection.next
         ? _queue.canStepForward
         : _queue.canStepBackward;
     if (!canStep) return;
+    final generation = ++_generation;
     await _flushPosition();
+    if (generation != _generation) return;
     _queue = stepQueue(_queue, direction);
     await _loadCurrentAndPlay();
   }

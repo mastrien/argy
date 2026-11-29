@@ -1,7 +1,9 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'adapters/audio/argy_audio_handler.dart';
 import 'adapters/audio/just_audio_player.dart';
 import 'adapters/downloads/io_drive_http_client.dart';
 import 'adapters/downloads/local_download_workspace.dart';
@@ -46,6 +48,7 @@ Future<void> main() async {
       coversRoot: '${support.path}/covers',
     ),
     tools: MethodChannelMediaTools(),
+    attachMediaSession: _attachAndroidMediaSession,
     updates: UpdateController(
       currentVersion: argyMobileAppVersion,
       source: GitHubAndroidManifestSource(),
@@ -64,6 +67,8 @@ Future<void> bootstrapArgyApp(
   required LocalDownloadWorkspace workspace,
   required MediaToolsPort tools,
   required UpdateController updates,
+  required Future<void> Function(PlaybackController playback)
+  attachMediaSession,
 }) async {
   final database = await openArgyDatabase(factory, databasePath);
   final settings = SqliteAppSettings(database);
@@ -84,6 +89,11 @@ Future<void> bootstrapArgyApp(
   // Restaurar antes do primeiro frame evita piscar o tema padrão.
   await appearance.restore();
   await downloads.recoverInterruptedJobs();
+  final playback = PlaybackController(
+    player: JustAudioPlayer(),
+    saver: PlaybackPositionSaver(media),
+  );
+  await attachMediaSession(playback);
   runApp(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth(argyMobileAppVersion),
@@ -94,10 +104,7 @@ Future<void> bootstrapArgyApp(
         settings: settings,
         downloads: downloads,
         updates: updates,
-        playback: PlaybackController(
-          player: JustAudioPlayer(),
-          saver: PlaybackPositionSaver(media),
-        ),
+        playback: playback,
       ),
     ),
   );
@@ -138,5 +145,15 @@ DownloadQueue _buildDownloadQueue(
     recorder: recorder,
     newId: newId,
     clock: clock,
+  );
+}
+
+Future<void> _attachAndroidMediaSession(PlaybackController playback) async {
+  await AudioService.init(
+    builder: () => ArgyAudioHandler(playback),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'dev.mastrien.argy.playback',
+      androidNotificationChannelName: 'Reprodução do Argy',
+    ),
   );
 }

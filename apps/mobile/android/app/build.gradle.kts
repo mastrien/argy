@@ -24,6 +24,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        jniLibs {
+            // youtubedl-android executa libffmpeg.so/libffprobe.so/libpython.so como
+            // arquivos, então as bibliotecas nativas precisam ser extraídas do APK.
+            useLegacyPackaging = true
+        }
+    }
+
     defaultConfig {
         applicationId = "dev.mastrien.argy"
         // youtubedl-android exige API 24; o piso vale mesmo se o padrão do Flutter baixar.
@@ -31,6 +39,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            // O pacote ffmpeg/python do youtubedl-android pesa dezenas de MB por ABI.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     signingConfigs {
@@ -46,6 +58,9 @@ android {
 
     buildTypes {
         release {
+            // As regras de consumidor do youtubedl-android não foram validadas com R8.
+            isMinifyEnabled = false
+            isShrinkResources = false
             // Sem key.properties (dry-run do workflow, build local) cai na chave de debug.
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
@@ -54,6 +69,11 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }
 
 kotlin {

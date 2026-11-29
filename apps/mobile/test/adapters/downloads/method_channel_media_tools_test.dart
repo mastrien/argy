@@ -80,6 +80,24 @@ void main() {
     );
   });
 
+  test(
+    'arquivo final mesclado vem de requested_downloads, não do _filename',
+    () {
+      final output = jsonEncode({
+        '_filename': '/s/temp.f137.mp4',
+        'requested_downloads': [
+          {'filepath': '/s/temp.mkv'},
+        ],
+        'title': 'T',
+      });
+
+      final downloaded = parseYtDlpDownloadOutput(output, '/s');
+
+      expect(downloaded.videoPath, '/s/temp.mkv');
+      expect(downloaded.coverJpgPath, '/s/temp.jpg');
+    },
+  );
+
   test('parseFfprobeOutput detecta trilha de vídeo e duração', () {
     final withVideo = parseFfprobeOutput(
       jsonEncode({

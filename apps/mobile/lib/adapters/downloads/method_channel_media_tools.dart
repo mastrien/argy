@@ -201,7 +201,7 @@ DownloadedTempVideo parseYtDlpDownloadOutput(
       .split('\n')
       .lastWhere((line) => line.trim().startsWith('{'), orElse: () => '');
   final json = _decodeObject(lastJsonLine, 'download do YouTube');
-  final path = json['_filename'] ?? json['filepath'];
+  final path = _finalFilePath(json);
   if (path is! String || path.isEmpty) {
     throw const ArgyToolExecutionError(
       'O yt-dlp não informou o arquivo baixado.',
@@ -221,6 +221,19 @@ DownloadedTempVideo parseYtDlpDownloadOutput(
     durationSeconds: duration is num ? duration.round() : 0,
     coverJpgPath: '$basePath.jpg',
   );
+}
+
+// Com formatos separados (vídeo+áudio) o `_filename` é o de antes da mescla;
+// o arquivo final está em `requested_downloads[0].filepath`.
+Object? _finalFilePath(Map<String, Object?> json) {
+  final requested = json['requested_downloads'];
+  if (requested is List<Object?> && requested.isNotEmpty) {
+    final first = requested.first;
+    if (first is Map<String, Object?> && first['filepath'] is String) {
+      return first['filepath'];
+    }
+  }
+  return json['filepath'] ?? json['_filename'];
 }
 
 VideoInspection parseFfprobeOutput(String output) {
