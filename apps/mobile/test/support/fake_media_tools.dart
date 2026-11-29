@@ -23,11 +23,14 @@ class FakeMediaTools implements MediaToolsPort {
   Object? convertError;
   Completer<void>? downloadGate;
   final List<AudioConversionSpec> conversions = [];
+  final List<DownloadCancelToken> downloadTokens = [];
+  final List<DownloadCancelToken> conversionTokens = [];
   final List<String> downloadStarts = [];
   int concurrentDownloads = 0;
   int peakConcurrentDownloads = 0;
   List<int> progressToReport = const [50, 100];
   void Function()? onConvertStart;
+  void Function()? onDownloadDone;
 
   /// Quando verdadeiro, a ferramenta ignora o cancelamento e termina bem.
   bool ignoresCancellation = false;
@@ -54,6 +57,7 @@ class FakeMediaTools implements MediaToolsPort {
     required DownloadCancelToken cancelToken,
   }) async {
     downloadStarts.add(url);
+    downloadTokens.add(cancelToken);
     concurrentDownloads++;
     if (concurrentDownloads > peakConcurrentDownloads) {
       peakConcurrentDownloads = concurrentDownloads;
@@ -66,6 +70,7 @@ class FakeMediaTools implements MediaToolsPort {
       progressToReport.forEach(onProgress);
       _failIfKilled(cancelToken);
       if (downloadError case final Object error) throw error;
+      onDownloadDone?.call();
       return DownloadedTempVideo(
         videoPath: '$stagingDirectory/temp.mp4',
         bytes: 2048,
@@ -98,6 +103,7 @@ class FakeMediaTools implements MediaToolsPort {
     required DownloadCancelToken cancelToken,
   }) async {
     conversions.add(spec);
+    conversionTokens.add(cancelToken);
     onConvertStart?.call();
     progressToReport.forEach(onProgress);
     _failIfKilled(cancelToken);

@@ -50,6 +50,7 @@ class DownloadSourceAcquirer {
       25,
       'Baixando vídeo temporário do YouTube...',
     );
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
     final downloaded = await _tools.downloadYoutubeTempVideo(
       job.sourceUrl,
       _workspace.stagingDirectoryFor(job.id),
@@ -90,6 +91,7 @@ class DownloadSourceAcquirer {
       cancelToken: token,
       onProgress: (percent) => _reportProgress(job.id, percent),
     );
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
     switch (outcome) {
       case GoogleDriveRejectedNonVideo(:final reason):
         throw DownloadCancelled(reason);

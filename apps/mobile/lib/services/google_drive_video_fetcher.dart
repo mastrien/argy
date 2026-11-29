@@ -42,7 +42,8 @@ class GoogleDriveVideoFetcher {
   /// Valida antes de gravar: se a resposta não for vídeo, nada vai ao disco.
   ///
   /// Cancelar interrompe o stream no próximo chunk (lança `DownloadCancelled`)
-  /// e `onProgress` recebe 0-100 quando o servidor informa o tamanho.
+  /// e fecha o cliente, o que também aborta um stream parado. `onProgress`
+  /// recebe 0-100 quando o servidor informa o tamanho.
   Future<GoogleDriveFetchOutcome> fetch(
     Uri downloadUrl,
     String tempPath, {
@@ -50,6 +51,8 @@ class GoogleDriveVideoFetcher {
     required ProgressCallback onProgress,
   }) async {
     final http = _newHttp();
+    // Um stream parado nunca entrega o próximo chunk: fechar o cliente o aborta.
+    final stopListening = cancelToken.onCancel(() => unawaited(http.close()));
     try {
       return await _fetchWith(
         http,
@@ -59,6 +62,7 @@ class GoogleDriveVideoFetcher {
         onProgress,
       );
     } finally {
+      stopListening();
       await http.close();
     }
   }

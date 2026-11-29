@@ -10,6 +10,15 @@ import 'package:argy/services/download_cancel_token.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+const AudioConversionSpec _spec = AudioConversionSpec(
+  inputVideoPath: '/in.mp4',
+  outputAudioPath: '/out.mp3',
+  title: 'T',
+  author: 'A',
+  audioFormat: AudioOutputFormat.mp3,
+  bitrateKbps: 128,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -173,27 +182,37 @@ void main() {
       expect((calls.last.arguments as Map<Object?, Object?>)['operationId'], 1);
     });
 
-    test(
-      'token já cancelado cancela a operação assim que ela começa',
-      () async {
-        mockChannel((call) async => call.method == 'runFfmpeg' ? '' : null);
-        final token = DownloadCancelToken()..cancel();
-        const spec = AudioConversionSpec(
-          inputVideoPath: '/in.mp4',
-          outputAudioPath: '/out.mp3',
-          title: 'T',
-          author: 'A',
-          audioFormat: AudioOutputFormat.mp3,
-          bitrateKbps: 128,
-        );
+    test('token já cancelado não chega a iniciar a operação nativa', () async {
+      mockChannel((_) async => '');
+      final token = DownloadCancelToken()..cancel();
 
+      await expectLater(
+        MethodChannelMediaTools().convertToAudio(
+          _spec,
+          onProgress: (_) {},
+          cancelToken: token,
+        ),
+        throwsA(isA<ArgyToolExecutionError>()),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test(
+      'depois que a operação termina, cancelar o token não manda nada',
+      () async {
+        mockChannel((_) async => '');
+        final token = DownloadCancelToken();
         await MethodChannelMediaTools().convertToAudio(
-          spec,
+          _spec,
           onProgress: (_) {},
           cancelToken: token,
         );
+        calls.clear();
 
-        expect(calls.map((call) => call.method), contains('cancelOperation'));
+        token.cancel();
+        await pumpEventQueue();
+
+        expect(calls, isEmpty);
       },
     );
 

@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
-import 'dart:async';
 
 import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/drive_http_port.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/download_test_rig.dart';
 import '../support/fake_drive_http.dart';
+import '../support/wait_until.dart';
 
 void main() {
   late DownloadTestRig rig;
@@ -178,6 +180,50 @@ void main() {
 
       expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.failed);
       expect(rig.http.requested, isEmpty);
+    });
+
+    test(
+      'cancelar com o stream do Drive parado fecha o cliente e cancela',
+      () async {
+        final stalled = StreamController<List<int>>();
+        rig = await DownloadTestRig.create(
+          driveResponses: [
+            DriveHttpResponse(
+              statusCode: 200,
+              contentType: 'video/mp4',
+              body: stalled.stream,
+            ),
+          ],
+        );
+        rig.http.onClose = () => unawaited(stalled.close());
+        final token = DownloadCancelToken();
+        final job = await rig.insertQueuedJob(
+          provider: MediaSourceProvider.googleDrive,
+          url: driveUrl,
+        );
+
+        final running = rig.pipeline.run(job, token);
+        await waitUntil(() => rig.http.requested.isNotEmpty);
+        token.cancel();
+        await running.timeout(const Duration(seconds: 5));
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.cancelled);
+        expect(saved.cancellationReason, userCancellationReason);
+        expect(rig.http.closed, isTrue);
+      },
+    );
+
+    test('cancelar logo antes da conversão não chama a ferramenta', () async {
+      rig = await DownloadTestRig.create();
+      final token = DownloadCancelToken();
+      rig.tools.onDownloadDone = token.cancel;
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, token);
+
+      expect(rig.tools.conversions, isEmpty);
+      expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.cancelled);
     });
   });
 }

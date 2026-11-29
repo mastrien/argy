@@ -169,6 +169,20 @@ void main() {
     );
   });
 
+  test(
+    'o token do job chega às ferramentas de download e de conversão',
+    () async {
+      rig = await DownloadTestRig.create();
+      final token = DownloadCancelToken();
+      final job = await rig.insertQueuedJob();
+
+      await rig.pipeline.run(job, token);
+
+      expect(rig.tools.downloadTokens.single, same(token));
+      expect(rig.tools.conversionTokens.single, same(token));
+    },
+  );
+
   group('Google Drive', () {
     const driveUrl = 'https://drive.google.com/file/d/FILE1/view';
 

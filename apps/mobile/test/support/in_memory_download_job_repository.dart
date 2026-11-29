@@ -7,6 +7,7 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
   final Map<String, DownloadJob> _jobs = {};
   final Map<String, List<DownloadAuditEvent>> _events = {};
   int _eventSequence = 0;
+  DownloadJobStage? failingStage;
 
   @override
   Future<void> insertJob(DownloadJob job) async => _jobs[job.id] = job;
@@ -31,12 +32,17 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
     int progressPercent,
     String message,
     int nowEpochMs,
-  ) => _replace(
-    jobId,
-    stage: stage,
-    progress: progressPercent,
-    message: message,
-  );
+  ) async {
+    if (stage == failingStage) {
+      throw const ArgyPersistenceError('banco indisponível');
+    }
+    await _replace(
+      jobId,
+      stage: stage,
+      progress: progressPercent,
+      message: message,
+    );
+  }
 
   @override
   Future<void> updateProgress(

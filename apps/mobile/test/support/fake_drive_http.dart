@@ -33,9 +33,13 @@ class FakeDriveHttp implements DriveHttpPort {
   }
 
   bool closed = false;
+  void Function()? onClose;
 
   @override
-  Future<void> close() async => closed = true;
+  Future<void> close() async {
+    closed = true;
+    onClose?.call();
+  }
 }
 
 const List<int> mp4Header = [

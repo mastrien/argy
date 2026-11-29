@@ -164,4 +164,31 @@ void main() {
 
     await expectLater(client.get(_url('/uc')), throwsA(anything));
   });
+
+  test(
+    'contentLength vem do cabeçalho e fica nulo quando o servidor não informa',
+    () async {
+      _handler = (request) async {
+        if (request.uri.path == '/sized') {
+          request.response
+            ..contentLength = 3
+            ..add([1, 2, 3]);
+        } else {
+          request.response
+            ..headers.chunkedTransferEncoding = true
+            ..add([1, 2, 3]);
+        }
+        await request.response.close();
+      };
+      final client = IoDriveHttpClient();
+
+      final sized = await client.get(_url('/sized'));
+      await sized.body.drain<void>();
+      final chunked = await client.get(_url('/chunked'));
+      await chunked.body.drain<void>();
+
+      expect(sized.contentLength, 3);
+      expect(chunked.contentLength, isNull);
+    },
+  );
 }

@@ -68,6 +68,10 @@ class DownloadPipeline {
   ) async {
     try {
       await _cleanupTemporaryVideo(jobId);
+    } on Object {
+      // O estado terminal abaixo precisa ser gravado mesmo assim.
+    }
+    try {
       await _recordOutcome(jobId, media, message, cancelled);
     } on Object {
       return;
@@ -88,6 +92,7 @@ class DownloadPipeline {
     final source = await _acquirer.acquire(job, token);
     _throwIfCancelled(token);
     final coverPath = source.coverPath ?? await _extractCover(job.id, source);
+    _throwIfCancelled(token);
     final mediaId = _newId('media');
     final output = await _convert(job, source, coverPath, mediaId, token);
     _throwIfCancelled(token);
@@ -161,12 +166,16 @@ class DownloadPipeline {
 
   Future<void> _cleanupTemporaryVideo(String jobId) async {
     if (!await _workspace.stagingDirectoryExists(jobId)) return;
-    await _recorder.enterStage(
-      jobId,
-      DownloadJobStage.cleaningTempVideo,
-      95,
-      'Apagando o vídeo temporário.',
-    );
+    // Apagar o arquivo vale mais que registrar a etapa: falha de banco aqui
+    // não pode deixar o vídeo temporário no disco.
+    await _recorder
+        .enterStage(
+          jobId,
+          DownloadJobStage.cleaningTempVideo,
+          95,
+          'Apagando o vídeo temporário.',
+        )
+        .catchError((Object _) {});
     try {
       await _workspace.deleteStagingDirectory(jobId);
     } on Object catch (error) {

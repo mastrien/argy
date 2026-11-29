@@ -2,17 +2,20 @@ import 'dart:io';
 
 import '../../domain/argy_error.dart';
 import '../../services/drive_http_port.dart';
+import 'drive_cookie_jar.dart';
 
 const int _maxRedirects = 5;
 
 /// `HttpClient` não guarda cookies; o Drive liga o token de confirmação de
-/// vírus aos cookies da primeira resposta, então o jar é mantido aqui, por
-/// host (um cookie nunca segue para outro destino de redirecionamento).
+/// vírus aos cookies da primeira resposta, então o jar é mantido aqui, com
+/// escopo de domínio.
 final class IoDriveHttpClient implements DriveHttpPort {
-  IoDriveHttpClient([HttpClient? client]) : _client = client ?? HttpClient();
+  IoDriveHttpClient([HttpClient? client])
+    : _client = (client ?? HttpClient())
+        ..connectionTimeout = const Duration(seconds: 30);
 
   final HttpClient _client;
-  final Map<String, Map<String, Cookie>> _cookiesByHost = {};
+  final DriveCookieJar _jar = DriveCookieJar();
 
   @override
   Future<DriveHttpResponse> get(Uri url) async {
@@ -21,11 +24,10 @@ final class IoDriveHttpClient implements DriveHttpPort {
       for (var hop = 0; hop <= _maxRedirects; hop++) {
         final request = await _client.getUrl(target);
         request.followRedirects = false;
-        request.cookies.addAll(_cookiesByHost[target.host]?.values ?? const []);
+        request.cookies.addAll(_jar.cookiesFor(target.host));
         final response = await request.close();
-        final jar = _cookiesByHost.putIfAbsent(target.host, () => {});
         for (final cookie in response.cookies) {
-          jar[cookie.name] = cookie;
+          _jar.store(target.host, cookie);
         }
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (response.isRedirect && location != null) {
@@ -53,7 +55,7 @@ final class IoDriveHttpClient implements DriveHttpPort {
 
   @override
   Future<void> close() async {
-    _cookiesByHost.clear();
+    _jar.clear();
     _client.close(force: true);
   }
 }

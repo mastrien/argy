@@ -110,6 +110,11 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     ProgressCallback? onProgress,
     DownloadCancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw ArgyToolExecutionError(
+        '$method não iniciado: ${cancelToken!.reason}',
+      );
+    }
     final operationId = _nextOperationId();
     final stopListening = cancelToken?.onCancel(
       () => unawaited(_cancelNative(operationId)),
