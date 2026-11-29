@@ -1,14 +1,104 @@
 import 'package:argy/components/argy_mobile_app.dart';
+import 'package:argy/components/theme/appearance_controller.dart';
+import 'package:argy/components/theme/argy_smooth_palette.dart';
+import 'package:argy/domain/appearance/argy_accent_color.dart';
+import 'package:argy/domain/appearance/appearance_preferences.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/in_memory_appearance_adapter.dart';
+import '../support/pump_with_argy_theme.dart';
+
+Future<InMemoryAppearanceAdapter> _pumpAppOnSettings(
+  WidgetTester tester, {
+  bool failsOnSave = false,
+}) async {
+  final adapter = InMemoryAppearanceAdapter()..failsOnSave = failsOnSave;
+  await tester.pumpWidget(
+    ArgyMobileApp(
+      health: evaluateMobileRuntimeHealth('9.8.7'),
+      appearance: AppearanceController(adapter),
+    ),
+  );
+  await tester.tap(find.text('Ajustes'));
+  await tester.pumpAndSettle();
+  return adapter;
+}
+
+ThemeData _activeTheme(WidgetTester tester) =>
+    Theme.of(tester.element(find.byType(NavigationBar)));
+
+Future<void> _tapAccent(WidgetTester tester, ArgyAccentColor accent) async {
+  final swatch = find.byKey(ValueKey('accent-${accent.name}'));
+  await tester.ensureVisible(swatch);
+  await tester.tap(swatch);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('sobe exibindo nome e versão do app', (tester) async {
+  testWidgets('sobe em Downloads com o estado vazio', (tester) async {
     await tester.pumpWidget(
-      ArgyMobileApp(health: evaluateMobileRuntimeHealth('9.8.7')),
+      ArgyMobileApp(
+        health: evaluateMobileRuntimeHealth('9.8.7'),
+        appearance: AppearanceController(InMemoryAppearanceAdapter()),
+      ),
     );
 
-    expect(find.text('Argy'), findsOneWidget);
+    expect(
+      find.textContaining('área de Downloads ainda não está disponível'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
+    tester,
+  ) async {
+    final adapter = await _pumpAppOnSettings(tester);
+
+    for (final accent in ArgyAccentColor.values.reversed) {
+      await _tapAccent(tester, accent);
+
+      expect(
+        _activeTheme(tester).extension<ArgySmoothPalette>()!.brand,
+        paletteFor(Brightness.dark, accent).brand,
+        reason: accent.name,
+      );
+      expect(adapter.stored.accentColor, accent);
+    }
     expect(find.text('Versão 9.8.7'), findsOneWidget);
+  });
+
+  testWidgets('alterna entre escuro e claro na hora e grava', (tester) async {
+    final adapter = await _pumpAppOnSettings(tester);
+    expect(_activeTheme(tester).brightness, Brightness.dark);
+
+    await tester.tap(find.text('Claro'));
+    await tester.pumpAndSettle();
+
+    expect(_activeTheme(tester).brightness, Brightness.light);
+    expect(
+      _activeTheme(tester).scaffoldBackgroundColor,
+      paletteFor(Brightness.light).background,
+    );
+    expect(adapter.stored.themeMode, ArgyThemeMode.light);
+
+    await tester.tap(find.text('Escuro'));
+    await tester.pumpAndSettle();
+
+    expect(_activeTheme(tester).brightness, Brightness.dark);
+  });
+
+  testWidgets('falha ao gravar mantém a escolha e avisa', (tester) async {
+    await _pumpAppOnSettings(tester, failsOnSave: true);
+
+    await _tapAccent(tester, ArgyAccentColor.blue);
+
+    expect(find.text('A aparência não foi persistida'), findsOneWidget);
+    expect(find.text('disco cheio'), findsOneWidget);
+    expect(
+      _activeTheme(tester).colorScheme.primary,
+      paletteFor(Brightness.dark, ArgyAccentColor.blue).brand,
+    );
   });
 }

@@ -49,6 +49,20 @@ void main() {
     expect(offenders, isEmpty);
   });
 
+  test('a interface não usa emojis', () {
+    final emoji = RegExp(
+      r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]',
+      unicode: true,
+    );
+
+    final offenders = _pathsWhere(
+      _dartSources('lib'),
+      (file) => emoji.hasMatch(file.readAsStringSync()),
+    );
+
+    expect(offenders, isEmpty);
+  });
+
   test('arquivos respeitam o limite rígido de linhas', () {
     final offenders = _pathsWhere(
       allSources,

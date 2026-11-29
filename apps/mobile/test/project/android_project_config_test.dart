@@ -1,3 +1,4 @@
+import 'package:argy/domain/appearance/argy_base_color_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/project_file_source.dart';
@@ -53,5 +54,28 @@ void main() {
       'maxOf(flutter.minSdkVersion, 24)',
     ]);
     expect(manifest, contains('android:label="Argy"'));
+  });
+
+  test('abertura usa o fundo do tema escuro em qualquer modo do sistema', () {
+    const resources = 'android/app/src/main/res';
+    final argb = darkBaseColorTokens['background']!.toArgb32();
+    final hex = (argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+
+    expect(
+      readXmlWithoutComments('$resources/values/colors.xml').toLowerCase(),
+      contains('<color name="argy_background">#$hex</color>'),
+    );
+    for (final drawable in ['drawable', 'drawable-v21']) {
+      expect(
+        readXmlWithoutComments('$resources/$drawable/launch_background.xml'),
+        contains('android:drawable="@color/argy_background"'),
+      );
+    }
+    for (final values in ['values', 'values-night']) {
+      expect(
+        readXmlWithoutComments('$resources/$values/styles.xml'),
+        isNot(contains('Theme.Light')),
+      );
+    }
   });
 }

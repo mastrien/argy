@@ -13,6 +13,15 @@ App Android (Flutter) do Argy, independente do Desktop em runtime. Roadmap: issu
 
 As pastas são criadas quando recebem o primeiro arquivo.
 
+## Design system
+
+A fonte visual é o Desktop. Os tokens em `lib/domain/appearance/` espelham
+`apps/desktop/src/styles/smoothuiTheme.css`, e
+`test/project/smoothui_theme_parity_test.dart` falha se divergirem. Os
+componentes ficam em `lib/components/smoothui/`.
+
+Tema e cor de destaque são gravados com `shared_preferences`.
+
 ## Verificação
 
 ```sh
