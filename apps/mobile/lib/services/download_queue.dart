@@ -42,12 +42,16 @@ class DownloadQueue {
   final EpochMsClock _clock;
 
   final List<DownloadJob> _waiting = [];
+  final List<String> _probingLinks = [];
   final Map<String, DownloadCancelToken> _running = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   final List<Future<void>> _inFlight = [];
 
   Stream<void> get changes => _changes.stream;
   int get runningCount => _running.length;
+
+  /// Links enviados que ainda não viraram job.
+  List<String> get probingLinks => List.unmodifiable(_probingLinks);
 
   /// Sondagem antes de enfileirar: playlists viram um job por item.
   Future<List<DownloadJob>> enqueue(
@@ -58,7 +62,7 @@ class DownloadQueue {
   }) async {
     final provider = detectDownloadSourceProvider(url);
     final settings = await _settings.loadAppSettings();
-    final entries = await _probeEntries(provider, url);
+    final entries = await _probeWhileVisible(provider, url);
     final created = <DownloadJob>[];
     for (final entry in entries) {
       final job = _newQueuedJob(
@@ -116,6 +120,21 @@ class DownloadQueue {
   }
 
   void dispose() => unawaited(_changes.close());
+
+  Future<List<ProbedMediaEntry>> _probeWhileVisible(
+    MediaSourceProvider provider,
+    String url,
+  ) async {
+    final link = url.trim();
+    _probingLinks.add(link);
+    _notify();
+    try {
+      return await _probeEntries(provider, url);
+    } finally {
+      _probingLinks.remove(link);
+      _notify();
+    }
+  }
 
   Future<List<ProbedMediaEntry>> _probeEntries(
     MediaSourceProvider provider,

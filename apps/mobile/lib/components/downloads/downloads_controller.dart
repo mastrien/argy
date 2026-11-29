@@ -20,11 +20,14 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
   final Map<String, List<DownloadAuditEvent>> _eventsByJob = {};
   final Set<String> _expanded = {};
   String? _errorMessage;
+  // Separado: a recarga da lista, disparada pela fila, não pode apagá-lo.
+  String? _enqueueError;
   bool _isEnqueuing = false;
 
   List<DownloadJob> get jobs => _jobs;
-  String? get errorMessage => _errorMessage;
-  bool get isEnqueuing => _isEnqueuing;
+  String? get errorMessage => _enqueueError ?? _errorMessage;
+  bool get isEnqueuing => _isEnqueuing || _queue.probingLinks.isNotEmpty;
+  List<String> get probingLinks => _queue.probingLinks;
   bool isExpanded(String jobId) => _expanded.contains(jobId);
   List<DownloadAuditEvent> eventsFor(String jobId) =>
       _eventsByJob[jobId] ?? const [];
@@ -38,15 +41,19 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
     }
   });
 
-  Future<void> addUrl(String url) async {
+  /// Devolve `true` quando o link virou ao menos um job.
+  Future<bool> addUrl(String url) async {
     _isEnqueuing = true;
+    _enqueueError = null;
     notifyListeners();
-    await _guard(() async {
+    try {
       await _queue.enqueue(url);
-      _jobs = await _repository.listJobs();
-    });
+    } on ArgyError catch (error) {
+      _enqueueError = error.message;
+    }
     _isEnqueuing = false;
-    notifyListeners();
+    await refresh();
+    return _enqueueError == null;
   }
 
   Future<void> cancel(DownloadJob job) => _guard(() => _queue.cancel(job.id));

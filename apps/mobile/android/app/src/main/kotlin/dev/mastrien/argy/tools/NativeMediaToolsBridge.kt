@@ -30,6 +30,7 @@ class NativeMediaToolsBridge private constructor(
     private val runningProcesses = ConcurrentHashMap<Int, Process>()
     private val cancelledOperations = ConcurrentHashMap.newKeySet<Int>()
     private val initLock = Any()
+    private val ytDlpUpdater = YtDlpAutoUpdater(context)
     private var initialized = false
     private var progressSink: EventChannel.EventSink? = null
 
@@ -61,6 +62,7 @@ class NativeMediaToolsBridge private constructor(
     ) {
         try {
             ensureInitialized()
+            if (method == "runYtDlp") ytDlpUpdater.awaitUpdateIfStale()
             // Um cancelamento que chegou durante a inicialização do yt-dlp (que
             // descompacta python e ffmpeg na primeira vez) ainda não achou processo.
             if (cancelledOperations.contains(operationId)) {

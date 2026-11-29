@@ -2,7 +2,7 @@
 enum DownloadJobStage {
   queued('queued', 'Na fila'),
   validatingSource('validating_source', 'Validando origem'),
-  downloadingTempVideo('downloading_temp_video', 'Baixando vídeo temporário'),
+  downloadingTempVideo('downloading_temp_video', 'Baixando temporário'),
   convertingAudio('converting_audio', 'Convertendo áudio'),
   cleaningTempVideo('cleaning_temp_video', 'Apagando vídeo temporário'),
   completed('completed', 'Concluído'),
