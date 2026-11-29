@@ -79,7 +79,15 @@ class MiniPlayerDock extends StatelessWidget {
           palette.mutedForeground,
           12,
         ),
-        if (track?.badgeLabel case final badge?)
+        if (track?.errorMessage case final error?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: SmoothBadge(
+              label: error,
+              variant: SmoothBadgeVariant.destructive,
+            ),
+          )
+        else if (track?.badgeLabel case final badge?)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: SmoothBadge(

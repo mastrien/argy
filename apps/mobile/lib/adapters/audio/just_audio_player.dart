@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:just_audio/just_audio.dart';
 
 import '../../domain/argy_error.dart';
@@ -23,8 +25,13 @@ final class JustAudioPlayer implements AudioPlayerPort {
     }
   }
 
+  // O Future de `AudioPlayer.play()` só completa quando a reprodução pausa ou
+  // termina; esperar por ele travaria quem chamou durante a faixa inteira.
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    unawaited(_player.play().catchError((Object _) {}));
+    return Future.value();
+  }
 
   @override
   Future<void> pause() => _player.pause();

@@ -36,6 +36,11 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   double _podcastRate = 1;
   String? _errorMessage;
 
+  // Cada troca de faixa invalida continuações e eventos da faixa anterior.
+  int _generation = 0;
+  int _loadsInProgress = 0;
+  bool get _isLoading => _loadsInProgress > 0;
+
   PlaybackQueue get queue => _queue;
   MediaItem? get currentTrack => _queue.currentTrack;
   bool get isPlaying => _isPlaying;
@@ -144,6 +149,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _step(QueueDirection direction) async {
+    _generation++;
     final canStep = direction == QueueDirection.next
         ? _queue.canStepForward
         : _queue.canStepBackward;
@@ -154,12 +160,19 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _loadCurrentAndPlay() => _guard(() async {
+    final generation = ++_generation;
     final track = currentTrack;
     if (track == null) return _stopPlayback();
     final resume = resolveInitialResumeSeconds(track);
     _positionSeconds = resume;
     _saver.beginTrack(track, resume);
-    await _player.load(track.filePath, startAt: Duration(seconds: resume));
+    _loadsInProgress++;
+    try {
+      await _player.load(track.filePath, startAt: Duration(seconds: resume));
+    } finally {
+      _loadsInProgress--;
+    }
+    if (generation != _generation) return;
     await _player.setSpeed(currentRate);
     await _player.play();
   });
@@ -172,7 +185,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
 
   void _onPosition(Duration position) {
     final track = currentTrack;
-    if (track == null) return;
+    if (track == null || _isLoading) return;
     _positionSeconds = position.inSeconds;
     notifyListeners();
     if (_isPlaying) {
@@ -188,10 +201,12 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
 
   Future<void> _onCompleted() async {
     final track = currentTrack;
-    if (track == null) return;
+    if (track == null || _isLoading) return;
+    final generation = ++_generation;
     if (track.category == MediaCategory.podcast) {
       await _persist(track, _saver.saveNow(track, track.durationSeconds));
     }
+    if (generation != _generation) return;
     if (_queue.canStepForward) return _step(QueueDirection.next);
     _isPlaying = false;
     notifyListeners();
