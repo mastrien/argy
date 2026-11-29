@@ -278,10 +278,44 @@ void main() {
     test('executa os binários do pacote ffmpeg e cancela o processo', () {
       expect(bridge, contains('"libffmpeg.so"'));
       expect(bridge, contains('"libffprobe.so"'));
-      expect(bridge, contains('LD_LIBRARY_PATH'));
+      expect(
+        bridge,
+        contains('environment()["LD_LIBRARY_PATH"] = ffmpegLibraryPath()'),
+      );
       expect(bridge, contains('destroyProcessById(processIdFor(operationId))'));
       expect(bridge, contains('runningProcesses[operationId]?.destroy()'));
       expect(bridge, contains('FFmpeg.getInstance().init'));
+    });
+
+    test('procura as bibliotecas do ffmpeg nos pacotes python e ffmpeg', () {
+      expect(
+        bridge,
+        contains('FFMPEG_LIBRARY_PACKAGES = listOf("python", "ffmpeg")'),
+      );
+      expect(bridge, contains('FFMPEG_LIBRARY_PACKAGES.joinToString(":")'));
+      expect(bridge, contains(r'youtubedl-android/packages/$name/usr/lib'));
+    });
+
+    test('release confere as dependências nativas antes de publicar', () {
+      final verify = _indexOfStep(workflow, 'Verify ffmpeg native libraries');
+
+      expect(verify, greaterThan(_indexOfStep(workflow, 'Build release APK')));
+      expect(
+        verify,
+        lessThan(
+          _indexOfStep(workflow, 'Publish APK and manifest to GitHub Release'),
+        ),
+      );
+      final step = _stepBlock(workflow, 'Verify ffmpeg native libraries');
+      expect(
+        step.trim().split('\n').map((line) => line.trim()),
+        [
+          '- name: Verify ffmpeg native libraries',
+          'run: python3 tool/verify_apk_native_libraries.py '
+              'build/app/outputs/flutter-apk/app-release.apk',
+        ],
+        reason: 'nada pode ignorar ou pular a falha da verificação',
+      );
     });
 
     test('dependências fixadas e extração das bibliotecas nativas ligada', () {

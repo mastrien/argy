@@ -62,3 +62,6 @@ jobs:
 
       - name: Run Flutter tests
         run: flutter test
+
+      - name: Run APK verification tool tests
+        run: python3 -m unittest discover -s tool -p '*_test.py'

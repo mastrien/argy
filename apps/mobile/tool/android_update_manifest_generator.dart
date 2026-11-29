@@ -27,7 +27,8 @@ Future<Map<String, Object?>> buildAndroidUpdateManifest({
     );
   }
   final digest = await sha256.bind(File(apkPath).openRead()).first;
-  final apkName = apkPath.split(Platform.pathSeparator).last;
+  // No Windows o caminho pode misturar `/` e o separador nativo.
+  final apkName = File(apkPath).uri.pathSegments.last;
   return {
     'version': tagVersion,
     'notes': notes ?? 'Argy Mobile $tagVersion',
