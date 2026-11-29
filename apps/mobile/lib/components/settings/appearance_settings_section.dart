@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../domain/appearance/appearance_preferences.dart';
+import '../smoothui/smooth_alert.dart';
+import '../smoothui/smooth_animated_tabs.dart';
+import '../theme/appearance_controller.dart';
+import 'accent_color_picker.dart';
+
+class AppearanceSettingsSection extends StatelessWidget {
+  const AppearanceSettingsSection({
+    required this.controller,
+    required this.appVersion,
+    super.key,
+  });
+
+  final AppearanceController controller;
+  final String appVersion;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (controller.errorMessage case final message?) ...[
+            SmoothAlert(
+              variant: SmoothAlertVariant.destructive,
+              title: 'A aparência não foi persistida',
+              description: message,
+            ),
+            const SizedBox(height: 16),
+          ],
+          const Text('Tema'),
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerLeft, child: _buildThemeTabs()),
+          const SizedBox(height: 24),
+          const Text('Cor de destaque'),
+          const SizedBox(height: 8),
+          AccentColorPicker(
+            selected: controller.preferences.accentColor,
+            onSelected: controller.selectAccentColor,
+          ),
+          const SizedBox(height: 24),
+          Text('Versão $appVersion'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeTabs() {
+    return SmoothAnimatedTabs<ArgyThemeMode>(
+      activeId: controller.preferences.themeMode,
+      onChanged: controller.selectThemeMode,
+      items: const [
+        SmoothTabItem(
+          id: ArgyThemeMode.dark,
+          label: 'Escuro',
+          icon: LucideIcons.moon,
+        ),
+        SmoothTabItem(
+          id: ArgyThemeMode.light,
+          label: 'Claro',
+          icon: LucideIcons.sun,
+        ),
+      ],
+    );
+  }
+}

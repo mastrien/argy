@@ -10,3 +10,7 @@ sealed class ArgyError implements Exception {
 final class ArgyInvalidInputError extends ArgyError {
   const ArgyInvalidInputError(super.message);
 }
+
+final class ArgyPersistenceError extends ArgyError {
+  const ArgyPersistenceError(super.message);
+}
