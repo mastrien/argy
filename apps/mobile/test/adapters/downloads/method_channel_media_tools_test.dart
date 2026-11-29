@@ -80,6 +80,24 @@ void main() {
     );
   });
 
+  test(
+    'arquivo final mesclado vem de requested_downloads, não do _filename',
+    () {
+      final output = jsonEncode({
+        '_filename': '/s/temp.f137.mp4',
+        'requested_downloads': [
+          {'filepath': '/s/temp.mkv'},
+        ],
+        'title': 'T',
+      });
+
+      final downloaded = parseYtDlpDownloadOutput(output, '/s');
+
+      expect(downloaded.videoPath, '/s/temp.mkv');
+      expect(downloaded.coverJpgPath, '/s/temp.jpg');
+    },
+  );
+
   test('parseFfprobeOutput detecta trilha de vídeo e duração', () {
     final withVideo = parseFfprobeOutput(
       jsonEncode({
@@ -213,6 +231,95 @@ void main() {
         await pumpEventQueue();
 
         expect(calls, isEmpty);
+      },
+    );
+
+    test(
+      'o download do YouTube pede progresso explícito, que o modo silencioso apagaria',
+      () async {
+        mockChannel((_) async => jsonEncode({'_filename': '/s/temp.mp4'}));
+
+        await MethodChannelMediaTools().downloadYoutubeTempVideo(
+          'https://youtu.be/x',
+          '/s',
+          onProgress: (_) {},
+          cancelToken: DownloadCancelToken(),
+        );
+
+        final arguments =
+            (calls.single.arguments as Map<Object?, Object?>)['arguments']!
+                as List<Object?>;
+        expect(
+          arguments,
+          containsAll(['--progress', '--newline', '--print-json']),
+        );
+      },
+    );
+
+    test(
+      'duas operações com progresso: terminar uma não corta a outra',
+      () async {
+        final firstDone = Completer<String?>();
+        final secondDone = Completer<String?>();
+        MockStreamHandlerEventSink? sink;
+        var listens = 0;
+        var cancels = 0;
+        final events = EventChannel(mediaToolsProgressChannelName);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockStreamHandler(
+              events,
+              MockStreamHandler.inline(
+                onListen: (arguments, eventSink) {
+                  listens++;
+                  sink = eventSink;
+                },
+                onCancel: (arguments) => cancels++,
+              ),
+            );
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockStreamHandler(events, null),
+        );
+        mockChannel(
+          (call) =>
+              (call.arguments as Map<Object?, Object?>)['operationId'] == 1
+              ? firstDone.future
+              : secondDone.future,
+        );
+        final tools = MethodChannelMediaTools();
+        final firstProgress = <int>[];
+        final secondProgress = <int>[];
+        const spec = _spec;
+
+        final first = tools.convertToAudio(
+          spec,
+          onProgress: firstProgress.add,
+          cancelToken: DownloadCancelToken(),
+        );
+        final second = tools.convertToAudio(
+          spec,
+          onProgress: secondProgress.add,
+          cancelToken: DownloadCancelToken(),
+        );
+        await pumpEventQueue();
+        sink!.success({'id': 1, 'percent': 20});
+        sink!.success({'id': 2, 'percent': 30});
+        await pumpEventQueue();
+
+        firstDone.complete('');
+        await first;
+        sink!.success({'id': 2, 'percent': 80});
+        sink!.success({'id': 1, 'percent': 99});
+        await pumpEventQueue();
+        secondDone.complete('');
+        await second;
+
+        expect(listens, 1);
+        expect(cancels, 0);
+        expect(firstProgress, [20]);
+        expect(secondProgress, [30, 80]);
       },
     );
 

@@ -32,6 +32,7 @@ void main() {
         ),
         tools: MethodChannelMediaTools(),
         updates: UpdateRig().controller,
+        attachMediaSession: (_) async {},
       ),
     );
     await tester.pump();

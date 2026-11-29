@@ -171,4 +171,62 @@ void main() {
     expect(library.savedPositions, isEmpty);
     expect(controller.positionSeconds, 60);
   });
+
+  test(
+    'próxima durante o flush e fim da faixa em seguida avançam só uma vez',
+    () async {
+      await controller.playTracks(library.items);
+      library.saveGate = Completer<void>();
+
+      final userNext = controller.stepNext();
+      await pumpEventQueue();
+      player.emitCompleted();
+      await pumpEventQueue();
+      library.saveGate!.complete();
+      await userNext;
+      await pumpEventQueue();
+
+      expect(controller.currentTrack!.id, 'p2');
+      expect(player.loadedFiles, ['/pod/p1.mp3', '/pod/p2.mp3']);
+    },
+  );
+
+  test(
+    'próxima numa fila de uma faixa não invalida o carregamento em curso',
+    () async {
+      player.loadGate = Completer<void>();
+
+      final loading = controller.playTracks([library.items.first]);
+      await pumpEventQueue();
+      await controller.stepNext();
+      player.loadGate!.complete();
+      await loading;
+
+      expect(player.playCalls, 1);
+      expect(player.playing, isTrue);
+    },
+  );
+
+  test(
+    'gravações fora de ordem: a próxima antiga não avança de novo depois do fim da faixa',
+    () async {
+      await controller.playTracks(library.items);
+      final stepFlush = Completer<void>();
+      final completedSave = Completer<void>();
+      library.saveGateQueue.addAll([stepFlush, completedSave]);
+
+      final userNext = controller.stepNext();
+      await pumpEventQueue();
+      player.emitCompleted();
+      await pumpEventQueue();
+      completedSave.complete();
+      await pumpEventQueue();
+      stepFlush.complete();
+      await userNext;
+      await pumpEventQueue();
+
+      expect(controller.currentTrack!.id, 'p2');
+      expect(player.loadedFiles, ['/pod/p1.mp3', '/pod/p2.mp3']);
+    },
+  );
 }

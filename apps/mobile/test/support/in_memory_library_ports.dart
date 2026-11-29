@@ -109,12 +109,18 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   final List<(String, int)> savedPositions = [];
   Completer<void>? saveGate;
 
+  /// Cada gravação consome o próximo portão (em ordem de chamada), para os
+  /// testes liberarem as gravações fora de ordem.
+  final List<Completer<void>> saveGateQueue = [];
+
   @override
   Future<MediaItem> updatePlaybackPosition(
     String mediaId,
     int positionSeconds,
   ) async {
     _throwIfFailing();
+    final queuedGate = saveGateQueue.isEmpty ? null : saveGateQueue.removeAt(0);
+    await queuedGate?.future;
     await saveGate?.future;
     final index = items.indexWhere((item) => item.id == mediaId);
     if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
