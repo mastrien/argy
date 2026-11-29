@@ -49,6 +49,7 @@ const preview: Preview = {
             <ThemeModeProvider
               defaultAccent={selectedAccent}
               defaultMode="dark"
+              key={`dark-${selectedAccent}`}
               syncDocumentElement={false}
             >
               <div className="dark rounded-xl border border-border bg-background p-4 text-foreground">
@@ -61,6 +62,7 @@ const preview: Preview = {
             <ThemeModeProvider
               defaultAccent={selectedAccent}
               defaultMode="light"
+              key={`light-${selectedAccent}`}
               syncDocumentElement={false}
             >
               <div className="light rounded-xl border border-border bg-background p-4 text-foreground">
@@ -79,6 +81,7 @@ const preview: Preview = {
         <ThemeModeProvider
           defaultAccent={selectedAccent}
           defaultMode={mode}
+          key={`${mode}-${selectedAccent}`}
           syncDocumentElement={false}
         >
           <div

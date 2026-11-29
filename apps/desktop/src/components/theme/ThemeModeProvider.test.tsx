@@ -103,4 +103,32 @@ describe("ThemeModeProvider", () => {
       "purple",
     );
   });
+
+  it("updates controlled defaultAccent and defaultMode props when syncDocumentElement is false", () => {
+    const { rerender } = render(
+      <ThemeModeProvider
+        defaultAccent="pink"
+        defaultMode="dark"
+        syncDocumentElement={false}
+      >
+        <ThemeProbe />
+      </ThemeModeProvider>,
+    );
+
+    expect(screen.getByTestId("theme-label")).toHaveTextContent("dark");
+    expect(screen.getByTestId("accent-label")).toHaveTextContent("pink");
+
+    rerender(
+      <ThemeModeProvider
+        defaultAccent="green"
+        defaultMode="light"
+        syncDocumentElement={false}
+      >
+        <ThemeProbe />
+      </ThemeModeProvider>,
+    );
+
+    expect(screen.getByTestId("theme-label")).toHaveTextContent("light");
+    expect(screen.getByTestId("accent-label")).toHaveTextContent("green");
+  });
 });

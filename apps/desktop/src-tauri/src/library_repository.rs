@@ -373,5 +373,8 @@ mod tests {
         assert_eq!(saved.default_audio_format, AudioOutputFormat::Opus);
         assert_eq!(saved.default_bitrate_kbps, 192);
         assert_eq!(saved.accent_color, AccentColor::Purple);
+
+        let reloaded = db.get_app_settings().expect("reload persisted settings");
+        assert_eq!(reloaded, saved);
     }
 }

@@ -90,6 +90,18 @@ export function ThemeModeProvider({
     window.localStorage.setItem(ACCENT_COLOR_STORAGE_KEY, accentColor);
   }, [accentColor, syncDocumentElement]);
 
+  useEffect(() => {
+    if (!syncDocumentElement) {
+      setThemeModeState(defaultMode);
+    }
+  }, [defaultMode, syncDocumentElement]);
+
+  useEffect(() => {
+    if (!syncDocumentElement) {
+      setAccentColorState(defaultAccent);
+    }
+  }, [defaultAccent, syncDocumentElement]);
+
   const setThemeMode = useCallback((nextMode: DesktopThemeMode) => {
     setThemeModeState(nextMode);
   }, []);
