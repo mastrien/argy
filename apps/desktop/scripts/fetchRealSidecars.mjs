@@ -1,6 +1,14 @@
 // Downloads real Windows sidecar binaries (yt-dlp, ffmpeg, ffprobe) for desktop bundling.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
@@ -9,13 +17,46 @@ import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const binariesDir = resolve(scriptDir, "../src-tauri/binaries");
-const YTDLP_WIN_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+const MIN_REAL_SIDECAR_BYTES = 100_000;
+const YTDLP_WIN_URL =
+  "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 const FFMPEG_WIN_ZIP_URL =
   "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
 
+export function findExecutablesRecursively(rootDir, targetNames) {
+  const remaining = new Set(targetNames.map((name) => name.toLowerCase()));
+  const matched = new Map();
+
+  function walk(currentDir) {
+    for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+      const fullPath = join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile()) {
+        const lowerName = entry.name.toLowerCase();
+        if (remaining.has(lowerName) && !matched.has(lowerName)) {
+          matched.set(lowerName, fullPath);
+        }
+      }
+    }
+  }
+
+  walk(rootDir);
+  return matched;
+}
+
 function resolveRustHostTriple() {
-  const rustc = join(homedir(), ".cargo", "bin", process.platform === "win32" ? "rustc.exe" : "rustc");
-  const output = execFileSync(existsSync(rustc) ? rustc : "rustc", ["-vV"], { encoding: "utf8" });
+  const rustc = join(
+    homedir(),
+    ".cargo",
+    "bin",
+    process.platform === "win32" ? "rustc.exe" : "rustc",
+  );
+  const output = execFileSync(existsSync(rustc) ? rustc : "rustc", ["-vV"], {
+    encoding: "utf8",
+  });
   const match = /^host:\s+(\S+)\s*$/m.exec(output);
   if (!match?.[1]) {
     throw new Error("Could not detect rustc host target triple.");
@@ -32,7 +73,13 @@ async function downloadFile(url, destinationPath) {
   await pipeline(readable, createWriteStream(destinationPath));
 }
 
-async function main() {
+function assertValidBinarySize(filePath, label) {
+  if (!existsSync(filePath) || statSync(filePath).size <= MIN_REAL_SIDECAR_BYTES) {
+    throw new Error(`Provisioned ${label} binary appears invalid or too small: ${filePath}`);
+  }
+}
+
+export async function main() {
   if (process.platform !== "win32") {
     throw new Error("sidecars:fetch currently targets Windows x64 binaries.");
   }
@@ -42,6 +89,7 @@ async function main() {
   const ytDlpTarget = join(binariesDir, `yt-dlp-${triple}.exe`);
   console.log(`Downloading yt-dlp -> ${ytDlpTarget}`);
   await downloadFile(YTDLP_WIN_URL, ytDlpTarget);
+  assertValidBinarySize(ytDlpTarget, "yt-dlp");
 
   const tempExtractDir = join(binariesDir, ".ffmpeg-tmp");
   const zipPath = join(tempExtractDir, "ffmpeg.zip");
@@ -50,35 +98,31 @@ async function main() {
 
   console.log("Downloading FFmpeg + FFprobe release zip...");
   await downloadFile(FFMPEG_WIN_ZIP_URL, zipPath);
-  execFileSync(
-    "powershell",
-    ["-NoProfile", "-Command", `Expand-Archive -Path '${zipPath}' -DestinationPath '${tempExtractDir}' -Force`],
-    { stdio: "inherit" },
-  );
+  execFileSync("tar", ["-xf", zipPath, "-C", tempExtractDir], {
+    stdio: "inherit",
+  });
 
-  const found = execFileSync(
-    "powershell",
-    [
-      "-NoProfile",
-      "-Command",
-      `Get-ChildItem -Path '${tempExtractDir}' -Recurse -Include ffmpeg.exe,ffprobe.exe | Select-Object -ExpandProperty FullName`,
-    ],
-    { encoding: "utf8" },
-  )
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
+  const located = findExecutablesRecursively(tempExtractDir, [
+    "ffmpeg.exe",
+    "ffprobe.exe",
+  ]);
   for (const name of ["ffmpeg", "ffprobe"]) {
-    const src = found.find((p) => p.toLowerCase().endsWith(`${name}.exe`));
+    const src = located.get(`${name}.exe`);
     if (!src) {
       throw new Error(`${name}.exe not found inside FFmpeg archive.`);
     }
-    copyFileSync(src, join(binariesDir, `${name}-${triple}.exe`));
+    const dest = join(binariesDir, `${name}-${triple}.exe`);
+    copyFileSync(src, dest);
+    assertValidBinarySize(dest, name);
   }
 
   rmSync(tempExtractDir, { recursive: true, force: true });
   console.log("Sidecars provisioned successfully.");
 }
 
-await main();
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  await main();
+}
