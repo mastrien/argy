@@ -11,6 +11,7 @@ import 'package:argy/services/media_tools_port.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/download_test_rig.dart';
+import '../support/wait_until.dart';
 
 ProbedMediaEntry _entry(int index) => ProbedMediaEntry(
   url: 'https://www.youtube.com/watch?v=v$index',
@@ -76,6 +77,7 @@ void main() {
     rig.tools.probedEntries = [_entry(1), _entry(2), _entry(3), _entry(4)];
 
     await rig.queue.enqueue('https://www.youtube.com/playlist?list=PL1');
+    await waitUntil(() => rig.tools.downloadStarts.length == 2);
     await pumpEventQueue();
 
     expect(maxConcurrentDownloadJobs, 2);
@@ -99,7 +101,7 @@ void main() {
     rig.tools.downloadGate = Completer<void>();
     rig.tools.probedEntries = [_entry(1), _entry(2), _entry(3)];
     final created = await rig.queue.enqueue('https://youtu.be/playlist');
-    await pumpEventQueue();
+    await waitUntil(() => rig.tools.downloadStarts.length == 2);
 
     await rig.queue.cancel(created.last.id);
     rig.tools.downloadGate!.complete();
@@ -118,7 +120,7 @@ void main() {
     rig.tools.downloadGate = Completer<void>();
     rig.tools.probedEntries = [_entry(1)];
     final job = (await rig.queue.enqueue('https://youtu.be/v1')).single;
-    await pumpEventQueue();
+    await waitUntil(() => rig.tools.downloadStarts.length == 1);
 
     await rig.queue.cancel(job.id);
     rig.tools.downloadGate!.complete();

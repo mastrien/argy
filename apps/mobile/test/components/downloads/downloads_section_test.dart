@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/pump_with_argy_theme.dart';
 import '../../support/test_services.dart';
+import '../../support/wait_until.dart';
 
 DownloadJob _job(
   String id,
@@ -199,13 +200,11 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'https://youtu.be/v1');
     await tester.tap(find.byTooltip('Adicionar à fila'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.runAsync(stack.queue.whenIdle);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
+    await tester.runAsync(() async {
+      await waitUntil(() => stack.tools.downloadStarts.isNotEmpty);
+      await stack.queue.whenIdle();
+      await pumpEventQueue();
+    });
     await tester.pumpAndSettle();
 
     expect(find.text('Título do vídeo'), findsOneWidget);
@@ -250,7 +249,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'https://youtu.be/v1');
     await tester.tap(find.byTooltip('Adicionar à fila'));
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      () => waitUntil(() => stack.tools.downloadStarts.isNotEmpty),
     );
     await tester.pumpAndSettle();
     expect(find.text('Cancelar'), findsOneWidget);
