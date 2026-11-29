@@ -73,7 +73,7 @@ class UpdateController extends ChangeNotifier with DisposeSafeNotifier {
     _setPhase(UpdatePhase.checking);
     try {
       await _lookUpUpdate();
-    } on ArgyError {
+    } on Exception {
       _manifest = null;
       _setPhase(UpdatePhase.idle);
     }
@@ -85,8 +85,8 @@ class UpdateController extends ChangeNotifier with DisposeSafeNotifier {
     _setPhase(UpdatePhase.checking);
     try {
       await _lookUpUpdate(reportUpToDate: true);
-    } on ArgyError catch (error) {
-      _fail(error.message);
+    } on Exception catch (error) {
+      _fail(_describe(error));
     }
   }
 
@@ -98,8 +98,8 @@ class UpdateController extends ChangeNotifier with DisposeSafeNotifier {
     try {
       final apkPath = await _downloadAndVerify(manifest);
       await _installWhenPermitted(apkPath);
-    } on ArgyError catch (error) {
-      _fail(error.message);
+    } on Exception catch (error) {
+      _fail(_describe(error));
     }
   }
 
@@ -109,8 +109,8 @@ class UpdateController extends ChangeNotifier with DisposeSafeNotifier {
     if (apkPath == null || isBusy) return;
     try {
       await _installWhenPermitted(apkPath);
-    } on ArgyError catch (error) {
-      _fail(error.message);
+    } on Exception catch (error) {
+      _fail(_describe(error));
     }
   }
 
@@ -170,6 +170,9 @@ class UpdateController extends ChangeNotifier with DisposeSafeNotifier {
     await installer.install(apkPath);
     _setPhase(UpdatePhase.idle);
   }
+
+  String _describe(Exception error) =>
+      error is ArgyError ? error.message : 'Falha inesperada: $error';
 
   void _fail(String message) {
     _errorMessage = message;

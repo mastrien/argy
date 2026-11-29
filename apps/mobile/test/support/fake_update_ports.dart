@@ -60,9 +60,15 @@ class FakeApkDownloader implements ApkDownloaderPort {
 
 class FakeChecksum implements ApkChecksumPort {
   String digest = goodSha256;
+  Completer<void>? gate;
+  int calls = 0;
 
   @override
-  Future<String> sha256Of(String apkPath) async => digest;
+  Future<String> sha256Of(String apkPath) async {
+    calls++;
+    await gate?.future;
+    return digest;
+  }
 }
 
 class FakeInstaller implements ApkInstallerPort {
@@ -70,6 +76,7 @@ class FakeInstaller implements ApkInstallerPort {
   final List<String> installed = [];
   int settingsOpened = 0;
   Object? installError;
+  Completer<void>? installGate;
 
   @override
   Future<ApkInstallPermission> checkInstallPermission() async => permission;
@@ -79,6 +86,7 @@ class FakeInstaller implements ApkInstallerPort {
 
   @override
   Future<void> install(String apkPath) async {
+    await installGate?.future;
     if (installError case final Object failure) throw failure;
     installed.add(apkPath);
   }

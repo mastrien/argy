@@ -7,7 +7,7 @@ import '../../domain/update/github_release_selection.dart';
 import '../../services/update_ports.dart';
 
 const String argyReleasesApiUrl =
-    'https://api.github.com/repos/mastrien/argy/releases?per_page=30';
+    'https://api.github.com/repos/mastrien/argy/releases?per_page=100';
 
 typedef JsonFetcher = Future<Object?> Function(Uri url);
 
@@ -17,7 +17,9 @@ final class GitHubAndroidManifestSource implements AndroidUpdateManifestSource {
     Uri? releasesUrl,
     this._fetchJson,
   }) : _client = client ?? HttpClient(),
-       _releasesUrl = releasesUrl ?? Uri.parse(argyReleasesApiUrl);
+       _releasesUrl = releasesUrl ?? Uri.parse(argyReleasesApiUrl) {
+    _client.connectionTimeout = const Duration(seconds: 30);
+  }
 
   final HttpClient _client;
   final Uri _releasesUrl;

@@ -109,6 +109,29 @@ void main() {
     );
 
     test(
+      'a release mobile nunca vira a latest (o updater do Desktop depende dela)',
+      () {
+        final publish = _stepBlock(
+          workflow,
+          'Publish APK and manifest to GitHub Release',
+        );
+        final desktopConfig = File(
+          '../desktop/src-tauri/tauri.conf.json',
+        ).readAsStringSync();
+
+        expect(desktopConfig, contains('releases/latest/download/latest.json'));
+        expect(publish, contains('make_latest: false'));
+      },
+    );
+
+    test('barras invertidas das senhas são duplicadas no key.properties', () {
+      final write = _stepBlock(workflow, 'Write release keystore');
+
+      expect(write, contains(r'${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}'));
+      expect(write, contains(r'${ANDROID_KEY_PASSWORD//\\/\\\\}'));
+    });
+
+    test(
       'usa os quatro secrets de assinatura e publica com action-gh-release v2',
       () {
         for (final secret in [
@@ -198,6 +221,10 @@ void main() {
     test('canal e pasta do lado nativo batem com o Dart', () {
       expect(activity, contains('"$apkInstallerChannelName"'));
       expect(activity, contains('"argy_updates"'));
+      expect(activity, contains('File(cacheDir, UPDATES_DIRECTORY)'));
+      expect(activity, contains('"application/vnd.android.package-archive"'));
+      expect(activity, contains('Intent.FLAG_GRANT_READ_URI_PERMISSION'));
+      expect(activity, contains('file.canonicalFile.parentFile == updates'));
       expect(activity, contains(r'"$packageName.fileprovider"'));
       for (final method in [
         'canRequestPackageInstalls',

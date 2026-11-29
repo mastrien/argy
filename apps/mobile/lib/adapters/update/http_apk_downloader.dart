@@ -7,7 +7,8 @@ const int _maxRedirects = 5;
 
 final class HttpApkDownloader implements ApkDownloaderPort {
   HttpApkDownloader({required this.directoryPath, HttpClient? client})
-    : _client = client ?? HttpClient();
+    : _client = (client ?? HttpClient())
+        ..connectionTimeout = const Duration(seconds: 30);
 
   final String directoryPath;
   final HttpClient _client;
@@ -37,6 +38,9 @@ final class HttpApkDownloader implements ApkDownloaderPort {
     } on IOException catch (error) {
       await delete(file.path);
       throw ArgyUpdateError('Falha ao baixar o APK: $error');
+    } on FormatException catch (error) {
+      await delete(file.path);
+      throw ArgyUpdateError('Resposta de download inválida: ${error.message}');
     } on ArgyUpdateError {
       await delete(file.path);
       rethrow;

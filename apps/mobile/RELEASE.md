@@ -45,9 +45,19 @@ O app só instala o APK depois de conferir o `sha256`.
    A mesma chave precisa assinar todas as versões: o Android recusa uma
    atualização assinada por outra chave.
 
+## Por que a release mobile não é a "latest"
+
+O updater do Desktop lê `releases/latest/download/latest.json`
+(`apps/desktop/src-tauri/tauri.conf.json`). Se a release mobile virasse a
+"latest" do repositório, esse endereço passaria a dar 404 em todo Desktop
+instalado. Por isso o workflow publica com `make_latest: false`, e o app mobile
+procura o manifesto listando as releases em vez de usar `releases/latest`.
+
 ## Publicar
 
-1. Subir a versão no `pubspec.yaml` (`version: 0.2.0+2`).
+1. Subir a versão no `pubspec.yaml` (`version: 0.2.0+2`). O `+N` é o
+   `versionCode` do Android e precisa aumentar a cada release; o gerador do
+   manifesto recusa uma versão sem ele.
 2. Criar e enviar a tag com **a mesma versão**:
 
    ```sh

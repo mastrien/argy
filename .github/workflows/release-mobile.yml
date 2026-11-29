@@ -75,11 +75,12 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          # Em .properties a barra invertida é escape: duplicar para valores literais.
           {
             echo "storeFile=release.keystore"
-            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
-            echo "keyAlias=$ANDROID_KEY_ALIAS"
-            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}"
+            echo "keyAlias=${ANDROID_KEY_ALIAS//\\/\\\\}"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD//\\/\\\\}"
           } > android/key.properties
 
       - name: Build release APK
@@ -108,6 +109,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # O updater do Desktop lê releases/latest/download/latest.json: a release
+          # mobile não pode virar a "latest" do repositório.
+          make_latest: false
           name: Argy Mobile ${{ github.ref_name }}
           body: |
             APK assinado do **Argy Mobile** e manifesto `latest-android.json` (versão, notas, `apk_url` e `sha256`) usado pela atualização dentro do app.

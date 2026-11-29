@@ -62,6 +62,7 @@ void main() {
 
   test('readPubspecVersion tira o número de build e aceita pré-release', () {
     expect(readPubspecVersion('version: 1.4.2+9\n'), '1.4.2');
+    expect(() => readPubspecVersion('version: 1.4.2\n'), throwsFormatException);
     expect(readPubspecVersion('version: 1.4.2-rc.1+9\n'), '1.4.2-rc.1');
     expect(() => readPubspecVersion('version: x\n'), throwsFormatException);
   });

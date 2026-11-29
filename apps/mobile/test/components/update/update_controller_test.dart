@@ -245,4 +245,68 @@ void main() {
 
     expect(rig.downloader.downloads, 0);
   });
+
+  group('proteção contra toques repetidos em cada fase', () {
+    setUp(() async {
+      rig.source.manifest = sampleManifest();
+      await rig.controller.checkOnStartup();
+    });
+
+    test('durante a verificação do checksum', () async {
+      rig.checksum.gate = Completer<void>();
+
+      final first = rig.controller.startUpdate();
+      await pumpEventQueue();
+      expect(rig.controller.phase, UpdatePhase.verifying);
+      await rig.controller.startUpdate();
+      rig.checksum.gate!.complete();
+      await first;
+
+      expect(rig.checksum.calls, 1);
+      expect(rig.downloader.downloads, 1);
+      expect(rig.installer.installed, hasLength(1));
+    });
+
+    test('durante a abertura do instalador', () async {
+      rig.installer.installGate = Completer<void>();
+
+      final first = rig.controller.startUpdate();
+      await pumpEventQueue();
+      expect(rig.controller.phase, UpdatePhase.installing);
+      await rig.controller.startUpdate();
+      await rig.controller.continueAfterPermission();
+      rig.installer.installGate!.complete();
+      await first;
+
+      expect(rig.downloader.downloads, 1);
+      expect(rig.installer.installed, hasLength(1));
+    });
+  });
+
+  test(
+    'erro que não é ArgyError também vira estado de erro, sem travar',
+    () async {
+      rig.source.manifest = sampleManifest();
+      await rig.controller.checkOnStartup();
+      rig.downloader.error = const FormatException('resposta torta');
+
+      await rig.controller.startUpdate();
+
+      expect(rig.controller.phase, UpdatePhase.error);
+      expect(rig.controller.errorMessage, contains('Falha inesperada'));
+      expect(rig.controller.isBusy, isFalse);
+    },
+  );
+
+  test(
+    'erro inesperado na verificação do startup continua silencioso',
+    () async {
+      rig.source.error = const FormatException('json torto');
+
+      await rig.controller.checkOnStartup();
+
+      expect(rig.controller.phase, UpdatePhase.idle);
+      expect(rig.controller.shouldShowBanner, isFalse);
+    },
+  );
 }

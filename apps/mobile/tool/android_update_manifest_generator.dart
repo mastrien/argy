@@ -39,11 +39,13 @@ Future<Map<String, Object?>> buildAndroidUpdateManifest({
 
 String readPubspecVersion(String pubspecContents) {
   final match = RegExp(
-    r'^version:\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+\d+)?\s*$',
+    r'^version:\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\+\d+\s*$',
     multiLine: true,
   ).firstMatch(pubspecContents);
   if (match == null) {
-    throw const FormatException('version do pubspec.yaml ausente ou inválida.');
+    throw const FormatException(
+      'version do pubspec.yaml precisa ser X.Y.Z+N (o +N é o versionCode do Android).',
+    );
   }
   return match.group(1)!;
 }
