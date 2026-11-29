@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../domain/appearance/appearance_preferences.dart';
@@ -8,6 +10,7 @@ import '../services/argy_local_services.dart';
 import 'downloads/downloads_section.dart';
 import 'player/mini_player_track_mapper.dart';
 import 'player/player_sheet.dart';
+import 'update/update_notification_banner.dart';
 import 'library/media_library_section.dart';
 import 'library/playlists_section.dart';
 import 'settings/app_settings_controller.dart';
@@ -41,6 +44,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
   void initState() {
     super.initState();
     _settings.load();
+    unawaited(widget.services.updates.checkOnStartup());
   }
 
   @override
@@ -80,6 +84,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         track: miniPlayerTrackFrom(playback),
         onTogglePlay: playback.togglePlay,
         onOpenPlayer: () => showPlayerSheet(context, playback),
+        banner: UpdateNotificationBanner(controller: widget.services.updates),
       ),
     );
   }
@@ -107,6 +112,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         controller: widget.appearance,
         settings: _settings,
         appVersion: widget.health.appVersion,
+        updates: services.updates,
       ),
       MobileNavigationSection.downloads => DownloadsSection(
         queue: services.downloads,

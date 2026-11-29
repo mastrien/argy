@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/appearance/appearance_preferences.dart';
 import '../smoothui/smooth_alert.dart';
+import '../update/update_check_tile.dart';
+import '../update/update_controller.dart';
 import '../smoothui/smooth_animated_tabs.dart';
 import '../theme/appearance_controller.dart';
 import 'accent_color_picker.dart';
@@ -14,12 +16,14 @@ class AppearanceSettingsSection extends StatelessWidget {
     required this.controller,
     required this.settings,
     required this.appVersion,
+    required this.updates,
     super.key,
   });
 
   final AppearanceController controller;
   final AppSettingsController settings;
   final String appVersion;
+  final UpdateController updates;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +61,8 @@ class AppearanceSettingsSection extends StatelessWidget {
           ],
           DownloadDefaultsSection(controller: settings),
           const SizedBox(height: 24),
+          UpdateCheckTile(controller: updates, currentVersion: appVersion),
+          const SizedBox(height: 16),
           Text('Versão $appVersion'),
         ],
       ),

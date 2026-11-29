@@ -8,6 +8,7 @@ import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:argy/services/playback_position_saver.dart';
 
 import 'fake_audio_player.dart';
+import 'fake_update_ports.dart';
 import 'fake_drive_http.dart';
 import 'fake_media_tools.dart';
 import 'in_memory_download_job_repository.dart';
@@ -57,6 +58,7 @@ class TestServices {
   late final FakeMediaTools tools = FakeMediaTools(workspace);
   late final DownloadQueue queue;
   final FakeAudioPlayer player = FakeAudioPlayer();
+  final UpdateRig update = UpdateRig();
   late final PlaybackController playback = PlaybackController(
     player: player,
     saver: PlaybackPositionSaver(library),
@@ -71,6 +73,7 @@ class TestServices {
     settings: settings,
     downloads: queue,
     playback: playback,
+    updates: update.controller,
   );
 }
 

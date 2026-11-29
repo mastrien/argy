@@ -13,8 +13,13 @@ import 'adapters/sqlite/sqlite_app_settings.dart';
 import 'adapters/sqlite/sqlite_download_jobs.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
+import 'adapters/update/github_android_manifest_source.dart';
+import 'adapters/update/http_apk_downloader.dart';
+import 'adapters/update/method_channel_apk_installer.dart';
+import 'adapters/update/sha256_file_checksum.dart';
 import 'components/argy_mobile_app.dart';
 import 'components/player/playback_controller.dart';
+import 'components/update/update_controller.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
@@ -41,6 +46,15 @@ Future<void> main() async {
       coversRoot: '${support.path}/covers',
     ),
     tools: MethodChannelMediaTools(),
+    updates: UpdateController(
+      currentVersion: argyMobileAppVersion,
+      source: GitHubAndroidManifestSource(),
+      downloader: HttpApkDownloader(
+        directoryPath: '${cache.path}/argy_updates',
+      ),
+      checksum: const Sha256FileChecksum(),
+      installer: MethodChannelApkInstaller(),
+    ),
   );
 }
 
@@ -49,6 +63,7 @@ Future<void> bootstrapArgyApp(
   String databasePath, {
   required LocalDownloadWorkspace workspace,
   required MediaToolsPort tools,
+  required UpdateController updates,
 }) async {
   final database = await openArgyDatabase(factory, databasePath);
   final settings = SqliteAppSettings(database);
@@ -78,6 +93,7 @@ Future<void> bootstrapArgyApp(
         playlists: SqlitePlaylistLibrary(database),
         settings: settings,
         downloads: downloads,
+        updates: updates,
         playback: PlaybackController(
           player: JustAudioPlayer(),
           saver: PlaybackPositionSaver(media),

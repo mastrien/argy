@@ -1,0 +1,127 @@
+name: Release Mobile (Android)
+
+on:
+  push:
+    tags:
+      - "mobile-v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-android:
+    name: Build & Release Argy Mobile (APK)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: true
+
+      - name: Install SQLite shared library
+        run: sudo apt-get install -y --no-install-recommends libsqlite3-dev
+
+      - name: Install Dart dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze with warnings and infos as errors
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Detect signing secret availability
+        id: check-signing
+        env:
+          KEYSTORE_CANDIDATE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_CANDIDATE" ]; then
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require signing key for tag releases
+        if: startsWith(github.ref, 'refs/tags/mobile-v') && steps.check-signing.outputs.has_key != 'true'
+        run: |
+          echo "::error::Secret ANDROID_KEYSTORE_BASE64 é obrigatório para publicar releases mobile."
+          exit 1
+
+      - name: Write release keystore
+        if: steps.check-signing.outputs.has_key == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          {
+            echo "storeFile=release.keystore"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Resolve release name and APK path
+        id: release-info
+        run: |
+          VERSION="$(sed -n 's/^version: \([0-9][0-9.]*\).*/\1/p' pubspec.yaml)"
+          cp build/app/outputs/flutter-apk/app-release.apk "build/argy-mobile-${VERSION}.apk"
+          echo "apk=build/argy-mobile-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "tag=mobile-v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate latest-android.json
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/mobile-v') && github.ref_name || steps.release-info.outputs.tag }}
+        run: |
+          dart run tool/android_update_manifest_generator.dart \
+            --tag "$RELEASE_TAG" \
+            --apk "${{ steps.release-info.outputs.apk }}" \
+            --repository "${{ github.repository }}" \
+            --out build/latest-android.json
+
+      - name: Publish APK and manifest to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/mobile-v') && steps.check-signing.outputs.has_key == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Argy Mobile ${{ github.ref_name }}
+          body: |
+            APK assinado do **Argy Mobile** e manifesto `latest-android.json` (versão, notas, `apk_url` e `sha256`) usado pela atualização dentro do app.
+          files: |
+            apps/mobile/${{ steps.release-info.outputs.apk }}
+            apps/mobile/build/latest-android.json
+          draft: false
+          prerelease: false
+
+      - name: Upload dry-run artifacts from workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: argy-mobile-dry-run
+          path: |
+            apps/mobile/${{ steps.release-info.outputs.apk }}
+            apps/mobile/build/latest-android.json
