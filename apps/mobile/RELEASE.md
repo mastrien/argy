@@ -71,9 +71,14 @@ dois na release. Sem o secret `ANDROID_KEYSTORE_BASE64`, uma tag falha.
 ## Verificação das bibliotecas nativas
 
 Depois do build, `tool/verify_apk_native_libraries.py` segue as dependências de
-`libffmpeg.so` e `libffprobe.so` em cada ABI do APK, procurando nos pacotes que a
-ponte coloca no `LD_LIBRARY_PATH`. Uma dependência ausente falha o workflow; sem
-isso, o erro só aparece no aparelho (`CANNOT LINK EXECUTABLE`). Rodar localmente:
+`libffmpeg.so` e `libffprobe.so` em cada ABI do APK (as do `abiFilters` e
+qualquer outra presente), procurando só no `usr/lib` dos pacotes que a ponte
+coloca no `LD_LIBRARY_PATH`. Uma dependência ausente falha o workflow; sem isso,
+o erro só aparece no aparelho (`CANNOT LINK EXECUTABLE`). A análise é estática:
+não substitui rodar no aparelho.
+
+A lista de pacotes e as ABIs vêm do código-fonte atual, não do APK; localmente,
+verifique um APK compilado a partir do mesmo código:
 
 ```sh
 python3 tool/verify_apk_native_libraries.py build/app/outputs/flutter-apk/app-debug.apk

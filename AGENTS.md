@@ -29,6 +29,7 @@
   - `dart format --output=none --set-exit-if-changed .`
   - `flutter analyze --fatal-infos --fatal-warnings`
   - `flutter test`
+  - `python3 -m unittest discover -s tool -p '*_test.py'`
 
 ## Storybook JS & Design System
 - Todo componente visual em `apps/desktop` deve possuir `.stories.tsx` cobrindo todos os estados relevantes (vazio, carregando, progresso, erro, concluído) e ambos os temas (**Dark** e **Light**).
