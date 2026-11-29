@@ -22,6 +22,9 @@ class FakeMediaTools implements MediaToolsPort {
   Object? downloadError;
   Object? convertError;
   Completer<void>? downloadGate;
+  Completer<void>? probeGate;
+  Object? probeError;
+  final List<String> probeStarts = [];
   final List<AudioConversionSpec> conversions = [];
   final List<DownloadCancelToken> downloadTokens = [];
   final List<DownloadCancelToken> conversionTokens = [];
@@ -46,8 +49,12 @@ class FakeMediaTools implements MediaToolsPort {
       videoPath.substring(0, videoPath.lastIndexOf('/'));
 
   @override
-  Future<List<ProbedMediaEntry>> probeYoutubeEntries(String url) async =>
-      probedEntries;
+  Future<List<ProbedMediaEntry>> probeYoutubeEntries(String url) async {
+    probeStarts.add(url);
+    await probeGate?.future;
+    if (probeError case final Object error) throw error;
+    return probedEntries;
+  }
 
   @override
   Future<DownloadedTempVideo> downloadYoutubeTempVideo(

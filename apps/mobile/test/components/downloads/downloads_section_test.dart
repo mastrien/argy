@@ -81,7 +81,7 @@ void main() {
       ]);
 
       expect(find.text('Título a'), findsOneWidget);
-      expect(find.text('Baixando vídeo temporário'), findsWidgets);
+      expect(find.text('Baixando temporário'), findsWidgets);
       expect(find.text('40%'), findsOneWidget);
       expect(
         find.text('Vídeo temporário: /cache/argy/a/temp.mp4'),
@@ -225,7 +225,7 @@ void main() {
     await tester.tap(find.byTooltip('Adicionar à fila'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Não foi possível concluir'), findsOneWidget);
+    expect(find.text('Não foi possível adicionar o link'), findsOneWidget);
     expect(find.textContaining('Origem não suportada'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,

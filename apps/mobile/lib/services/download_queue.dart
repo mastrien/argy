@@ -3,6 +3,7 @@ import 'dart:async';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
 import '../domain/downloads/download_source_detection.dart';
+import '../domain/downloads/link_submission_failure.dart';
 import '../domain/media/audio_output_format.dart';
 import '../domain/media/media_category.dart';
 import '../domain/media/media_source_provider.dart';
@@ -11,6 +12,7 @@ import 'download_cancel_token.dart';
 import 'download_job_recorder.dart';
 import 'download_job_repository_port.dart';
 import 'download_pipeline.dart';
+import 'download_source_acquirer.dart';
 import 'download_workspace_port.dart';
 import 'media_tools_port.dart';
 
@@ -42,6 +44,8 @@ class DownloadQueue {
   final EpochMsClock _clock;
 
   final List<DownloadJob> _waiting = [];
+  final List<String> _probingLinks = [];
+  final List<LinkSubmissionFailure> _failedLinks = [];
   final Map<String, DownloadCancelToken> _running = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   final List<Future<void>> _inFlight = [];
@@ -49,13 +53,52 @@ class DownloadQueue {
   Stream<void> get changes => _changes.stream;
   int get runningCount => _running.length;
 
-  /// Sondagem antes de enfileirar: playlists viram um job por item.
+  /// Links enviados que ainda não viraram job.
+  List<String> get probingLinks => List.unmodifiable(_probingLinks);
+
+  List<LinkSubmissionFailure> get failedLinks =>
+      List.unmodifiable(_failedLinks);
+
+  void dismissFailedLink(String url) {
+    _failedLinks.removeWhere((failure) => failure.url == url);
+    _notify();
+  }
+
+  /// Sondagem antes de enfileirar: playlists viram um job por item. A falha é
+  /// relançada e também fica em [failedLinks].
   Future<List<DownloadJob>> enqueue(
     String url, {
     AudioOutputFormat? audioFormat,
     int? bitrateKbps,
     MediaCategory? manualCategory,
   }) async {
+    final link = url.trim();
+    _failedLinks.removeWhere((failure) => failure.url == link);
+    _probingLinks.add(link);
+    _notify();
+    try {
+      return await _createJobs(link, audioFormat, bitrateKbps, manualCategory);
+    } on Object catch (error) {
+      _failedLinks.add(
+        LinkSubmissionFailure(
+          url: link,
+          reason: describeUnexpectedFailure(error),
+        ),
+      );
+      rethrow;
+    } finally {
+      // Só sai da consulta depois de os jobs estarem gravados.
+      _probingLinks.remove(link);
+      _notify();
+    }
+  }
+
+  Future<List<DownloadJob>> _createJobs(
+    String url,
+    AudioOutputFormat? audioFormat,
+    int? bitrateKbps,
+    MediaCategory? manualCategory,
+  ) async {
     final provider = detectDownloadSourceProvider(url);
     final settings = await _settings.loadAppSettings();
     final entries = await _probeEntries(provider, url);
@@ -77,7 +120,6 @@ class DownloadQueue {
       created.add(job);
       _waiting.add(job);
     }
-    _notify();
     _startWaitingJobs();
     return created;
   }

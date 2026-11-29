@@ -194,6 +194,28 @@ void main() {
     },
   );
 
+  test('o link aparece na consulta com aviso antes de ela terminar', () async {
+    rig.tools.probedEntries = [_entry(1)];
+    final gate = rig.tools.probeGate = Completer<void>();
+    final seenOnNotify = <List<String>>[];
+    final subscription = rig.queue.changes.listen(
+      (_) => seenOnNotify.add(rig.queue.probingLinks),
+    );
+
+    final enqueued = rig.queue.enqueue(' https://youtu.be/v1 ');
+    await waitUntil(() => rig.tools.probeStarts.isNotEmpty);
+    await pumpEventQueue();
+
+    expect(seenOnNotify, [
+      ['https://youtu.be/v1'],
+    ]);
+    gate.complete();
+    await enqueued;
+    await rig.queue.whenIdle();
+    await subscription.cancel();
+    expect(rig.queue.probingLinks, isEmpty);
+  });
+
   test('o fluxo de mudanças avisa a UI a cada transição', () async {
     rig.tools.probedEntries = [_entry(1)];
     var notifications = 0;

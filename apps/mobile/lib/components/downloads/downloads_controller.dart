@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/argy_error.dart';
 import '../../domain/downloads/download_job.dart';
+import '../../domain/downloads/link_submission_failure.dart';
 import '../../services/download_job_repository_port.dart';
 import '../../services/download_queue.dart';
 import '../shared/dispose_safe_notifier.dart';
@@ -24,7 +25,11 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
 
   List<DownloadJob> get jobs => _jobs;
   String? get errorMessage => _errorMessage;
-  bool get isEnqueuing => _isEnqueuing;
+  List<LinkSubmissionFailure> get failedLinks => _queue.failedLinks;
+  bool get isEnqueuing => _isEnqueuing || _queue.probingLinks.isNotEmpty;
+  List<String> get probingLinks => _queue.probingLinks;
+
+  void dismissFailedLink(String url) => _queue.dismissFailedLink(url);
   bool isExpanded(String jobId) => _expanded.contains(jobId);
   List<DownloadAuditEvent> eventsFor(String jobId) =>
       _eventsByJob[jobId] ?? const [];
@@ -38,15 +43,20 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
     }
   });
 
-  Future<void> addUrl(String url) async {
+  /// Devolve `true` quando o link virou ao menos um job. A falha aparece em
+  /// [failedLinks].
+  Future<bool> addUrl(String url) async {
     _isEnqueuing = true;
     notifyListeners();
-    await _guard(() async {
+    try {
       await _queue.enqueue(url);
-      _jobs = await _repository.listJobs();
-    });
-    _isEnqueuing = false;
-    notifyListeners();
+      return true;
+    } on Object {
+      return false;
+    } finally {
+      _isEnqueuing = false;
+      await refresh();
+    }
   }
 
   Future<void> cancel(DownloadJob job) => _guard(() => _queue.cancel(job.id));

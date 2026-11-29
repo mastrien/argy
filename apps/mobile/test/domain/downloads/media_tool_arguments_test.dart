@@ -25,6 +25,14 @@ bool _hasPair(List<String> args, String a, String b) {
 }
 
 void main() {
+  test('o YouTube baixa só o áudio, nunca o vídeo em separado', () {
+    final arguments = buildYtDlpTempVideoDownloadArguments('url', 'saida');
+    final format = arguments[arguments.indexOf('-f') + 1];
+
+    expect(format, 'ba/b');
+    expect(format, isNot(contains('bv')));
+  });
+
   test('MP3 usa libmp3lame no bitrate pedido, com título e autor', () {
     final args = buildFfmpegAudioConversionArguments(
       _spec(AudioOutputFormat.mp3, bitrate: 192),

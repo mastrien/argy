@@ -37,7 +37,8 @@ List<String> buildYtDlpTempVideoDownloadArguments(
   '--no-playlist',
   '--no-warnings',
   '-f',
-  'bv*+ba/b',
+  // Só o áudio: baixar o vídeo gastaria dados e tempo para ser descartado.
+  'ba/b',
   '--write-thumbnail',
   '--convert-thumbnails',
   'jpg',

@@ -48,7 +48,7 @@ class DownloadSourceAcquirer {
       job.id,
       DownloadJobStage.downloadingTempVideo,
       25,
-      'Baixando vídeo temporário do YouTube...',
+      'Baixando o áudio do YouTube (arquivo temporário)...',
     );
     if (token.isCancelled) throw DownloadCancelled(token.reason);
     final downloaded = await _tools.downloadYoutubeTempVideo(
