@@ -278,10 +278,35 @@ void main() {
     test('executa os binários do pacote ffmpeg e cancela o processo', () {
       expect(bridge, contains('"libffmpeg.so"'));
       expect(bridge, contains('"libffprobe.so"'));
-      expect(bridge, contains('LD_LIBRARY_PATH'));
+      expect(bridge, contains('environment()["LD_LIBRARY_PATH"]'));
       expect(bridge, contains('destroyProcessById(processIdFor(operationId))'));
       expect(bridge, contains('runningProcesses[operationId]?.destroy()'));
       expect(bridge, contains('FFmpeg.getInstance().init'));
+    });
+
+    test('procura as bibliotecas do ffmpeg nos pacotes python e ffmpeg', () {
+      expect(
+        bridge,
+        contains('FFMPEG_LIBRARY_PACKAGES = listOf("python", "ffmpeg")'),
+      );
+      expect(bridge, contains('FFMPEG_LIBRARY_PACKAGES.joinToString(":")'));
+      expect(bridge, contains(r'youtubedl-android/packages/$name/usr/lib'));
+    });
+
+    test('release confere as dependências nativas antes de publicar', () {
+      final verify = _indexOfStep(workflow, 'Verify ffmpeg native libraries');
+
+      expect(verify, greaterThan(_indexOfStep(workflow, 'Build release APK')));
+      expect(
+        verify,
+        lessThan(
+          _indexOfStep(workflow, 'Publish APK and manifest to GitHub Release'),
+        ),
+      );
+      expect(
+        _stepBlock(workflow, 'Verify ffmpeg native libraries'),
+        contains('python3 tool/verify_apk_native_libraries.py'),
+      );
     });
 
     test('dependências fixadas e extração das bibliotecas nativas ligada', () {

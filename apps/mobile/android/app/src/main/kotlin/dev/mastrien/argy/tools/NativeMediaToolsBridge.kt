@@ -139,7 +139,9 @@ class NativeMediaToolsBridge private constructor(
     }
 
     private fun ffmpegLibraryPath(): String =
-        File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
+        FFMPEG_LIBRARY_PACKAGES.joinToString(":") { name ->
+            File(context.noBackupFilesDir, "youtubedl-android/packages/$name/usr/lib").absolutePath
+        }
 
     private fun emitProgress(operationId: Int, percent: Int) {
         val clamped = percent.coerceIn(0, 100)
@@ -182,5 +184,9 @@ class NativeMediaToolsBridge private constructor(
         const val PROGRESS_CHANNEL = "dev.argy.mobile/media_tools/progress"
         private const val FFMPEG_BINARY = "libffmpeg.so"
         private const val FFPROBE_BINARY = "libffprobe.so"
+
+        // Parte das dependências do ffmpeg (libc++_shared, libcrypto, libexpat) só
+        // vem no pacote python; a youtubedl-android usa esta mesma ordem.
+        private val FFMPEG_LIBRARY_PACKAGES = listOf("python", "ffmpeg")
     }
 }

@@ -68,6 +68,17 @@ O workflow roda format, analyze e testes, compila o APK assinado, gera o
 `latest-android.json` (falha se a tag divergir do `pubspec.yaml`) e publica os
 dois na release. Sem o secret `ANDROID_KEYSTORE_BASE64`, uma tag falha.
 
+## Verificação das bibliotecas nativas
+
+Depois do build, `tool/verify_apk_native_libraries.py` segue as dependências de
+`libffmpeg.so` e `libffprobe.so` em cada ABI do APK, procurando nos pacotes que a
+ponte coloca no `LD_LIBRARY_PATH`. Uma dependência ausente falha o workflow; sem
+isso, o erro só aparece no aparelho (`CANNOT LINK EXECUTABLE`). Rodar localmente:
+
+```sh
+python3 tool/verify_apk_native_libraries.py build/app/outputs/flutter-apk/app-debug.apk
+```
+
 ## Dry-run
 
 *Actions > Release Mobile (Android) > Run workflow* (`workflow_dispatch`)
