@@ -11,6 +11,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -20,9 +21,8 @@ import java.util.concurrent.Executors
  * `ffmpeg` do mesmo projeto (`libffmpeg.so` e `libffprobe.so` ficam no
  * diretório de bibliotecas nativas, o que exige extractNativeLibs).
  */
-class NativeMediaToolsBridge(
+class NativeMediaToolsBridge private constructor(
     private val context: Context,
-    messenger: BinaryMessenger,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     private val executor = Executors.newCachedThreadPool()
@@ -33,7 +33,7 @@ class NativeMediaToolsBridge(
     private var initialized = false
     private var progressSink: EventChannel.EventSink? = null
 
-    init {
+    private fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler(this)
         EventChannel(messenger, PROGRESS_CHANNEL).setStreamHandler(this)
     }
@@ -61,6 +61,11 @@ class NativeMediaToolsBridge(
     ) {
         try {
             ensureInitialized()
+            // Um cancelamento que chegou durante a inicialização do yt-dlp (que
+            // descompacta python e ffmpeg na primeira vez) ainda não achou processo.
+            if (cancelledOperations.contains(operationId)) {
+                throw CancellationException("Operação cancelada antes de iniciar.")
+            }
             val output = when (method) {
                 "runYtDlp" -> runYtDlp(operationId, arguments)
                 "runFfmpeg" -> runNativeExecutable(operationId, FFMPEG_BINARY, arguments, reportsProgress = true)
@@ -158,6 +163,21 @@ class NativeMediaToolsBridge(
     private fun processIdFor(operationId: Int) = "argy-$operationId"
 
     companion object {
+        @Volatile
+        private var instance: NativeMediaToolsBridge? = null
+
+        /**
+         * Uma só ponte por processo: o `audio_service` guarda o FlutterEngine e a
+         * activity pode ser recriada com ele vivo, então registrar de novo precisa
+         * manter os processos em andamento (cancelOperation) e o canal de progresso.
+         */
+        fun attach(context: Context, messenger: BinaryMessenger) {
+            val bridge = instance ?: synchronized(this) {
+                instance ?: NativeMediaToolsBridge(context.applicationContext).also { instance = it }
+            }
+            bridge.register(messenger)
+        }
+
         const val METHOD_CHANNEL = "dev.argy.mobile/media_tools"
         const val PROGRESS_CHANNEL = "dev.argy.mobile/media_tools/progress"
         private const val FFMPEG_BINARY = "libffmpeg.so"

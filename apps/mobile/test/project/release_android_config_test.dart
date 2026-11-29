@@ -262,7 +262,17 @@ void main() {
       ]) {
         expect(bridge, contains('"$method"'), reason: method);
       }
-      expect(activity, contains('NativeMediaToolsBridge('));
+      expect(activity, contains('NativeMediaToolsBridge.attach('));
+      expect(bridge, contains('private constructor('));
+      expect(bridge, contains('instance ?: synchronized(this)'));
+      expect(
+        bridge,
+        matches(
+          RegExp(
+            r'if \(cancelledOperations\.contains\(operationId\)\) \{\s+throw CancellationException',
+          ),
+        ),
+      );
     });
 
     test('executa os binários do pacote ffmpeg e cancela o processo', () {

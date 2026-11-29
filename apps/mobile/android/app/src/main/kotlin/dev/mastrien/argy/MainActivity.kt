@@ -15,7 +15,7 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        NativeMediaToolsBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        NativeMediaToolsBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APK_INSTALLER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

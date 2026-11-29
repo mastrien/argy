@@ -31,6 +31,8 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   final MethodChannel _channel;
   final EventChannel _progress;
   final int Function() _nextOperationId;
+  final Map<int, ProgressCallback> _progressCallbacks = {};
+  StreamSubscription<Object?>? _progressSubscription;
 
   static int Function() _sequentialIds() {
     var counter = 0;
@@ -60,6 +62,10 @@ final class MethodChannelMediaTools implements MediaToolsPort {
           url,
           '$stagingDirectory/temp.%(ext)s',
         ),
+        // --print-json implica modo silencioso: sem --progress/--newline o
+        // yt-dlp não emite as linhas "[download] x%" que a ponte converte em progresso.
+        '--progress',
+        '--newline',
         '--print-json',
       ],
       onProgress: onProgress,
@@ -119,16 +125,9 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     final stopListening = cancelToken?.onCancel(
       () => unawaited(_cancelNative(operationId)),
     );
-    StreamSubscription<Object?>? subscription;
     if (onProgress != null) {
-      subscription = _progress.receiveBroadcastStream(operationId).listen((
-        event,
-      ) {
-        if (event is Map && event['id'] == operationId) {
-          final percent = event['percent'];
-          if (percent is int) onProgress(percent);
-        }
-      });
+      _listenForProgress();
+      _progressCallbacks[operationId] = onProgress;
     }
     try {
       final output = await _channel.invokeMethod<String>(method, {
@@ -142,8 +141,25 @@ final class MethodChannelMediaTools implements MediaToolsPort {
       );
     } finally {
       stopListening?.call();
-      await subscription?.cancel();
+      _progressCallbacks.remove(operationId);
     }
+  }
+
+  // Uma assinatura só, para a vida toda do app: cada `listen` de um
+  // EventChannel troca o handler do canal e cada `cancel` o zera, o que
+  // derrubaria o progresso de outra operação em andamento.
+  void _listenForProgress() {
+    _progressSubscription ??= _progress.receiveBroadcastStream().listen(
+      _dispatchProgress,
+      onError: (Object _) {},
+    );
+  }
+
+  void _dispatchProgress(Object? event) {
+    if (event is! Map) return;
+    final id = event['id'];
+    final percent = event['percent'];
+    if (id is int && percent is int) _progressCallbacks[id]?.call(percent);
   }
 
   Future<void> _cancelNative(int operationId) async {
