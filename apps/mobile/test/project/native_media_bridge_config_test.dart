@@ -66,6 +66,24 @@ void main() {
       expect(bridge, contains('FFmpeg.getInstance().init'));
     });
 
+    test('informa o caminho do yt-dlp depois de inicializar a biblioteca', () {
+      final start = bridge.indexOf('private fun resolveYtDlpPath');
+      final body = bridge.substring(
+        start,
+        bridge.indexOf('private fun runOperation'),
+      );
+
+      expect(bridge, contains('if (call.method == "ytDlpPath")'));
+      expect(bridge, contains('executor.execute { resolveYtDlpPath(result) }'));
+      expect(body.indexOf('ensureInitialized()'), isNonNegative);
+      expect(
+        body.indexOf('ensureInitialized()'),
+        lessThan(body.indexOf('"youtubedl-android/yt-dlp/yt-dlp"')),
+      );
+      // A troca é do Dart, que sabe quando não há yt-dlp rodando.
+      expect(bridge, isNot(contains('updateYoutubeDL')));
+    });
+
     test('procura as bibliotecas do ffmpeg nos pacotes python e ffmpeg', () {
       expect(
         bridge,

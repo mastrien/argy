@@ -5,6 +5,8 @@ import 'package:sqflite/sqflite.dart';
 
 import 'adapters/audio/argy_audio_handler.dart';
 import 'adapters/audio/just_audio_player.dart';
+import 'adapters/downloads/device_yt_dlp_installation.dart';
+import 'adapters/downloads/github_yt_dlp_release_source.dart';
 import 'adapters/downloads/io_drive_http_client.dart';
 import 'adapters/downloads/local_download_workspace.dart';
 import 'adapters/downloads/method_channel_media_tools.dart';
@@ -31,6 +33,7 @@ import 'services/download_queue.dart';
 import 'services/download_source_acquirer.dart';
 import 'services/google_drive_video_fetcher.dart';
 import 'services/playback_position_saver.dart';
+import 'services/yt_dlp_update_coordinator.dart';
 import 'services/media_tools_port.dart';
 
 const String argyDatabaseFileName = 'argy.db';
@@ -47,7 +50,12 @@ Future<void> main() async {
       stagingRoot: '${cache.path}/argy_staging',
       coversRoot: '${support.path}/covers',
     ),
-    tools: MethodChannelMediaTools(),
+    tools: MethodChannelMediaTools(
+      ytDlpRuns: YtDlpUpdateCoordinator(
+        source: GitHubYtDlpReleaseSource(),
+        installation: DeviceYtDlpInstallation(),
+      ),
+    ),
     attachMediaSession: _attachAndroidMediaSession,
     updates: UpdateController(
       currentVersion: argyMobileAppVersion,

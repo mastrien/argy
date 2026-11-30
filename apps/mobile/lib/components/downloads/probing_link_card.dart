@@ -33,8 +33,8 @@ class ProbingLinkCard extends StatelessWidget {
               style: secondary,
             ),
             Text(
-              'Na primeira vez pode demorar mais, enquanto o app prepara as '
-              'ferramentas.',
+              'Na primeira vez do dia pode demorar mais: o app prepara e '
+              'atualiza as ferramentas.',
               style: secondary,
             ),
           ],

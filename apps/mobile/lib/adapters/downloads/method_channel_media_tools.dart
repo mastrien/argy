@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
 import '../../domain/argy_error.dart';
 import '../../domain/downloads/media_tool_arguments.dart';
+import '../../domain/downloads/yt_dlp_diagnostics.dart';
 import '../../services/download_cancel_token.dart';
 import '../../services/media_tools_port.dart';
+import '../../services/yt_dlp_update_ports.dart';
+import 'media_tool_output_parsers.dart';
 
 const String mediaToolsChannelName = 'dev.argy.mobile/media_tools';
 const String mediaToolsProgressChannelName =
@@ -23,6 +25,7 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     MethodChannel? channel,
     EventChannel? progressChannel,
     int Function()? operationIds,
+    this._ytDlpRuns = const UnguardedYtDlpRuns(),
   }) : _channel = channel ?? const MethodChannel(mediaToolsChannelName),
        _progress =
            progressChannel ?? const EventChannel(mediaToolsProgressChannelName),
@@ -31,6 +34,7 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   final MethodChannel _channel;
   final EventChannel _progress;
   final int Function() _nextOperationId;
+  final YtDlpRunGuard _ytDlpRuns;
   final Map<int, ProgressCallback> _progressCallbacks = {};
   StreamSubscription<Object?>? _progressSubscription;
 
@@ -41,10 +45,7 @@ final class MethodChannelMediaTools implements MediaToolsPort {
 
   @override
   Future<List<ProbedMediaEntry>> probeYoutubeEntries(String url) async {
-    final output = await _run(
-      'runYtDlp',
-      buildYtDlpPlaylistProbeArguments(url),
-    );
+    final output = await _runYtDlp(buildYtDlpPlaylistProbeArguments(url));
     return parseYoutubeProbeOutput(output, fallbackUrl: url);
   }
 
@@ -55,8 +56,7 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     required ProgressCallback onProgress,
     required DownloadCancelToken cancelToken,
   }) async {
-    final output = await _run(
-      'runYtDlp',
+    final output = await _runYtDlp(
       [
         ...buildYtDlpTempVideoDownloadArguments(
           url,
@@ -110,6 +110,29 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     );
   }
 
+  Future<String> _runYtDlp(
+    List<String> arguments, {
+    ProgressCallback? onProgress,
+    DownloadCancelToken? cancelToken,
+  }) => _ytDlpRuns.run(cancelToken: cancelToken, () async {
+    Future<String> attempt(List<String> network) => _run(
+      'runYtDlp',
+      ['-v', ...network, ...arguments],
+      onProgress: onProgress,
+      cancelToken: cancelToken,
+    );
+
+    // Medido em aparelho: sem isto, cada requisição esperava ~160 s numa rede
+    // com IPv6 que não respondia, porque o Python tenta um endereço por vez.
+    try {
+      return await attempt(const ['--force-ipv4']);
+    } on ArgyToolExecutionError catch (failure) {
+      // Cancelado não repete: `_run` recusa iniciar com o token cancelado.
+      if (!isUnreachableNetworkFailure(failure.toolOutput)) rethrow;
+      return attempt(const []);
+    }
+  });
+
   Future<String> _run(
     String method,
     List<String> arguments, {
@@ -136,9 +159,7 @@ final class MethodChannelMediaTools implements MediaToolsPort {
       });
       return output ?? '';
     } on PlatformException catch (error) {
-      throw ArgyToolExecutionError(
-        'Falha em $method: ${error.message ?? error.code}',
-      );
+      throw _toolFailure(method, error.message ?? error.code);
     } finally {
       stopListening?.call();
       _progressCallbacks.remove(operationId);
@@ -173,114 +194,17 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   }
 }
 
-List<ProbedMediaEntry> parseYoutubeProbeOutput(
-  String output, {
-  required String fallbackUrl,
-}) {
-  final json = _decodeObject(output, 'sondagem do YouTube');
-  final entries = json['entries'];
-  if (entries is! List) {
-    return [_entryFrom(json, fallbackUrl)];
-  }
-  final parsed = [
-    for (final entry in entries)
-      if (entry is Map<String, Object?>) _entryFrom(entry, fallbackUrl),
-  ];
-  if (parsed.isEmpty) {
-    throw const ArgyToolExecutionError('A playlist não tem itens para baixar.');
-  }
-  return parsed;
-}
-
-ProbedMediaEntry _entryFrom(Map<String, Object?> json, String fallbackUrl) {
-  final id = json['id'];
-  final rawUrl = json['webpage_url'] ?? json['url'];
-  final url = rawUrl is String && rawUrl.startsWith('http')
-      ? rawUrl
-      : id is String
-      ? 'https://www.youtube.com/watch?v=$id'
-      : fallbackUrl;
-  final duration = json['duration'];
-  return ProbedMediaEntry(
-    url: url,
-    title: _stringOr(json['title'], 'Vídeo YouTube'),
-    author: _stringOr(json['uploader'] ?? json['channel'], 'YouTube'),
-    durationSeconds: duration is num ? duration.round() : 0,
-  );
-}
-
-DownloadedTempVideo parseYtDlpDownloadOutput(
-  String output,
-  String stagingDirectory,
-) {
-  final lastJsonLine = output
-      .split('\n')
-      .lastWhere((line) => line.trim().startsWith('{'), orElse: () => '');
-  final json = _decodeObject(lastJsonLine, 'download do YouTube');
-  final path = _finalFilePath(json);
-  if (path is! String || path.isEmpty) {
-    throw const ArgyToolExecutionError(
-      'O yt-dlp não informou o arquivo baixado.',
+ArgyToolExecutionError _toolFailure(String method, String output) {
+  if (method != 'runYtDlp') {
+    return ArgyToolExecutionError(
+      'Falha em $method: $output',
+      toolOutput: output,
     );
   }
-  final size = json['filesize'] ?? json['filesize_approx'];
-  final duration = json['duration'];
-  final basePath = path.substring(
-    0,
-    path.lastIndexOf('.') == -1 ? path.length : path.lastIndexOf('.'),
-  );
-  return DownloadedTempVideo(
-    videoPath: path,
-    bytes: size is num ? size.round() : 0,
-    title: _stringOr(json['title'], ''),
-    author: _stringOr(json['uploader'] ?? json['channel'], ''),
-    durationSeconds: duration is num ? duration.round() : 0,
-    coverJpgPath: '$basePath.jpg',
+  final report = summarizeYtDlpFailure(output);
+  return ArgyToolExecutionError(
+    'Falha em $method: ${report.summary}',
+    diagnostics: report.details,
+    toolOutput: output,
   );
 }
-
-// Com formatos separados (vídeo+áudio) o `_filename` é o de antes da mescla;
-// o arquivo final está em `requested_downloads[0].filepath`.
-Object? _finalFilePath(Map<String, Object?> json) {
-  final requested = json['requested_downloads'];
-  if (requested is List<Object?> && requested.isNotEmpty) {
-    final first = requested.first;
-    if (first is Map<String, Object?> && first['filepath'] is String) {
-      return first['filepath'];
-    }
-  }
-  return json['filepath'] ?? json['_filename'];
-}
-
-VideoInspection parseFfprobeOutput(String output) {
-  final json = _decodeObject(output, 'ffprobe');
-  final streams = json['streams'];
-  final hasVideo =
-      streams is List &&
-      streams.any((s) => s is Map && s['codec_type'] == 'video');
-  final format = json['format'];
-  final rawDuration = format is Map ? format['duration'] : null;
-  final duration = switch (rawDuration) {
-    final String text => double.tryParse(text) ?? 0,
-    final num number => number.toDouble(),
-    _ => 0.0,
-  };
-  return VideoInspection(
-    hasVideoStream: hasVideo,
-    durationSeconds: duration.round(),
-  );
-}
-
-Map<String, Object?> _decodeObject(String raw, String context) {
-  Object? decoded;
-  try {
-    decoded = jsonDecode(raw);
-  } on FormatException {
-    decoded = null;
-  }
-  if (decoded is Map<String, Object?>) return decoded;
-  throw ArgyToolExecutionError('Resposta inválida da $context.');
-}
-
-String _stringOr(Object? value, String fallback) =>
-    value is String && value.trim().isNotEmpty ? value.trim() : fallback;

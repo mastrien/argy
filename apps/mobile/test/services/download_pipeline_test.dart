@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_item.dart';
@@ -10,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/download_test_rig.dart';
 import '../support/fake_drive_http.dart';
 import '../support/fake_media_tools.dart';
+import '../support/wait_until.dart';
 
 void main() {
   late DownloadTestRig rig;
@@ -121,6 +125,53 @@ void main() {
         );
       },
     );
+
+    test(
+      'o diagnóstico da ferramenta vai para o histórico, não para o aviso',
+      () async {
+        rig = await DownloadTestRig.create();
+        rig.tools.downloadError = const ArgyToolExecutionError(
+          'Falha em runYtDlp: ERROR: 403',
+          diagnostics: ['WARNING: formatos ignorados', 'ERROR: 403'],
+        );
+        final job = await rig.insertQueuedJob();
+
+        await rig.pipeline.run(job, DownloadCancelToken());
+
+        final saved = await rig.jobs.getJob(job.id);
+        expect(saved.stage, DownloadJobStage.failed);
+        expect(saved.statusMessage, 'Falha em runYtDlp: ERROR: 403');
+        final messages = [
+          for (final event in await rig.jobs.listEvents(job.id)) event.message,
+        ];
+        expect(
+          messages,
+          contains('Diagnóstico:\nWARNING: formatos ignorados\nERROR: 403'),
+        );
+      },
+    );
+
+    test('cancelamento não registra diagnóstico do processo morto', () async {
+      rig = await DownloadTestRig.create();
+      final token = DownloadCancelToken();
+      rig.tools.downloadError = const ArgyToolExecutionError(
+        'morto',
+        diagnostics: ['ERROR: interrompido'],
+      );
+      rig.tools.ignoresCancellation = true;
+      rig.tools.downloadGate = Completer<void>();
+      final job = await rig.insertQueuedJob();
+      final run = rig.pipeline.run(job, token);
+      await waitUntil(() => rig.tools.downloadStarts.isNotEmpty);
+
+      token.cancel();
+      rig.tools.downloadGate!.complete();
+      await run;
+
+      expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.cancelled);
+      final events = await rig.jobs.listEvents(job.id);
+      expect(events.any((e) => e.message.startsWith('Diagnóstico')), isFalse);
+    });
 
     test('falha na conversão não deixa vídeo temporário nem mídia', () async {
       rig = await DownloadTestRig.create();
