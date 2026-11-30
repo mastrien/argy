@@ -1,7 +1,7 @@
 import 'download_cancel_token.dart';
 
-/// Falhas são lançadas como `ArgyUpdateError`. As implementações limitam o
-/// tempo de cada chamada e, ao desistir, param de gravar.
+/// Falhas são lançadas como `ArgyUpdateError`. Cada chamada tem prazo e, ao
+/// desistir, para de gravar.
 abstract interface class YtDlpReleaseSource {
   Future<String> fetchLatestChecksums();
 

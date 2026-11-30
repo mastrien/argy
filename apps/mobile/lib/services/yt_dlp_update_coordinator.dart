@@ -135,7 +135,9 @@ class YtDlpUpdateCoordinator implements YtDlpRunGuard {
 
   Future<void> _applyVerifiedUpdate(String stagedPath) async {
     try {
-      await _installation.replaceBinary(stagedPath);
+      // `Future.sync` adia até uma exceção síncrona: o `finally` só pode rodar
+      // depois de `_swap` estar atribuído, senão `_enter` gira para sempre.
+      await Future.sync(() => _installation.replaceBinary(stagedPath));
       await _installation.saveLastCheck(_clock());
     } on Object catch (error) {
       _lastFailureAt = _clock();

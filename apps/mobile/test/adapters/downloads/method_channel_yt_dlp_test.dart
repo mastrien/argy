@@ -123,6 +123,21 @@ void main() {
     expect(sent, hasLength(2));
   });
 
+  test('a causa da primeira tentativa continua no diagnóstico', () async {
+    answer((attempt) async => fail(attempt == 1 ? _unreachable : _forbidden));
+
+    await expectLater(
+      tools().probeYoutubeEntries('u'),
+      throwsA(
+        isA<ArgyToolExecutionError>().having(
+          (error) => error.diagnostics.first,
+          'primeiro diagnóstico',
+          'Com --force-ipv4: Falha em runYtDlp: $_unreachable',
+        ),
+      ),
+    );
+  });
+
   test('outras falhas não repetem e saem resumidas com diagnóstico', () async {
     answer((_) async => fail(_forbidden));
 

@@ -17,6 +17,7 @@ class FakeYtDlpInstallation implements YtDlpInstallation {
   Completer<void>? replaceGate;
   Object? replaceError;
   int replaceCount = 0;
+  bool throwsSynchronously = false;
 
   String get installedContent => files[fakeBinaryPath]!;
   set installedContent(String value) => files[fakeBinaryPath] = value;
@@ -28,7 +29,12 @@ class FakeYtDlpInstallation implements YtDlpInstallation {
   Future<String> sha256Of(String path) async => _hashOf(files[path]!);
 
   @override
-  Future<void> replaceBinary(String stagedPath) async {
+  Future<void> replaceBinary(String stagedPath) {
+    if (throwsSynchronously) throw StateError('troca síncrona');
+    return _replace(stagedPath);
+  }
+
+  Future<void> _replace(String stagedPath) async {
     await replaceGate?.future;
     if (replaceError case final Object error) throw error;
     replaceCount++;

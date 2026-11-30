@@ -66,6 +66,58 @@ void main() {
       expect(await release.fetchLatestChecksums(), 'redirecionado');
     });
 
+    test('quem começa em HTTPS não é levado para HTTP', () {
+      Uri uri(String raw) => Uri.parse(raw);
+      expect(
+        isAllowedReleaseRedirect(uri('https://a/x'), uri('https://b/y')),
+        isTrue,
+      );
+      expect(
+        isAllowedReleaseRedirect(uri('https://a/x'), uri('http://b/y')),
+        isFalse,
+      );
+      expect(
+        isAllowedReleaseRedirect(uri('http://a/x'), uri('http://a/y')),
+        isTrue,
+      );
+      expect(
+        isAllowedReleaseRedirect(uri('http://a/x'), uri('file:///etc/y')),
+        isFalse,
+      );
+    });
+
+    test('redirecionamento para outro esquema é recusado', () async {
+      final release = await source((request) {
+        request.response
+          ..statusCode = 302
+          ..headers.set('location', 'ftp://exemplo/sums')
+          ..close();
+      });
+
+      await expectLater(
+        release.fetchLatestChecksums(),
+        throwsA(
+          isA<ArgyUpdateError>().having(
+            (error) => error.message,
+            'message',
+            contains('inseguro'),
+          ),
+        ),
+      );
+    });
+
+    test('redirecionamento sem fim é interrompido', () async {
+      final release = await source((request) {
+        request.response.redirect(Uri.parse('/de-novo'));
+      });
+
+      await expectLater(
+        release.fetchLatestChecksums(),
+        throwsA(isA<ArgyUpdateError>()),
+      );
+      expect(requested, hasLength(6));
+    });
+
     test('status diferente de 200 é erro de atualização', () async {
       final release = await source((request) {
         request.response

@@ -129,7 +129,19 @@ final class MethodChannelMediaTools implements MediaToolsPort {
     } on ArgyToolExecutionError catch (failure) {
       // Cancelado não repete: `_run` recusa iniciar com o token cancelado.
       if (!isUnreachableNetworkFailure(failure.toolOutput)) rethrow;
-      return attempt(const []);
+      try {
+        return await attempt(const []);
+      } on ArgyToolExecutionError catch (retryFailure) {
+        // A causa da primeira tentativa não pode sumir do histórico.
+        throw ArgyToolExecutionError(
+          retryFailure.message,
+          toolOutput: retryFailure.toolOutput,
+          diagnostics: [
+            'Com --force-ipv4: ${failure.message}',
+            ...retryFailure.diagnostics,
+          ],
+        );
+      }
     }
   });
 

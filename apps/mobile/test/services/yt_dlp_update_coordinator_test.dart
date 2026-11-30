@@ -138,6 +138,36 @@ void main() {
     expect(await runOnce(subject), 'novo');
   });
 
+  test('com a troca pendente, o arquivo conferido não é reescrito', () async {
+    final subject = coordinator(maxWait: Duration.zero);
+    release.downloadGate = Completer<void>();
+    final longRun = Completer<void>();
+    final first = subject.run(() => longRun.future);
+    await pumpEventQueue();
+    release.downloadGate!.complete();
+    await pumpEventQueue();
+
+    // Outro download, se começasse agora, ficaria parado no meio do arquivo.
+    release.downloadGate = Completer<void>();
+    await runOnce(subject);
+    await pumpEventQueue();
+    expect(release.binaryDownloads, 1);
+
+    longRun.complete();
+    await first;
+    expect(await runOnce(subject), 'novo');
+  });
+
+  test('troca que lança de forma síncrona não prende o coordenador', () async {
+    installation.throwsSynchronously = true;
+
+    final result = await runOnce(
+      coordinator(),
+    ).timeout(const Duration(seconds: 2));
+
+    expect(result, 'antigo');
+  });
+
   test('nenhuma execução começa durante a troca', () async {
     installation.replaceGate = Completer<void>();
     final subject = coordinator();

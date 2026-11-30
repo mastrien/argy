@@ -65,12 +65,44 @@ void main() {
     });
   });
 
+  test('parâmetros sensíveis somem mesmo em URL curta ou relativa', () {
+    for (final line in [
+      'ERROR: https://host.example?ip=203.0.113.7&sig=abc',
+      'ERROR: https://x.example/s?key=SEGREDO',
+      'ERROR: url: /videoplayback?expire=17&ip=203.0.113.7&lsig=abc',
+      'ERROR: /videoplayback/ip/203.0.113.7/sig/abc',
+    ]) {
+      final summary = summarizeYtDlpFailure(line).summary;
+
+      for (final secret in ['203.0.113.7', 'abc', 'SEGREDO']) {
+        expect(summary, isNot(contains(secret)), reason: line);
+      }
+    }
+    expect(
+      summarizeYtDlpFailure('ERROR: https://youtube.com/watch?v=abc').summary,
+      contains('watch?v=abc'),
+    );
+  });
+
+  test('aviso de rede já superado não justifica largar o IPv4', () {
+    expect(
+      isUnreachableNetworkFailure(
+        'WARNING: <urlopen error [Errno 101] Network is unreachable>. '
+        'Retrying (1/3)...\n'
+        'ERROR: unable to download video data: HTTP Error 403: Forbidden',
+      ),
+      isFalse,
+    );
+    expect(isUnreachableNetworkFailure('Network is unreachable'), isFalse);
+  });
+
   test('só falha de rede inalcançável justifica largar o IPv4', () {
     for (final output in [
       'ERROR: [Errno 101] Network is unreachable',
       'ERROR: <urlopen error [Errno 113] No route to host>',
       'ERROR: Cannot assign requested address',
-      'ERROR: [Errno 7] No address associated with hostname',
+      'ERROR: [youtube] a: Unable to download webpage: No remote IPv4 '
+          'addresses available for connect. Can\'t use "0.0.0.0" as source address',
     ]) {
       expect(isUnreachableNetworkFailure(output), isTrue, reason: output);
     }
@@ -79,6 +111,7 @@ void main() {
       'ERROR: Requested format is not available',
       'ERROR: The read operation timed out',
       'ERROR: Video unavailable',
+      'ERROR: [Errno 7] No address associated with hostname',
     ]) {
       expect(isUnreachableNetworkFailure(output), isFalse, reason: output);
     }
