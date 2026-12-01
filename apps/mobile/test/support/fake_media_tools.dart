@@ -22,6 +22,8 @@ class FakeMediaTools implements MediaToolsPort {
   Object? downloadError;
   Object? convertError;
   Object? inspectError;
+  int inspectCalls = 0;
+  Completer<void>? convertGate;
   Completer<void>? downloadGate;
   Completer<void>? probeGate;
   Object? probeError;
@@ -94,6 +96,7 @@ class FakeMediaTools implements MediaToolsPort {
 
   @override
   Future<VideoInspection> inspectVideo(String videoPath) async {
+    inspectCalls++;
     if (inspectError case final Object error) throw error;
     return inspection;
   }
@@ -116,6 +119,7 @@ class FakeMediaTools implements MediaToolsPort {
     conversions.add(spec);
     conversionTokens.add(cancelToken);
     onConvertStart?.call();
+    await convertGate?.future;
     progressToReport.forEach(onProgress);
     _failIfKilled(cancelToken);
     if (convertError case final Object error) throw error;

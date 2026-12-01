@@ -180,6 +180,7 @@ DownloadQueue _buildDownloadQueue(
       workspace: workspace,
       recorder: recorder,
       store: retainedSources,
+      library: media,
     ),
     recorder: recorder,
     newId: newId,

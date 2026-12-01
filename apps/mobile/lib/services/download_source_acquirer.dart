@@ -115,12 +115,11 @@ class DownloadSourceAcquirer {
       cancelToken: token,
       onProgress: (percent) => _reportProgress(job.id, percent),
     );
-    if (token.isCancelled) throw DownloadCancelled(token.reason);
     switch (outcome) {
       case GoogleDriveRejectedNonVideo(:final reason):
-        throw DownloadCancelled(reason);
+        throw DownloadCancelled(token.isCancelled ? token.reason : reason);
       case GoogleDriveVideoDownloaded():
-        return _storeDriveVideo(job, tempPath, outcome);
+        return _storeDriveVideo(job, tempPath, outcome, token);
     }
   }
 
@@ -128,6 +127,7 @@ class DownloadSourceAcquirer {
     DownloadJob job,
     String tempPath,
     GoogleDriveVideoDownloaded downloaded,
+    DownloadCancelToken token,
   ) async {
     final scanNote = downloaded.confirmedVirusScan
         ? ' após confirmação de vírus'
@@ -147,6 +147,8 @@ class DownloadSourceAcquirer {
     );
     // Marcado antes da inspeção: se o ffprobe falhar, o vídeo continua útil.
     await _retained.remember(job.id, source);
+    // Só depois de marcado: cancelar não descarta um download completo.
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
     return _inspectDriveVideo(job.id, source);
   }
 

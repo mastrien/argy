@@ -94,6 +94,13 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
       );
 
   @override
+  Future<void> recordResultMedia(
+    String jobId,
+    String mediaId,
+    int nowEpochMs,
+  ) => _replace(jobId, mediaId: mediaId);
+
+  @override
   Future<void> reopenJob(String jobId, String message, int nowEpochMs) =>
       _replace(
         jobId,

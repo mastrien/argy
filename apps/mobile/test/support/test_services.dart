@@ -53,6 +53,7 @@ class TestServices {
         workspace: workspace,
         recorder: recorder,
         store: retainedSources,
+        library: this.library,
       ),
       recorder: recorder,
       newId: newId,

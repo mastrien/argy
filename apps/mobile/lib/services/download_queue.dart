@@ -142,6 +142,8 @@ class DownloadQueue {
 
   /// Repete um job que manteve o vídeo, sem baixar de novo.
   Future<void> retry(String jobId) => _changeRetained(jobId, () async {
+    // O estado final é gravado um instante antes de o job sair de `_running`.
+    if (_running.containsKey(jobId)) return;
     final job = await _retained.reopen(jobId);
     if (job == null) return;
     _waiting.add(job);
@@ -167,7 +169,7 @@ class DownloadQueue {
 
   Future<void> recoverInterruptedJobs() async {
     for (final job in await repository.listJobs()) {
-      if (!job.stage.isTerminal) await _retained.settleInterrupted(job.id);
+      await _retained.settleAtStartup(job);
     }
     _notify();
   }

@@ -52,6 +52,9 @@ class DownloadJobRecorder {
     );
   }
 
+  Future<void> mediaPending(String jobId, String mediaId) =>
+      _repository.recordResultMedia(jobId, mediaId, _clock());
+
   Future<void> tempVideoDeleted(String jobId) async {
     final now = _clock();
     await _repository.recordTempVideoDeleted(jobId, now);

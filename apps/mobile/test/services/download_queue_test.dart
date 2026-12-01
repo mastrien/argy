@@ -157,7 +157,7 @@ void main() {
   });
 
   test(
-    'recuperação marca jobs interrompidos como falha e apaga o temporário',
+    'recuperação marca jobs interrompidos como falha e apaga o parcial',
     () async {
       final running = await rig.insertQueuedJob(id: 'dl-run');
       await rig.recorder.enterStage(
@@ -166,13 +166,7 @@ void main() {
         40,
         'Baixando',
       );
-      await rig.recorder.tempVideoSaved(
-        running.id,
-        '/staging/dl-run/t.mp4',
-        10,
-        'salvo',
-      );
-      rig.workspace.simulateToolOutput('dl-run', 't.mp4', [1]);
+      rig.workspace.simulateToolOutput('dl-run', 't.mp4.part', [1]);
       await rig.insertQueuedJob(id: 'dl-queued');
       await rig.insertQueuedJob(id: 'dl-done');
       await rig.recorder.completed('dl-done', 'T', 'A', 'media-9');

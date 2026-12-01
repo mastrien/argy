@@ -64,7 +64,13 @@ ou um arquivo sem trilha de vídeo, é apagado. `RetainedSourceStore` marca o
 download completo com `retained_source.json` na própria pasta do job.
 
 Os temporários ficam no armazenamento interno do app, não no cache, para o
-Android não apagá-los. Vídeos mantidos ocupam espaço até serem apagados.
+Android não apagá-los, e ficam fora do backup automático. Vídeos mantidos ocupam
+espaço até serem apagados.
+
+O id da mídia é gravado no job antes de ela entrar na biblioteca: se o app
+morrer nesse intervalo, a abertura seguinte conclui o job em vez de oferecer uma
+repetição que a duplicaria. A abertura também apaga sobras que ficaram sem botão.
+Se a marca não puder ser gravada logo após o download, o vídeo não é mantido.
 
 ## Verificação
 

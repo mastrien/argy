@@ -46,6 +46,10 @@ abstract interface class DownloadJobRepositoryPort {
 
   Future<void> markCancelled(String jobId, String reason, int nowEpochMs);
 
+  /// Gravado antes de a mídia entrar na biblioteca, para um job interrompido
+  /// não ser repetido se ela já estiver lá.
+  Future<void> recordResultMedia(String jobId, String mediaId, int nowEpochMs);
+
   /// Volta o job à fila, sem o motivo do cancelamento anterior.
   Future<void> reopenJob(String jobId, String message, int nowEpochMs);
 

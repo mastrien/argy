@@ -79,6 +79,7 @@ class DownloadTestRig {
       workspace: workspace,
       recorder: recorder,
       store: retainedSources,
+      library: media,
     ),
     recorder: recorder,
     newId: newId,

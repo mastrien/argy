@@ -120,6 +120,7 @@ class DownloadPipeline {
     final persistentCover = coverPath == null
         ? null
         : await _workspace.persistCover(coverPath, mediaId);
+    await _recorder.mediaPending(job.id, mediaId);
     await _library.insertMediaItem(
       NewMediaItemRecord(
         id: mediaId,
