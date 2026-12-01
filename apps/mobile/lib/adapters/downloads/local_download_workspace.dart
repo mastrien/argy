@@ -18,23 +18,33 @@ final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   String stagingDirectoryFor(String jobId) => '$stagingRoot/$jobId';
 
   @override
-  Future<int> writeVideoStream(String path, Stream<List<int>> bytes) async {
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    final sink = file.openWrite();
-    var written = 0;
+  Future<int> writeVideoStream(
+    String path,
+    Stream<List<int>> bytes, {
+    bool append = false,
+  }) async {
     try {
-      await for (final chunk in bytes) {
-        sink.add(chunk);
-        written += chunk.length;
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      final sink = file.openWrite(
+        mode: append ? FileMode.append : FileMode.write,
+      );
+      var written = 0;
+      try {
+        await for (final chunk in bytes) {
+          sink.add(chunk);
+          written += chunk.length;
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
       }
-      await sink.flush();
+      return written;
+    } on FileSystemException catch (error) {
+      throw ArgyPersistenceError('Falha ao gravar o vídeo temporário: $error');
     } on IOException catch (error) {
-      throw ArgyNetworkError('Falha ao gravar o vídeo temporário: $error');
-    } finally {
-      await sink.close();
+      throw ArgyNetworkError('Falha ao receber o vídeo temporário: $error');
     }
-    return written;
   }
 
   @override

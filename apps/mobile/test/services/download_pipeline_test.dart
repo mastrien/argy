@@ -7,6 +7,7 @@ import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
 
 import 'package:argy/services/download_cancel_token.dart';
+import 'package:argy/services/drive_http_port.dart';
 import 'package:argy/services/media_tools_port.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -307,6 +308,43 @@ void main() {
         );
       },
     );
+
+    test('a retomada de uma queda aparece no histórico', () async {
+      rig = await DownloadTestRig.create(
+        driveResponses: [
+          DriveHttpResponse(
+            statusCode: 200,
+            contentType: 'video/mp4',
+            contentLength: mp4Header.length + 1,
+            body: Stream.value(mp4Header),
+          ),
+          DriveHttpResponse(
+            statusCode: 206,
+            contentRange: 'bytes 12-12/13',
+            body: Stream.value([1]),
+          ),
+        ],
+      );
+      final job = await rig.insertQueuedJob(
+        provider: MediaSourceProvider.googleDrive,
+        url: driveUrl,
+      );
+
+      await rig.pipeline.run(job, DownloadCancelToken());
+
+      final saved = await rig.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.completed);
+      expect(saved.tempVideoBytes, 13);
+      final messages = [
+        for (final event in await rig.jobs.listEvents(job.id)) event.message,
+      ];
+      expect(
+        messages,
+        contains(
+          'Conexão interrompida após 12 bytes. Tentativa 2 em andamento.',
+        ),
+      );
+    });
 
     test('ffprobe sem trilha de vídeo cancela e apaga o temporário', () async {
       rig = await DownloadTestRig.create(

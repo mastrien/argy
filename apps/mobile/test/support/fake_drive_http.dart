@@ -25,10 +25,12 @@ class FakeDriveHttp implements DriveHttpPort {
 
   final List<DriveHttpResponse> _responses;
   final List<Uri> requested = [];
+  final List<int> rangeStarts = [];
 
   @override
-  Future<DriveHttpResponse> get(Uri url) async {
+  Future<DriveHttpResponse> get(Uri url, {int rangeStart = 0}) async {
     requested.add(url);
+    rangeStarts.add(rangeStart);
     return _responses.removeAt(0);
   }
 

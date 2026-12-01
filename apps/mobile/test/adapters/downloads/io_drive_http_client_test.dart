@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:argy/adapters/downloads/io_drive_http_client.dart';
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/services/download_cancel_token.dart';
+import 'package:argy/services/google_drive_fetch_outcome.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -94,6 +96,96 @@ void main() {
       throwsA(isA<ArgyNetworkError>()),
     );
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  });
+
+  test('pede o trecho sem compressão e lê o Content-Range', () async {
+    final asked = <(String?, String?)>[];
+    _handler = (request) async {
+      asked.add((
+        request.headers.value('range'),
+        request.headers.value('accept-encoding'),
+      ));
+      if (request.uri.path == '/uc') {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set('location', '/final');
+      } else {
+        request.response
+          ..statusCode = HttpStatus.partialContent
+          ..headers.set('content-range', 'bytes 5-6/7')
+          ..add([5, 6]);
+      }
+      await request.response.close();
+    };
+    final client = IoDriveHttpClient();
+
+    final response = await client.get(_url('/uc'), rangeStart: 5);
+
+    expect(response.statusCode, 206);
+    expect(response.contentRange, 'bytes 5-6/7');
+    expect(await response.body.expand((chunk) => chunk).toList(), [5, 6]);
+    expect(asked, [('bytes=5-', 'identity'), ('bytes=5-', 'identity')]);
+
+    asked.clear();
+    await (await client.get(_url('/final'))).body.drain<void>();
+    expect(asked.single.$1, isNull);
+  });
+
+  test('servidor que não responde estoura o prazo como erro de rede', () async {
+    final release = Completer<void>();
+    addTearDown(release.complete);
+    _handler = (request) => release.future;
+
+    await expectLater(
+      IoDriveHttpClient(
+        null,
+        const Duration(milliseconds: 100),
+      ).get(_url('/uc')),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+  });
+
+  test('queda real no meio do corpo é retomada com Range', () async {
+    const total = 20;
+    final whole = [...mp4Header, 1, 2, 3, 4, 5, 6, 7, 8];
+    _handler = (request) async {
+      final range = request.headers.value('range');
+      if (range == null) {
+        // Promete 20 bytes, entrega 14 e derruba a conexão.
+        request.response
+          ..headers.contentType = ContentType('video', 'mp4')
+          ..contentLength = total;
+        final socket = await request.response.detachSocket();
+        socket.add(whole.sublist(0, 14));
+        await socket.flush();
+        socket.destroy();
+        return;
+      }
+      final from = int.parse(range.substring('bytes='.length).split('-').first);
+      request.response
+        ..statusCode = HttpStatus.partialContent
+        ..headers.contentType = ContentType('video', 'mp4')
+        ..headers.set('content-range', 'bytes $from-${total - 1}/$total')
+        ..add(whole.sublist(from));
+      await request.response.close();
+    };
+    final workspace = InMemoryDownloadWorkspace();
+
+    final outcome =
+        await GoogleDriveVideoFetcher(
+          IoDriveHttpClient.new,
+          workspace,
+          wait: (_) async {},
+        ).fetch(
+          _url('/uc?export=download&id=F'),
+          '/staging/j/v.mp4',
+          cancelToken: DownloadCancelToken(),
+          onProgress: (_) {},
+        );
+
+    expect((outcome as GoogleDriveVideoDownloaded).bytesWritten, total);
+    expect(workspace.files['/staging/j/v.mp4'], whole);
+    expect(_seen.length, greaterThan(1));
   });
 
   test('o fluxo completo do Drive contra um servidor HTTP real', () async {

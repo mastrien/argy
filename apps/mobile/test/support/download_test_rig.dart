@@ -54,7 +54,11 @@ class DownloadTestRig {
   late final DownloadPipeline pipeline = DownloadPipeline(
     acquirer: DownloadSourceAcquirer(
       tools: tools,
-      driveFetcher: GoogleDriveVideoFetcher(() => http, workspace),
+      driveFetcher: GoogleDriveVideoFetcher(
+        () => http,
+        workspace,
+        wait: (_) async {},
+      ),
       workspace: workspace,
       recorder: recorder,
       retained: retainedSources,

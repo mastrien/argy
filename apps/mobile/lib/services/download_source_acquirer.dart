@@ -10,6 +10,7 @@ import 'download_cancel_token.dart';
 import 'download_job_recorder.dart';
 import 'download_workspace_port.dart';
 import 'downloaded_source.dart';
+import 'google_drive_fetch_outcome.dart';
 import 'google_drive_video_fetcher.dart';
 import 'media_tools_port.dart';
 import 'retained_source_store.dart';
@@ -114,6 +115,11 @@ class DownloadSourceAcquirer {
       tempPath,
       cancelToken: token,
       onProgress: (percent) => _reportProgress(job.id, percent),
+      onRetry: (attempt, bytes) => _recorder.note(
+        job.id,
+        DownloadJobStage.downloadingTempVideo,
+        'Conexão interrompida após $bytes bytes. Tentativa $attempt em andamento.',
+      ),
     );
     switch (outcome) {
       case GoogleDriveRejectedNonVideo(:final reason):

@@ -96,6 +96,40 @@ void main() {
     );
   });
 
+  test('stream que cai deixa o parcial no disco e append continua', () async {
+    final path = '${workspace.stagingDirectoryFor('j4')}/v.mp4';
+    Stream<List<int>> dropped() async* {
+      yield [1, 2, 3];
+      throw const HttpException('Connection closed while receiving data');
+    }
+
+    await expectLater(
+      workspace.writeVideoStream(path, dropped()),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+    expect(File(path).readAsBytesSync(), [1, 2, 3]);
+
+    final appended = await workspace.writeVideoStream(
+      path,
+      Stream.value([4, 5]),
+      append: true,
+    );
+
+    expect(appended, 2);
+    expect(File(path).readAsBytesSync(), [1, 2, 3, 4, 5]);
+    await workspace.writeVideoStream(path, Stream.value([9]));
+    expect(File(path).readAsBytesSync(), [9]);
+  });
+
+  test('destino impossível é erro de disco, não de rede', () async {
+    final file = File('${root.path}/arquivo')..writeAsBytesSync([1]);
+
+    await expectLater(
+      workspace.writeVideoStream('${file.path}/v.mp4', Stream.value([1])),
+      throwsA(isA<ArgyPersistenceError>()),
+    );
+  });
+
   test('ensureDirectory cria a pasta de saída', () async {
     await workspace.ensureDirectory('${root.path}/Music/Argy');
 
