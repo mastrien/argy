@@ -123,37 +123,55 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
           ),
           title: Text(playlist.name),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: SmoothButton(
-            label: 'Adicionar músicas',
-            icon: Icons.playlist_add,
-            onPressed: () => _pickTracks(playlist),
+        Expanded(child: _buildOpenedTracks(playlist)),
+      ],
+    );
+  }
+
+  // O botão rola com as faixas: fixo, tomaria a altura delas em tela baixa.
+  Widget _buildOpenedTracks(PlaylistSummary playlist) {
+    final tracks = _controller.openedTracks;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SmoothButton(
+              label: 'Adicionar músicas',
+              icon: Icons.playlist_add,
+              isLoading: _controller.isAddingTracks,
+              onPressed: () => _pickTracks(playlist),
+            ),
           ),
         ),
-        Expanded(
-          child: _controller.openedTracks.isEmpty
-              ? const SectionEmptyStateMessage(
-                  message: 'Esta playlist ainda não tem faixas.',
-                )
-              : ListView(
-                  children: [
-                    for (final MediaItem track in _controller.openedTracks)
-                      MediaItemTile(
-                        item: track,
-                        onTap: () => widget.playback.playTracks(
-                          _controller.openedTracks,
-                          startTrackId: track.id,
-                          playlistId: playlist.id,
-                          playlistName: playlist.name,
-                        ),
-                        actions: const [MediaItemAction.removeFromPlaylist],
-                        onAction: (_) => _controller.removeTrack(track),
-                      ),
-                  ],
-                ),
-        ),
+        if (tracks.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: SectionEmptyStateMessage(
+              message: 'Esta playlist ainda não tem faixas.',
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: tracks.length,
+            itemBuilder: (context, index) =>
+                _buildOpenedTrack(playlist, tracks[index]),
+          ),
       ],
+    );
+  }
+
+  Widget _buildOpenedTrack(PlaylistSummary playlist, MediaItem track) {
+    return MediaItemTile(
+      item: track,
+      onTap: () => widget.playback.playTracks(
+        _controller.openedTracks,
+        startTrackId: track.id,
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+      ),
+      actions: const [MediaItemAction.removeFromPlaylist],
+      onAction: (_) => _controller.removeTrack(track),
     );
   }
 

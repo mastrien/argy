@@ -17,6 +17,9 @@ const List<SmoothTabItem<MediaCategory?>> _categoryTabs = [
   SmoothTabItem(id: MediaCategory.podcast, label: 'Podcasts'),
 ];
 
+/// Altura útil abaixo da qual o botão de confirmar sobe para a barra do topo.
+const double compactPickerHeight = 480;
+
 String describeTracksToAdd(int count) => switch (count) {
   0 => 'Adicionar',
   1 => 'Adicionar 1 faixa',
@@ -63,18 +66,52 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Adicionar a ${widget.playlistName}')),
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) => Column(
+    final isCompact = _isShortScreen(MediaQuery.of(context));
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(
+          title: Text('Adicionar a ${widget.playlistName}'),
+          actions: [if (isCompact) _buildCompactConfirm()],
+        ),
+        // Os filtros rolam com a lista: fixos, não sobraria altura para ela.
+        body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildFilters(),
-            Expanded(child: _buildTracks()),
-            _buildConfirm(),
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(child: _buildFilters()),
+                  _buildTracks(),
+                ],
+              ),
+            ),
+            if (!isCompact) _buildConfirm(),
           ],
         ),
+      ),
+    );
+  }
+
+  bool _isShortScreen(MediaQueryData media) =>
+      media.size.height - media.viewInsets.bottom - media.padding.top <
+      compactPickerHeight;
+
+  VoidCallback? get _confirm {
+    final selected = _controller.selectedIds;
+    return selected.isEmpty ? null : () => Navigator.pop(context, selected);
+  }
+
+  // Um ícone cabe em qualquer largura e tamanho de fonte.
+  Widget _buildCompactConfirm() {
+    final count = _controller.selectedIds.length;
+    return IconButton(
+      tooltip: describeTracksToAdd(count),
+      onPressed: _confirm,
+      icon: Badge(
+        isLabelVisible: count > 0,
+        label: Text('$count'),
+        child: const Icon(Icons.check),
       ),
     );
   }
@@ -115,31 +152,38 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
 
   Widget _buildTracks() {
     if (_controller.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return _fillRemaining(const Center(child: CircularProgressIndicator()));
     }
     if (_controller.errorMessage case final message?) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: SmoothAlert(
-          variant: SmoothAlertVariant.destructive,
-          title: 'Não foi possível listar a biblioteca',
-          description: message,
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SmoothAlert(
+            variant: SmoothAlertVariant.destructive,
+            title: 'Não foi possível listar a biblioteca',
+            description: message,
+          ),
         ),
       );
     }
     final tracks = _controller.visibleTracks;
     if (tracks.isEmpty) {
-      return SectionEmptyStateMessage(
-        message: _controller.hasNoTracks
-            ? 'Sua biblioteca está vazia.'
-            : 'Nenhum resultado para a busca.',
+      return _fillRemaining(
+        SectionEmptyStateMessage(
+          message: _controller.hasNoTracks
+              ? 'Sua biblioteca está vazia.'
+              : 'Nenhum resultado para a busca.',
+        ),
       );
     }
-    return ListView.builder(
+    return SliverList.builder(
       itemCount: tracks.length,
       itemBuilder: (context, index) => _buildTrack(tracks[index]),
     );
   }
+
+  Widget _fillRemaining(Widget child) =>
+      SliverFillRemaining(hasScrollBody: false, child: child);
 
   Widget _buildTrack(MediaItem item) {
     final isInPlaylist = _controller.isInPlaylist(item);
@@ -161,16 +205,13 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
   }
 
   Widget _buildConfirm() {
-    final selected = _controller.selectedIds;
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: SmoothButton(
-          label: describeTracksToAdd(selected.length),
-          onPressed: selected.isEmpty
-              ? null
-              : () => Navigator.pop(context, selected),
+          label: describeTracksToAdd(_controller.selectedIds.length),
+          onPressed: _confirm,
         ),
       ),
     );

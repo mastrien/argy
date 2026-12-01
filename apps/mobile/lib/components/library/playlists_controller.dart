@@ -29,11 +29,13 @@ class PlaylistsController extends ChangeNotifier with DisposeSafeNotifier {
   PlaylistSummary? _opened;
   List<MediaItem> _openedTracks = const [];
   String? _errorMessage;
+  bool _isAddingTracks = false;
 
   List<PlaylistSummary> get summaries => _summaries;
   PlaylistSummary? get opened => _opened;
   List<MediaItem> get openedTracks => _openedTracks;
   String? get errorMessage => _errorMessage;
+  bool get isAddingTracks => _isAddingTracks;
 
   Future<void> load() => _run(_reloadSummaries);
 
@@ -53,20 +55,25 @@ class PlaylistsController extends ChangeNotifier with DisposeSafeNotifier {
     _opened = playlist;
   });
 
-  Future<void> addTracks(String playlistId, List<String> mediaIds) =>
-      _run(() async {
+  Future<void> addTracks(String playlistId, List<String> mediaIds) async {
+    _isAddingTracks = true;
+    notifyListeners();
+    await _run(() async {
+      try {
         await _playlists.addTracksToPlaylist(playlistId, mediaIds);
-        if (_opened?.id == playlistId) {
-          _openedTracks = await _playlists.listPlaylistTracks(playlistId);
-        }
+        await _reloadOpenedTracks(playlistId);
         await _reloadSummaries();
-      });
+      } finally {
+        _isAddingTracks = false;
+      }
+    });
+  }
 
   Future<void> removeTrack(MediaItem item) => _run(() async {
     final current = _opened;
     if (current == null) return;
     await _playlists.removeTrackFromPlaylist(current.id, item.id);
-    _openedTracks = await _playlists.listPlaylistTracks(current.id);
+    await _reloadOpenedTracks(current.id);
     await _reloadSummaries();
   });
 
@@ -78,6 +85,12 @@ class PlaylistsController extends ChangeNotifier with DisposeSafeNotifier {
   void _closeOpened() {
     _opened = null;
     _openedTracks = const [];
+  }
+
+  // A playlist aberta pode ter mudado durante a leitura.
+  Future<void> _reloadOpenedTracks(String playlistId) async {
+    final tracks = await _playlists.listPlaylistTracks(playlistId);
+    if (_opened?.id == playlistId) _openedTracks = tracks;
   }
 
   Future<void> _reloadSummaries() async {
