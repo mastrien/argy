@@ -22,6 +22,23 @@ componentes ficam em `lib/components/smoothui/`.
 
 Tema e cor de destaque são gravados com `shared_preferences`.
 
+## yt-dlp
+
+O YouTube muda com frequência e o yt-dlp embutido no APK envelhece. No máximo
+uma vez a cada 24 h, `YtDlpUpdateCoordinator` compara o instalado com o
+`SHA2-256SUMS` da release estável oficial, baixa a nova versão num arquivo à
+parte, confere o SHA-256 e só troca o arquivo quando nenhum yt-dlp está rodando.
+Falha na consulta, no download, na conferência ou na troca mantém a versão
+instalada. Não há retorno automático: uma release íntegra, mas incompatível com o
+Python ou o QuickJS do APK, seria instalada.
+
+O checksum vem da mesma release que o binário: protege contra download
+corrompido ou incompleto, não contra uma release comprometida (a assinatura GPG
+não é verificada).
+
+As chamadas usam `--force-ipv4`, com nova tentativa sem ele quando a rede IPv4
+é inalcançável.
+
 ## Verificação
 
 ```sh

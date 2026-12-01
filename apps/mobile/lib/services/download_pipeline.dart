@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../domain/argy_error.dart';
 import '../domain/downloads/audio_output_path.dart';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
@@ -54,8 +55,22 @@ class DownloadPipeline {
       terminalMessage = token.isCancelled
           ? token.reason
           : describeUnexpectedFailure(error);
+      if (!cancelled) await _recordDiagnostics(job.id, error);
     }
     await _finish(job.id, completedMedia, terminalMessage, cancelled);
+  }
+
+  Future<void> _recordDiagnostics(String jobId, Object error) async {
+    if (error is! ArgyToolExecutionError || error.diagnostics.isEmpty) return;
+    try {
+      await _recorder.note(
+        jobId,
+        DownloadJobStage.failed,
+        'Diagnóstico:\n${error.diagnostics.join('\n')}',
+      );
+    } on ArgyError {
+      return;
+    }
   }
 
   // Falha de banco aqui não pode escapar para a fila; a recuperação na

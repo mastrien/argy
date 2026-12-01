@@ -26,7 +26,6 @@ class AudioConversionSpec {
 List<String> buildYtDlpPlaylistProbeArguments(String url) => [
   '--dump-single-json',
   '--flat-playlist',
-  '--no-warnings',
   url,
 ];
 
@@ -35,7 +34,6 @@ List<String> buildYtDlpTempVideoDownloadArguments(
   String outputTemplate,
 ) => [
   '--no-playlist',
-  '--no-warnings',
   '-f',
   // Só o áudio: baixar o vídeo gastaria dados e tempo para ser descartado.
   'ba/b',

@@ -20,7 +20,17 @@ final class ArgyNotFoundError extends ArgyError {
 }
 
 final class ArgyToolExecutionError extends ArgyError {
-  const ArgyToolExecutionError(super.message);
+  const ArgyToolExecutionError(
+    super.message, {
+    this.diagnostics = const [],
+    this.toolOutput = '',
+  });
+
+  /// Linhas da ferramenta para o histórico; longas demais para o aviso.
+  final List<String> diagnostics;
+
+  /// Saída de erro crua, só para decidir o que fazer; nunca vai para a tela.
+  final String toolOutput;
 }
 
 final class ArgyNetworkError extends ArgyError {

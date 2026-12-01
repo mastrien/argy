@@ -45,12 +45,28 @@ class NativeMediaToolsBridge private constructor(
             result.success(null)
             return
         }
+        if (call.method == "ytDlpPath") {
+            executor.execute { resolveYtDlpPath(result) }
+            return
+        }
         val arguments = call.argument<List<String>>("arguments")
         if (operationId == null || arguments == null) {
             result.error("invalid_arguments", "operationId e arguments são obrigatórios.", null)
             return
         }
         executor.execute { runOperation(call.method, operationId, arguments, result) }
+    }
+
+    // Quem troca o arquivo é o Dart; aqui só se garante que ele já foi extraído.
+    private fun resolveYtDlpPath(result: MethodChannel.Result) {
+        try {
+            ensureInitialized()
+            val binary = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+            if (!binary.isFile) throw IllegalStateException("yt-dlp ausente em ${binary.path}")
+            postSuccess(result, binary.absolutePath)
+        } catch (error: Exception) {
+            postError(result, "tool_failed", error.message ?: error.javaClass.simpleName)
+        }
     }
 
     private fun runOperation(
