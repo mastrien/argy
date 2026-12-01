@@ -173,7 +173,7 @@ void main() {
       expect(events.any((e) => e.message.startsWith('Diagnóstico')), isFalse);
     });
 
-    test('falha na conversão não deixa vídeo temporário nem mídia', () async {
+    test('falha na conversão mantém o vídeo e não cria mídia', () async {
       rig = await DownloadTestRig.create();
       rig.tools.convertError = toolFailure('ffmpeg falhou');
       final job = await rig.insertQueuedJob();
@@ -181,7 +181,7 @@ void main() {
       await rig.pipeline.run(job, DownloadCancelToken());
 
       expect((await rig.jobs.getJob(job.id)).stage, DownloadJobStage.failed);
-      expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+      expect(await rig.workspace.stagingDirectoryExists(job.id), isTrue);
       expect(
         await rig.media.listMediaItems(const MediaLibraryFilter()),
         isEmpty,

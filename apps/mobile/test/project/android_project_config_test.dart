@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:argy/domain/appearance/argy_base_color_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +37,54 @@ void main() {
       );
       expect(manifest, matches(declaration), reason: permission);
     }
+  });
+
+  test('o vídeo mantido fica fora do backup automático', () {
+    expect(manifest, contains('android:fullBackupContent="@xml/backup_rules"'));
+    expect(
+      manifest,
+      contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+    );
+    const exclusion = '<exclude domain="file" path="argy_staging/" />';
+    const resources = 'android/app/src/main/res/xml';
+    expect(
+      exclusion
+          .allMatches(readXmlWithoutComments('$resources/backup_rules.xml'))
+          .length,
+      1,
+    );
+    expect(
+      exclusion
+          .allMatches(
+            readXmlWithoutComments('$resources/data_extraction_rules.xml'),
+          )
+          .length,
+      2,
+    );
+  });
+
+  test('a abertura apaga o temporário antigo do cache', () {
+    final entrypoint = removeWholeLineDartComments(
+      File('lib/main.dart').readAsStringSync(),
+    );
+
+    expect(
+      entrypoint,
+      contains(
+        "await discardLegacyStaging('${r'${cache.path}'}/argy_staging');",
+      ),
+    );
+  });
+
+  test('o vídeo mantido fica fora do cache do Android', () {
+    final entrypoint = removeWholeLineDartComments(
+      File('lib/main.dart').readAsStringSync(),
+    );
+
+    expect(
+      entrypoint,
+      contains("stagingRoot: '${r'${support.path}'}/argy_staging'"),
+    );
   });
 
   test('escrita em armazenamento externo fica restrita até a API 28', () {

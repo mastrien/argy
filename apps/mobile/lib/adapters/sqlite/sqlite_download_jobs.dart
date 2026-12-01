@@ -161,6 +161,26 @@ final class SqliteDownloadJobs implements DownloadJobRepositoryPort {
       });
 
   @override
+  Future<void> recordResultMedia(
+    String jobId,
+    String mediaId,
+    int nowEpochMs,
+  ) => _update(jobId, {
+    'result_media_id': mediaId,
+    'updated_at_epoch_ms': nowEpochMs,
+  });
+
+  @override
+  Future<void> reopenJob(String jobId, String message, int nowEpochMs) =>
+      _update(jobId, {
+        'stage': DownloadJobStage.queued.storedValue,
+        'progress_percent': 0,
+        'status_message': message,
+        'cancellation_reason': null,
+        'updated_at_epoch_ms': nowEpochMs,
+      });
+
+  @override
   Future<void> appendEvent(
     String jobId,
     DownloadJobStage stage,

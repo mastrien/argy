@@ -14,6 +14,8 @@ class DownloadJobCard extends StatelessWidget {
     required this.isExpanded,
     required this.onToggleHistory,
     required this.onCancel,
+    required this.onRetry,
+    required this.onDiscardVideo,
     super.key,
   });
 
@@ -22,6 +24,8 @@ class DownloadJobCard extends StatelessWidget {
   final bool isExpanded;
   final VoidCallback onToggleHistory;
   final VoidCallback onCancel;
+  final VoidCallback onRetry;
+  final VoidCallback onDiscardVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -100,16 +104,30 @@ class DownloadJobCard extends StatelessWidget {
   }
 
   Widget _buildActions() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        if (!job.stage.isTerminal)
-          TextButton(onPressed: onCancel, child: const Text('Cancelar')),
-        TextButton(
-          onPressed: onToggleHistory,
-          child: Text(isExpanded ? 'Ocultar histórico' : 'Ver histórico'),
-        ),
-      ],
+    // Quebra de linha: três botões não cabem lado a lado em telas estreitas.
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        children: [
+          if (!job.stage.isTerminal)
+            TextButton(onPressed: onCancel, child: const Text('Cancelar')),
+          if (job.hasRetainedVideo) ...[
+            TextButton(
+              onPressed: onDiscardVideo,
+              child: const Text('Apagar vídeo'),
+            ),
+            TextButton(
+              onPressed: onRetry,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+          TextButton(
+            onPressed: onToggleHistory,
+            child: Text(isExpanded ? 'Ocultar histórico' : 'Ver histórico'),
+          ),
+        ],
+      ),
     );
   }
 

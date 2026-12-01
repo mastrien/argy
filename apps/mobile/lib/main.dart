@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -38,6 +40,8 @@ import 'services/google_drive_video_fetcher.dart';
 import 'services/playback_position_saver.dart';
 import 'services/yt_dlp_update_coordinator.dart';
 import 'services/media_tools_port.dart';
+import 'services/retained_downloads.dart';
+import 'services/retained_source_store.dart';
 
 const String argyDatabaseFileName = 'argy.db';
 
@@ -46,11 +50,13 @@ Future<void> main() async {
   final databasesPath = await getDatabasesPath();
   final cache = await getTemporaryDirectory();
   final support = await getApplicationSupportDirectory();
+  await discardLegacyStaging('${cache.path}/argy_staging');
   await bootstrapArgyApp(
     databaseFactory,
     '$databasesPath/$argyDatabaseFileName',
     workspace: LocalDownloadWorkspace(
-      stagingRoot: '${cache.path}/argy_staging',
+      // Fora do cache: o Android não pode apagar um vídeo mantido.
+      stagingRoot: '${support.path}/argy_staging',
       coversRoot: '${support.path}/covers',
     ),
     tools: MethodChannelMediaTools(
@@ -71,6 +77,15 @@ Future<void> main() async {
       installer: MethodChannelApkInstaller(),
     ),
   );
+}
+
+// A v0.1.0 guardava os temporários no cache; o que ficou lá não é retomável.
+Future<void> discardLegacyStaging(String path) async {
+  try {
+    await Directory(path).delete(recursive: true);
+  } on FileSystemException {
+    return;
+  }
 }
 
 Future<void> bootstrapArgyApp(
@@ -137,18 +152,21 @@ DownloadQueue _buildDownloadQueue(
   var sequence = 0;
   String newId(String prefix) => '$prefix-${clock()}-${++sequence}';
   final recorder = DownloadJobRecorder(repository, clock);
+  final retainedSources = RetainedSourceStore(workspace);
   final pipeline = DownloadPipeline(
     acquirer: DownloadSourceAcquirer(
       tools: tools,
       driveFetcher: GoogleDriveVideoFetcher(IoDriveHttpClient.new, workspace),
       workspace: workspace,
       recorder: recorder,
+      retained: retainedSources,
     ),
     tools: tools,
     workspace: workspace,
     library: media,
     settings: settings,
     recorder: recorder,
+    retained: retainedSources,
     newId: newId,
     clock: clock,
   );
@@ -157,7 +175,13 @@ DownloadQueue _buildDownloadQueue(
     tools: tools,
     settings: settings,
     pipeline: pipeline,
-    workspace: workspace,
+    retained: RetainedDownloads(
+      repository: repository,
+      workspace: workspace,
+      recorder: recorder,
+      store: retainedSources,
+      library: media,
+    ),
     recorder: recorder,
     newId: newId,
     clock: clock,

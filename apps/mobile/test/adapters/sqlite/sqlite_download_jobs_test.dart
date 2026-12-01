@@ -54,6 +54,23 @@ void main() {
     },
   );
 
+  test('reabrir volta à fila e limpa o motivo do cancelamento', () async {
+    await rig.insertQueuedJob(id: 'a');
+    await jobs.updateProgress('a', 80, 1);
+    await jobs.recordTempVideo('a', '/s/t.mp4', 9, 2);
+    await jobs.markCancelled('a', 'pelo usuário', 3);
+
+    await jobs.reopenJob('a', 'de novo', 4);
+
+    final reopened = await jobs.getJob('a');
+    expect(reopened.stage, DownloadJobStage.queued);
+    expect(reopened.progressPercent, 0);
+    expect(reopened.statusMessage, 'de novo');
+    expect(reopened.cancellationReason, isNull);
+    expect(reopened.tempVideoPath, '/s/t.mp4');
+    expect(reopened.updatedAtEpochMs, 4);
+  });
+
   test('cancelamento grava o motivo e falha grava a mensagem', () async {
     await rig.insertQueuedJob(id: 'a');
     await rig.insertQueuedJob(id: 'b');

@@ -108,6 +108,8 @@ class _DownloadsSectionState extends State<DownloadsSection> {
             isExpanded: _controller.isExpanded(job.id),
             onToggleHistory: () => _controller.toggleHistory(job),
             onCancel: () => _controller.cancel(job),
+            onRetry: () => _controller.retry(job),
+            onDiscardVideo: () => _controller.discardVideo(job),
           ),
       ],
     );

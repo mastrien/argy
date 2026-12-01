@@ -35,7 +35,7 @@ void main() {
     });
 
     test(
-      'cancelar durante a conversão para no próximo progresso e limpa',
+      'cancelar durante a conversão para no próximo progresso e mantém o vídeo',
       () async {
         rig = await DownloadTestRig.create();
         final token = DownloadCancelToken();
@@ -46,7 +46,8 @@ void main() {
 
         final saved = await rig.jobs.getJob(job.id);
         expect(saved.stage, DownloadJobStage.cancelled);
-        expect(saved.tempVideoDeleted, isTrue);
+        expect(saved.hasRetainedVideo, isTrue);
+        expect(await rig.workspace.stagingDirectoryExists(job.id), isTrue);
         expect(
           await rig.media.listMediaItems(const MediaLibraryFilter()),
           isEmpty,
@@ -72,7 +73,7 @@ void main() {
           await rig.media.listMediaItems(const MediaLibraryFilter()),
           isEmpty,
         );
-        expect(await rig.workspace.stagingDirectoryExists(job.id), isFalse);
+        expect(await rig.workspace.stagingDirectoryExists(job.id), isTrue);
       },
     );
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Até o Android 11. Vídeos temporários mantidos estourariam a cota de backup
+     de 25 MB e suspenderiam o backup do app inteiro, inclusive do banco. -->
+<full-backup-content>
+    <exclude domain="file" path="argy_staging/" />
+</full-backup-content>

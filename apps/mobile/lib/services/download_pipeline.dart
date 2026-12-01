@@ -14,6 +14,8 @@ import 'download_workspace_port.dart';
 import 'downloaded_source.dart';
 import 'media_library_port.dart';
 import 'media_tools_port.dart';
+import 'retained_downloads.dart';
+import 'retained_source_store.dart';
 
 typedef IdFactory = String Function(String prefix);
 
@@ -25,6 +27,7 @@ class DownloadPipeline {
     required this._library,
     required this._settings,
     required this._recorder,
+    required this._retained,
     required this._newId,
     required this._clock,
   });
@@ -35,11 +38,13 @@ class DownloadPipeline {
   final MediaLibraryPort _library;
   final AppSettingsPort _settings;
   final DownloadJobRecorder _recorder;
+  final RetainedSourceStore _retained;
   final IdFactory _newId;
   final EpochMsClock _clock;
 
-  /// Nunca lança: todo desfecho vira estado terminal gravado no job. A limpeza
-  /// do temporário acontece sempre antes do estado terminal.
+  /// Nunca lança: todo desfecho vira estado terminal gravado no job. O destino
+  /// do temporário é resolvido antes do estado terminal: some no sucesso e fica
+  /// só se o download estava completo.
   Future<void> run(DownloadJob job, DownloadCancelToken token) async {
     ({String title, String author, String mediaId})? completedMedia;
     String? terminalMessage;
@@ -82,7 +87,7 @@ class DownloadPipeline {
     bool cancelled,
   ) async {
     try {
-      await _cleanupTemporaryVideo(jobId);
+      await _settleTemporaryVideo(jobId, succeeded: media != null);
     } on Object {
       // O estado terminal abaixo precisa ser gravado mesmo assim.
     }
@@ -115,6 +120,7 @@ class DownloadPipeline {
     final persistentCover = coverPath == null
         ? null
         : await _workspace.persistCover(coverPath, mediaId);
+    await _recorder.mediaPending(job.id, mediaId);
     await _library.insertMediaItem(
       NewMediaItemRecord(
         id: mediaId,
@@ -177,6 +183,20 @@ class DownloadPipeline {
       cancelToken: token,
     );
     return output;
+  }
+
+  Future<void> _settleTemporaryVideo(
+    String jobId, {
+    required bool succeeded,
+  }) async {
+    if (!succeeded && await _retained.recall(jobId) != null) {
+      return _recorder.note(
+        jobId,
+        DownloadJobStage.cleaningTempVideo,
+        '$retainedVideoNote Use "Tentar novamente" ou "Apagar vídeo".',
+      );
+    }
+    await _cleanupTemporaryVideo(jobId);
   }
 
   Future<void> _cleanupTemporaryVideo(String jobId) async {

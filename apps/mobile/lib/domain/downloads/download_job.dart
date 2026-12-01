@@ -43,6 +43,13 @@ final class DownloadJob {
   final String? resultMediaId;
   final int createdAtEpochMs;
   final int updatedAtEpochMs;
+
+  /// Falhou ou foi cancelado com o vídeo baixado ainda no disco.
+  bool get hasRetainedVideo =>
+      (stage == DownloadJobStage.failed ||
+          stage == DownloadJobStage.cancelled) &&
+      tempVideoPath != null &&
+      !tempVideoDeleted;
 }
 
 final class DownloadAuditEvent {

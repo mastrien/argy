@@ -13,12 +13,10 @@ import 'download_job_recorder.dart';
 import 'download_job_repository_port.dart';
 import 'download_pipeline.dart';
 import 'download_source_acquirer.dart';
-import 'download_workspace_port.dart';
 import 'media_tools_port.dart';
+import 'retained_downloads.dart';
 
 const int maxConcurrentDownloadJobs = 2;
-const String interruptedJobMessage =
-    'Interrompido: o aplicativo foi fechado durante o processamento.';
 
 class DownloadQueue {
   DownloadQueue({
@@ -26,7 +24,7 @@ class DownloadQueue {
     required this._tools,
     required this._settings,
     required this._pipeline,
-    required this._workspace,
+    required this._retained,
     required this._recorder,
     required this._newId,
     required this._clock,
@@ -38,7 +36,7 @@ class DownloadQueue {
   final MediaToolsPort _tools;
   final AppSettingsPort _settings;
   final DownloadPipeline _pipeline;
-  final DownloadWorkspacePort _workspace;
+  final RetainedDownloads _retained;
   final DownloadJobRecorder _recorder;
   final IdFactory _newId;
   final EpochMsClock _clock;
@@ -47,6 +45,7 @@ class DownloadQueue {
   final List<String> _probingLinks = [];
   final List<LinkSubmissionFailure> _failedLinks = [];
   final Map<String, DownloadCancelToken> _running = {};
+  final Set<String> _changingRetained = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   final List<Future<void>> _inFlight = [];
 
@@ -141,16 +140,36 @@ class DownloadQueue {
     _notify();
   }
 
-  /// Jobs que ficaram em andamento quando o app foi fechado não têm mais quem
-  /// os execute: o temporário é apagado e o job vira falha explicada.
+  /// Repete um job que manteve o vídeo, sem baixar de novo.
+  Future<void> retry(String jobId) => _changeRetained(jobId, () async {
+    // O estado final é gravado um instante antes de o job sair de `_running`.
+    if (_running.containsKey(jobId)) return;
+    final job = await _retained.reopen(jobId);
+    if (job == null) return;
+    _waiting.add(job);
+    _startWaitingJobs();
+  });
+
+  Future<void> discardRetainedVideo(String jobId) =>
+      _changeRetained(jobId, () => _retained.discard(jobId));
+
+  // Um toque repetido, ou "apagar" durante o "tentar novamente", é ignorado.
+  Future<void> _changeRetained(
+    String jobId,
+    Future<void> Function() action,
+  ) async {
+    if (!_changingRetained.add(jobId)) return;
+    try {
+      await action();
+    } finally {
+      _changingRetained.remove(jobId);
+      _notify();
+    }
+  }
+
   Future<void> recoverInterruptedJobs() async {
     for (final job in await repository.listJobs()) {
-      if (job.stage.isTerminal) continue;
-      if (await _workspace.stagingDirectoryExists(job.id)) {
-        await _workspace.deleteStagingDirectory(job.id);
-        await _recorder.tempVideoDeleted(job.id);
-      }
-      await _recorder.failed(job.id, interruptedJobMessage);
+      await _retained.settleAtStartup(job);
     }
     _notify();
   }

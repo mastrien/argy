@@ -11,6 +11,8 @@ import 'package:argy/services/download_queue.dart';
 import 'package:argy/services/download_source_acquirer.dart';
 import 'package:argy/services/drive_http_port.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
+import 'package:argy/services/retained_downloads.dart';
+import 'package:argy/services/retained_source_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_drive_http.dart';
@@ -45,18 +47,24 @@ class DownloadTestRig {
 
   late final DownloadJobRecorder recorder = DownloadJobRecorder(jobs, tick);
 
+  late final RetainedSourceStore retainedSources = RetainedSourceStore(
+    workspace,
+  );
+
   late final DownloadPipeline pipeline = DownloadPipeline(
     acquirer: DownloadSourceAcquirer(
       tools: tools,
       driveFetcher: GoogleDriveVideoFetcher(() => http, workspace),
       workspace: workspace,
       recorder: recorder,
+      retained: retainedSources,
     ),
     tools: tools,
     workspace: workspace,
     library: media,
     settings: settings,
     recorder: recorder,
+    retained: retainedSources,
     newId: newId,
     clock: tick,
   );
@@ -66,7 +74,13 @@ class DownloadTestRig {
     tools: tools,
     settings: settings,
     pipeline: pipeline,
-    workspace: workspace,
+    retained: RetainedDownloads(
+      repository: jobs,
+      workspace: workspace,
+      recorder: recorder,
+      store: retainedSources,
+      library: media,
+    ),
     recorder: recorder,
     newId: newId,
     clock: tick,

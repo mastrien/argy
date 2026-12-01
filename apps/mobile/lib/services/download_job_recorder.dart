@@ -52,6 +52,9 @@ class DownloadJobRecorder {
     );
   }
 
+  Future<void> mediaPending(String jobId, String mediaId) =>
+      _repository.recordResultMedia(jobId, mediaId, _clock());
+
   Future<void> tempVideoDeleted(String jobId) async {
     final now = _clock();
     await _repository.recordTempVideoDeleted(jobId, now);
@@ -83,6 +86,12 @@ class DownloadJobRecorder {
     final now = _clock();
     await _repository.markFailed(jobId, message, now);
     await _repository.appendEvent(jobId, DownloadJobStage.failed, message, now);
+  }
+
+  Future<void> reopened(String jobId, String message) async {
+    final now = _clock();
+    await _repository.reopenJob(jobId, message, now);
+    await _repository.appendEvent(jobId, DownloadJobStage.queued, message, now);
   }
 
   Future<void> cancelled(String jobId, String reason) async {

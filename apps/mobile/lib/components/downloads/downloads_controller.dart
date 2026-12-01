@@ -61,6 +61,11 @@ class DownloadsController extends ChangeNotifier with DisposeSafeNotifier {
 
   Future<void> cancel(DownloadJob job) => _guard(() => _queue.cancel(job.id));
 
+  Future<void> retry(DownloadJob job) => _guard(() => _queue.retry(job.id));
+
+  Future<void> discardVideo(DownloadJob job) =>
+      _guard(() => _queue.discardRetainedVideo(job.id));
+
   Future<void> toggleHistory(DownloadJob job) => _guard(() async {
     if (_expanded.remove(job.id)) return;
     _expanded.add(job.id);

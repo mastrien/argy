@@ -12,6 +12,7 @@ import 'download_workspace_port.dart';
 import 'downloaded_source.dart';
 import 'google_drive_video_fetcher.dart';
 import 'media_tools_port.dart';
+import 'retained_source_store.dart';
 
 const String driveBaseUrl = 'https://drive.google.com';
 
@@ -23,6 +24,7 @@ class DownloadSourceAcquirer {
     required this._driveFetcher,
     required this._workspace,
     required this._recorder,
+    required this._retained,
     this._driveBase = driveBaseUrl,
   });
 
@@ -30,15 +32,35 @@ class DownloadSourceAcquirer {
   final GoogleDriveVideoFetcher _driveFetcher;
   final DownloadWorkspacePort _workspace;
   final DownloadJobRecorder _recorder;
+  final RetainedSourceStore _retained;
   final String _driveBase;
 
   Future<DownloadedSource> acquire(
     DownloadJob job,
     DownloadCancelToken token,
-  ) => switch (job.sourceProvider) {
-    MediaSourceProvider.youtube => _acquireYoutube(job, token),
-    MediaSourceProvider.googleDrive => _acquireDrive(job, token),
-  };
+  ) async {
+    final kept = await _retained.recall(job.id);
+    if (kept != null) return _reuse(job, kept);
+    return switch (job.sourceProvider) {
+      MediaSourceProvider.youtube => _acquireYoutube(job, token),
+      MediaSourceProvider.googleDrive => _acquireDrive(job, token),
+    };
+  }
+
+  Future<DownloadedSource> _reuse(
+    DownloadJob job,
+    DownloadedSource kept,
+  ) async {
+    await _recorder.note(
+      job.id,
+      DownloadJobStage.downloadingTempVideo,
+      'Reaproveitando o vídeo temporário já baixado.',
+    );
+    // A falha anterior pode ter sido justamente na inspeção.
+    return job.sourceProvider == MediaSourceProvider.googleDrive
+        ? _inspectDriveVideo(job.id, kept)
+        : kept;
+  }
 
   Future<DownloadedSource> _acquireYoutube(
     DownloadJob job,
@@ -63,13 +85,15 @@ class DownloadSourceAcquirer {
       downloaded.bytes,
       'Vídeo temporário salvo (${downloaded.bytes} bytes).',
     );
-    return DownloadedSource(
+    final source = DownloadedSource(
       videoPath: downloaded.videoPath,
       title: downloaded.title.trim().isEmpty ? job.title : downloaded.title,
       author: downloaded.author.trim().isEmpty ? job.author : downloaded.author,
       durationSeconds: downloaded.durationSeconds,
       coverPath: downloaded.coverJpgPath,
     );
+    await _retained.remember(job.id, source);
+    return source;
   }
 
   Future<DownloadedSource> _acquireDrive(
@@ -91,19 +115,19 @@ class DownloadSourceAcquirer {
       cancelToken: token,
       onProgress: (percent) => _reportProgress(job.id, percent),
     );
-    if (token.isCancelled) throw DownloadCancelled(token.reason);
     switch (outcome) {
       case GoogleDriveRejectedNonVideo(:final reason):
-        throw DownloadCancelled(reason);
+        throw DownloadCancelled(token.isCancelled ? token.reason : reason);
       case GoogleDriveVideoDownloaded():
-        return _inspectDriveVideo(job, tempPath, outcome);
+        return _storeDriveVideo(job, tempPath, outcome, token);
     }
   }
 
-  Future<DownloadedSource> _inspectDriveVideo(
+  Future<DownloadedSource> _storeDriveVideo(
     DownloadJob job,
     String tempPath,
     GoogleDriveVideoDownloaded downloaded,
+    DownloadCancelToken token,
   ) async {
     final scanNote = downloaded.confirmedVirusScan
         ? ' após confirmação de vírus'
@@ -114,17 +138,35 @@ class DownloadSourceAcquirer {
       downloaded.bytesWritten,
       'Vídeo temporário salvo$scanNote (${downloaded.bytesWritten} bytes).',
     );
-    final inspection = await _tools.inspectVideo(tempPath);
+    final fileName = downloaded.fileName;
+    final source = DownloadedSource(
+      videoPath: tempPath,
+      title: fileName == null ? job.title : titleFromVideoFileName(fileName),
+      author: 'Google Drive',
+      durationSeconds: 0,
+    );
+    // Marcado antes da inspeção: se o ffprobe falhar, o vídeo continua útil.
+    await _retained.remember(job.id, source);
+    // Só depois de marcado: cancelar não descarta um download completo.
+    if (token.isCancelled) throw DownloadCancelled(token.reason);
+    return _inspectDriveVideo(job.id, source);
+  }
+
+  Future<DownloadedSource> _inspectDriveVideo(
+    String jobId,
+    DownloadedSource source,
+  ) async {
+    final inspection = await _tools.inspectVideo(source.videoPath);
     if (!inspection.hasVideoStream) {
+      await _retained.forget(jobId);
       throw const DownloadCancelled(
         'Download cancelado: o arquivo baixado do Drive não possui trilha de vídeo.',
       );
     }
-    final fileName = downloaded.fileName;
     return DownloadedSource(
-      videoPath: tempPath,
-      title: fileName == null ? job.title : titleFromVideoFileName(fileName),
-      author: 'Google Drive',
+      videoPath: source.videoPath,
+      title: source.title,
+      author: source.author,
       durationSeconds: inspection.durationSeconds,
     );
   }
