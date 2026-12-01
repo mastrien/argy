@@ -94,6 +94,29 @@ void main() {
     );
   });
 
+  // Um estado trocado deixaria o próximo lote de downloads sem a ligação.
+  test('o estado da ligação acompanha o bind e o unbind', () {
+    expect(
+      _functionBody(keeper, 'keep'),
+      matches(
+        RegExp(
+          r'^[^\n]*\n\s+if \(isBound\) return\n[\s\S]*'
+          r'isBound = app\.bindService\([\s\S]*'
+          r'if \(!isBound\) \{\s+app\.unbindService\(connection\)',
+        ),
+      ),
+    );
+    expect(
+      _functionBody(keeper, 'release'),
+      matches(
+        RegExp(
+          r'if \(!isBound\) return\s+isBound = false\s+'
+          r'context\.applicationContext\.unbindService\(connection\)',
+        ),
+      ),
+    );
+  });
+
   // No timeout do Android 15 a fila precisa sobreviver sem o serviço.
   test('parar o serviço nunca solta o engine', () {
     expect(service, isNot(contains('unbindService')));
