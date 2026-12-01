@@ -44,3 +44,7 @@ final class ArgyPlaybackError extends ArgyError {
 final class ArgyUpdateError extends ArgyError {
   const ArgyUpdateError(super.message);
 }
+
+final class ArgyBackgroundExecutionError extends ArgyError {
+  const ArgyBackgroundExecutionError(super.message);
+}

@@ -39,6 +39,22 @@ não é verificada).
 As chamadas usam `--force-ipv4`, com nova tentativa sem ele quando a rede IPv4
 é inalcançável.
 
+## Downloads em segundo plano
+
+Enquanto há consulta de link, job na fila ou em execução,
+`DownloadBackgroundSession` mantém o `DownloadForegroundService` (tipo
+`dataSync`, com aviso e wake lock). Sem música tocando, o `audio_service` destrói
+o engine do Flutter quando a tela sai, e a fila roda nele; por isso
+`FlutterEngineKeeper` fica ligado ao `AudioService` até a fila esvaziar, mesmo
+que o foreground service pare.
+
+Limites: o Android 15 dá ao `dataSync` 6 h por dia; esgotada a cota, ou se o
+sistema recusar o serviço, a fila continua sem a proteção, e o Android pode
+congelar ou encerrar o processo; voltar ao app tenta o serviço de novo. Uma
+consulta que falha com a tela já destruída não deixa registro, porque o aviso de
+link só existe em memória. Forçar a parada do app encerra a fila. Economia de bateria do fabricante não é contornada. Sem a
+permissão de notificações o serviço funciona, mas o aviso fica oculto.
+
 ## Verificação
 
 ```sh

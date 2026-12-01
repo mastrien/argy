@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:argy/adapters/downloads/local_download_workspace.dart';
+import 'package:argy/adapters/downloads/method_channel_download_keep_alive.dart';
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
+import 'support/fake_download_keep_alive.dart';
+import 'support/fake_media_tools.dart';
 import 'support/fake_update_ports.dart';
+import 'support/in_memory_download_workspace.dart';
 import 'package:argy/main.dart' as app;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +18,66 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
+
+  testWidgets('entrypoint liga o segundo plano à fila e ao voltar ao app', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final keepAlive = FakeDownloadKeepAlive();
+    final tools = FakeMediaTools(InMemoryDownloadWorkspace())
+      ..probeGate = Completer<void>();
+    await tester.runAsync(
+      () => app.bootstrapArgyApp(
+        databaseFactoryFfi,
+        inMemoryDatabasePath,
+        workspace: const LocalDownloadWorkspace(
+          stagingRoot: '/nonexistent/staging',
+          coversRoot: '/nonexistent/covers',
+        ),
+        tools: tools,
+        updates: UpdateRig().controller,
+        attachMediaSession: (_) async {},
+        keepAlive: keepAlive,
+      ),
+    );
+    await tester.pump();
+
+    // O banco responde fora do relógio falso: alterna espera real e quadros.
+    Future<void> pumpUntil(bool Function() isDone) async {
+      for (var i = 0; i < 100 && !isDone(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.tap(find.text('Downloads').last);
+    await pumpUntil(() => find.byType(TextField).evaluate().isNotEmpty);
+    await tester.enterText(find.byType(TextField), 'https://youtu.be/abc');
+    await tester.tap(find.byTooltip('Adicionar à fila'));
+    await pumpUntil(() => keepAlive.calls.isNotEmpty);
+    expect(keepAlive.calls, ['hold: 1 download em andamento']);
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await pumpUntil(() => keepAlive.calls.length > 1);
+
+    expect(keepAlive.calls, hasLength(2));
+    expect(keepAlive.calls.last, keepAlive.calls.first);
+  });
 
   testWidgets('entrypoint restaura a aparência antes do primeiro frame', (
     tester,
@@ -33,6 +99,7 @@ void main() {
         tools: MethodChannelMediaTools(),
         updates: UpdateRig().controller,
         attachMediaSession: (_) async {},
+        keepAlive: MethodChannelDownloadKeepAlive(),
       ),
     );
     await tester.pump();

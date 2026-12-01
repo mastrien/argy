@@ -53,6 +53,10 @@ class DownloadQueue {
   Stream<void> get changes => _changes.stream;
   int get runningCount => _running.length;
 
+  /// Consultas de link, jobs na fila e jobs em execução.
+  int get pendingWorkCount =>
+      _probingLinks.length + _waiting.length + _running.length;
+
   /// Links enviados que ainda não viraram job.
   List<String> get probingLinks => List.unmodifiable(_probingLinks);
 

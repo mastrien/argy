@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
+import dev.mastrien.argy.downloads.DownloadKeepAliveChannel
 import io.flutter.embedding.engine.FlutterEngine
 import dev.mastrien.argy.tools.NativeMediaToolsBridge
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +17,7 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         NativeMediaToolsBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        DownloadKeepAliveChannel.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APK_INSTALLER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
