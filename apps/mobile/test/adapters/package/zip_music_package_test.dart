@@ -31,12 +31,12 @@ Future<String> _source(String name, List<int> bytes) async {
 
 /// Zip montado à mão, para os casos que o app nunca grava.
 String _zipOf(Map<String, List<int>> entries, {String name = 'feito.zip'}) {
-  final archive = Archive();
-  entries.forEach((entry, bytes) {
-    archive.addFile(ArchiveFile.bytes(entry, bytes));
-  });
   final path = _path(name);
-  File(path).writeAsBytesSync(ZipEncoder().encodeBytes(archive, level: 0));
+  final encoder = ZipFileEncoder()..create(path, level: ZipFileEncoder.store);
+  entries.forEach((entry, bytes) {
+    encoder.addArchiveFile(ArchiveFile.bytes(entry, bytes));
+  });
+  encoder.closeSync();
   return path;
 }
 
@@ -334,6 +334,37 @@ void main() {
       expect(package.manifest.tracks, hasLength(1));
       expect(() => package.sizeOf('extra/lixo.bin'), returnsNormally);
       expect(package.sizeOf('extra/lixo.bin'), 0);
+    });
+
+    test('arquivos comprimidos são recusados (zip bomba)', () async {
+      final archive = Archive()
+        ..addFile(ArchiveFile.bytes('manifest.json', track()))
+        ..addFile(ArchiveFile.bytes('audio/a.mp3', List.filled(300000, 0)));
+      final zip = _path('bomba.zip');
+      File(zip).writeAsBytesSync(ZipEncoder().encodeBytes(archive));
+
+      await expectInvalid(_reader.open(zip), contains('comprimidos'));
+    });
+
+    test('limites de tamanho por arquivo e do pacote', () async {
+      final zip = _zipOf({
+        'manifest.json': track(),
+        'audio/a.mp3': _bytes(1000, 1),
+      });
+
+      await expectInvalid(
+        const ZipMusicPackageReader(maxEntryBytes: 999).open(zip),
+        contains('grande demais'),
+      );
+      await expectInvalid(
+        const ZipMusicPackageReader(maxTotalBytes: 999).open(zip),
+        contains('grande demais'),
+      );
+      final ok = await const ZipMusicPackageReader(
+        maxEntryBytes: 1000,
+        maxTotalBytes: 1000,
+      ).open(zip);
+      expect(ok.sizeOf('audio/a.mp3'), 1000);
     });
 
     test('conteúdo adulterado é detectado na extração', () async {

@@ -9,6 +9,8 @@ const String musicPackageManifestEntry = 'manifest.json';
 const int maxPackageTracks = 5000;
 const int maxPackageManifestBytes = 8 * 1024 * 1024;
 const int maxPackageTextLength = 500;
+const int maxPackageEntryBytes = 1024 * 1024 * 1024;
+const int maxPackageTotalBytes = 8 * 1024 * 1024 * 1024;
 
 // Nomes de entrada fixos e simples: o app grava onde ele decide, nunca em um
 // caminho vindo do pacote.

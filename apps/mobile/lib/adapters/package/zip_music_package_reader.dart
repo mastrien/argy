@@ -10,12 +10,20 @@ import '../../services/music_package_ports.dart';
 import 'background_task.dart';
 
 final class ZipMusicPackageReader implements MusicPackageReaderPort {
-  const ZipMusicPackageReader();
+  const ZipMusicPackageReader({
+    this.maxEntryBytes = maxPackageEntryBytes,
+    this.maxTotalBytes = maxPackageTotalBytes,
+  });
+
+  final int maxEntryBytes;
+  final int maxTotalBytes;
 
   @override
   Future<MusicPackageContents> open(String zipPath) async {
+    final entryLimit = maxEntryBytes;
+    final totalLimit = maxTotalBytes;
     final summary = await runInBackground<_PackageSummary>(
-      (_) => _inspect(zipPath),
+      (_) => _inspect(zipPath, entryLimit, totalLimit),
     );
     return _OpenZipPackage(zipPath, summary);
   }
@@ -30,19 +38,32 @@ final class _PackageSummary {
   final Map<String, int> sizes;
 }
 
-_PackageSummary _inspect(String zipPath) {
+_PackageSummary _inspect(String zipPath, int entryLimit, int totalLimit) {
   final input = InputFileStream(zipPath);
   try {
     final files = _regularFiles(_decode(input));
     final text = _manifestText(files);
     final manifest = _parseManifest(text);
     final sizes = <String, int>{};
+    var total = 0;
     for (final track in manifest.tracks) {
       for (final name in [track.audioEntry, ?track.coverEntry]) {
         final file = files[name];
         if (file == null || file.size <= 0) {
           throw ArgyInvalidInputError(
             'O pacote lista "${track.title}", mas falta o arquivo $name.',
+          );
+        }
+        // O Argy só grava sem compressão. O `archive` descomprime entradas
+        // deflate inteiras na memória, então um zip "bomba" derrubaria o app.
+        if (file.compression != CompressionType.none) {
+          throw const ArgyInvalidInputError(
+            'O pacote não foi gerado pelo Argy: os arquivos estão comprimidos.',
+          );
+        }
+        if (file.size > entryLimit || (total += file.size) > totalLimit) {
+          throw const ArgyInvalidInputError(
+            'O pacote é grande demais para importar.',
           );
         }
         sizes[name] = file.size;

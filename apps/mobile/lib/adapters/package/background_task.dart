@@ -90,6 +90,18 @@ Future<T> runInBackground<T extends Object?>(
     _Job(task, messages.sendPort, marker.path),
     onExit: exited.sendPort,
   );
+  final exitSeen = Completer<void>();
+  exited.listen((_) async {
+    if (!exitSeen.isCompleted) exitSeen.complete();
+    // Dá tempo de uma resposta enviada pouco antes de sair ser entregue.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (result.isCompleted) return;
+    result.completeError(
+      const ArgyPersistenceError(
+        'O processamento do pacote foi interrompido inesperadamente.',
+      ),
+    );
+  });
   final stopListening = cancelToken?.onCancel(() {
     if (!marker.existsSync()) marker.createSync();
   });
@@ -113,7 +125,7 @@ Future<T> runInBackground<T extends Object?>(
   } finally {
     stopListening?.call();
     messages.close();
-    await exited.first.timeout(_exitTimeout, onTimeout: () => null);
+    await exitSeen.future.timeout(_exitTimeout, onTimeout: () {});
     exited.close();
     if (marker.existsSync()) marker.deleteSync();
   }

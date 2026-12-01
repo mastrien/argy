@@ -87,6 +87,16 @@ void main() {
     expect(result.skipped, isEmpty);
   });
 
+  test('o mesmo item repetido entra uma vez só', () async {
+    store.files['/music/a.mp3'] = [1];
+
+    final result = await export([_item('a'), _item('a')]);
+
+    expect(result.exportedCount, 1);
+    expect(writer.writes.single.$2.tracks, hasLength(1));
+    expect(writer.writes.single.$3, hasLength(1));
+  });
+
   test('só tira o .part depois de gravar tudo', () async {
     store.files['/music/a.mp3'] = [1];
 

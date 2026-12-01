@@ -53,7 +53,9 @@ class MusicPackageExporter {
     final skipped = <PackageSkippedTrack>[];
     final tracks = <PackageTrack>[];
     final files = <PackageSourceFile>[];
+    final seenIds = <String>{};
     for (final item in items) {
+      if (!seenIds.add(item.id)) continue;
       final prepared = await _prepare(item, tracks.length + 1);
       if (prepared == null) {
         skipped.add(

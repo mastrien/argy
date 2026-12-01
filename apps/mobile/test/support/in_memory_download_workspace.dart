@@ -55,7 +55,10 @@ class InMemoryDownloadWorkspace implements DownloadWorkspacePort {
   }
 
   @override
-  Future<void> deleteFile(String path) async => files.remove(path);
+  Future<void> deleteFile(String path) async {
+    files.remove(path);
+    covers.remove(path);
+  }
 
   @override
   Future<bool> stagingDirectoryExists(String jobId) async =>

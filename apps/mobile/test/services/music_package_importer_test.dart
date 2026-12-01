@@ -319,10 +319,7 @@ void main() {
       expect(result.importedCount, 0);
       expect(library.items.map((i) => i.id), ['antiga']);
       expect(store.files.keys, ['/music/antiga.mp3']);
-      expect(
-        workspace.files.keys.where((p) => p.startsWith('/covers')),
-        isEmpty,
-      );
+      expect(workspace.covers, isEmpty);
     });
 
     test('cancelar antes de começar não grava nada', () async {
