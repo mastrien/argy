@@ -15,6 +15,9 @@ import 'adapters/downloads/local_download_workspace.dart';
 import 'adapters/downloads/method_channel_download_keep_alive.dart';
 import 'adapters/downloads/method_channel_media_tools.dart';
 import 'adapters/media/local_audio_file_store.dart';
+import 'adapters/package/file_picker_package_source.dart';
+import 'adapters/package/zip_music_package_reader.dart';
+import 'adapters/package/zip_music_package_writer.dart';
 import 'adapters/settings_backed_appearance_adapter.dart';
 import 'adapters/shared_preferences_theme_mode_adapter.dart';
 import 'adapters/sqlite/open_argy_database.dart';
@@ -38,6 +41,9 @@ import 'services/download_keep_alive_port.dart';
 import 'services/download_job_recorder.dart';
 import 'services/download_pipeline.dart';
 import 'services/download_queue.dart';
+import 'services/music_package_exporter.dart';
+import 'services/music_package_importer.dart';
+import 'services/music_package_services.dart';
 import 'services/download_source_acquirer.dart';
 import 'services/google_drive_video_fetcher.dart';
 import 'services/playback_position_saver.dart';
@@ -150,8 +156,36 @@ Future<void> bootstrapArgyApp(
           files: const LocalAudioFileStore(),
         ),
         stats: stats,
+        packages: _buildPackageServices(media, settings, workspace),
       ),
     ),
+  );
+}
+
+MusicPackageServices _buildPackageServices(
+  SqliteMediaLibrary media,
+  SqliteAppSettings settings,
+  LocalDownloadWorkspace workspace,
+) {
+  const files = LocalAudioFileStore();
+  var sequence = 0;
+  return MusicPackageServices(
+    exporter: MusicPackageExporter(
+      writer: const ZipMusicPackageWriter(),
+      files: files,
+      appVersion: argyMobileAppVersion,
+    ),
+    importer: MusicPackageImporter(
+      reader: const ZipMusicPackageReader(),
+      library: media,
+      settings: settings,
+      files: files,
+      workspace: workspace,
+      newId: (prefix) =>
+          '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++sequence}',
+    ),
+    picker: const FilePickerPackageSource(),
+    files: files,
   );
 }
 

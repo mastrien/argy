@@ -181,7 +181,8 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
       MaterialPageRoute(
         builder: (context) => PlaylistTrackPickerPage(
           library: widget.library,
-          playlistName: playlist.name,
+          title: 'Adicionar a ${playlist.name}',
+          confirmLabelFor: describeTracksToAdd,
           idsInPlaylist: {
             for (final track in _controller.openedTracks) track.id,
           },

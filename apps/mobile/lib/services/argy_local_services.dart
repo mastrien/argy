@@ -5,6 +5,7 @@ import 'download_queue.dart';
 import 'listening_stats_port.dart';
 import 'media_library_port.dart';
 import 'media_metadata_editor.dart';
+import 'music_package_services.dart';
 import 'playlist_library_port.dart';
 
 final class ArgyLocalServices {
@@ -17,6 +18,7 @@ final class ArgyLocalServices {
     required this.updates,
     required this.metadata,
     required this.stats,
+    required this.packages,
   });
 
   final MediaLibraryPort media;
@@ -27,4 +29,5 @@ final class ArgyLocalServices {
   final UpdateController updates;
   final MediaMetadataEditor metadata;
   final ListeningStatsPort stats;
+  final MusicPackageServices packages;
 }
