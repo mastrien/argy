@@ -35,6 +35,25 @@ MediaItem sampleMediaItem(
   createdAtEpochMs: 1,
 );
 
+extension SampleMediaItemSource on MediaItem {
+  MediaItem copyWithSourceUrl(String sourceUrl) => MediaItem(
+    id: id,
+    title: title,
+    author: author,
+    sourceUrl: sourceUrl,
+    sourceProvider: sourceProvider,
+    durationSeconds: durationSeconds,
+    category: category,
+    isCategoryManual: isCategoryManual,
+    audioFormat: audioFormat,
+    bitrateKbps: bitrateKbps,
+    filePath: filePath,
+    coverArtPath: coverArtPath,
+    lastPositionSeconds: lastPositionSeconds,
+    createdAtEpochMs: createdAtEpochMs,
+  );
+}
+
 class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   InMemoryMediaLibrary([Iterable<MediaItem> items = const []])
     : items = [...items];
@@ -43,11 +62,13 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   final List<PlaylistSummary> playlists = [];
   final Map<String, List<String>> tracksByPlaylist = {};
   bool failsOnWrite = false;
+  bool failsOnInsert = false;
   Completer<void>? bulkAddGate;
   final Map<String, Completer<void>> trackListGates = {};
 
   @override
   Future<MediaItem> insertMediaItem(NewMediaItemRecord record) async {
+    if (failsOnInsert) throw const ArgyPersistenceError('banco indisponível');
     final item = MediaItem(
       id: record.id,
       title: record.title,
