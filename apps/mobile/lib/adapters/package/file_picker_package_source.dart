@@ -9,13 +9,13 @@ final class FilePickerPackageSource implements PackageFilePickerPort {
   @override
   Future<String?> pickPackageZip() async {
     try {
-      final picked = await FilePicker.pickFiles(
+      final picked = await FilePicker.pickFile(
         dialogTitle: 'Escolher pacote de músicas',
         type: FileType.custom,
         allowedExtensions: const ['zip'],
       );
-      if (picked.isEmpty) return null;
-      final path = picked.first.path;
+      if (picked == null) return null;
+      final path = picked.path;
       if (path == null) {
         throw const ArgyPersistenceError(
           'Não foi possível acessar o arquivo escolhido.',

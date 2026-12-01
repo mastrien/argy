@@ -6,6 +6,10 @@ import '../../services/music_package_importer.dart';
 import '../smoothui/smooth_button.dart';
 import 'package_import_selection_controller.dart';
 
+String describePackageTrackCount(int count) => count == 1
+    ? 'O pacote tem 1 faixa. Escolha se ela entra na biblioteca.'
+    : 'O pacote tem $count faixas. Escolha o que entra na biblioteca.';
+
 String describeTracksToImport(int count) => switch (count) {
   0 => 'Importar',
   1 => 'Importar 1 faixa',
@@ -78,10 +82,7 @@ class _PackageImportSelectionPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'O pacote tem ${_controller.tracks.length} faixas. Escolha o que '
-            'entra na biblioteca.',
-          ),
+          Text(describePackageTrackCount(_controller.tracks.length)),
           if (skipped > 0)
             Text(
               '$skipped já estão na biblioteca e começam desmarcadas.',
@@ -127,6 +128,12 @@ class _PackageImportSelectionPageState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (count > 0)
+              Text(
+                'Ocupa ${formatPackageSizeLabel(_controller.selectedBytes)}',
+                key: const ValueKey('selected-size'),
+                textAlign: TextAlign.center,
+              ),
             SmoothButton(
               label: describeTracksToImport(count),
               onPressed: count == 0

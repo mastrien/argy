@@ -142,6 +142,33 @@ void main() {
       return rig;
     }
 
+    test('durante a leitura não se oferece cancelar', () async {
+      final rig = rigWith();
+      final gate = rig.reader.gate = Completer<void>();
+      final controller = _controller(rig);
+
+      final pending = controller.openPackageForImport();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.isBusy, isTrue);
+      expect(controller.canCancel, isFalse);
+      gate.complete();
+      await pending;
+      expect(controller.canCancel, isFalse);
+    });
+
+    test('exportar e importar oferecem cancelar', () async {
+      final rig = PackageRig([], library: [sampleMediaItem('a')]);
+      rig.files.files['/music/a.mp3'] = [1];
+      final gate = rig.writer.gate = Completer<void>();
+      final controller = _controller(rig);
+
+      final pending = controller.exportTracks(['a']);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.canCancel, isTrue);
+      gate.complete();
+      await pending;
+    });
+
     test('desistir do seletor não muda nada', () async {
       final rig = rigWith(picked: false);
       final controller = _controller(rig);

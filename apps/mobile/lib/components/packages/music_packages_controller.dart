@@ -38,6 +38,9 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
   PackagesOutcome? _outcome;
 
   bool get isBusy => _busyLabel != null;
+
+  /// A leitura do pacote não tem como ser interrompida; só exportar e importar.
+  bool get canCancel => isBusy && _token != null;
   String? get busyLabel => _busyLabel;
   ({int done, int total})? get progress => _progress;
   PackagesOutcome? get outcome => _outcome;
@@ -84,7 +87,7 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
   /// Escolhe e valida o `.zip`. Devolve `null` se o usuário desistiu ou se o
   /// arquivo não presta (o motivo fica em [outcome]).
   Future<PackagePreview?> openPackageForImport() async {
-    _begin('Lendo pacote…');
+    _begin('Lendo pacote…', cancellable: false);
     try {
       final path = await _packages.picker.pickPackageZip();
       if (path == null) {
@@ -115,7 +118,7 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
 
   /// O usuário voltou da seleção sem importar nada.
   Future<void> discardPreview(PackagePreview preview) async {
-    await preview.close();
+    await _closeQuietly(preview);
     await _forgetPickedZip();
     _finish(null);
   }
@@ -141,7 +144,7 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
     } on Object catch (error) {
       _finish(_unexpected('importar', error));
     } finally {
-      await preview.close();
+      await _closeQuietly(preview);
       await _forgetPickedZip();
     }
   }
@@ -152,9 +155,9 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
     ['Falha inesperada: $error'],
   );
 
-  DownloadCancelToken _begin(String label) {
+  DownloadCancelToken _begin(String label, {bool cancellable = true}) {
     final token = DownloadCancelToken();
-    _token = token;
+    _token = cancellable ? token : null;
     _busyLabel = label;
     _progress = null;
     _outcome = null;
@@ -187,6 +190,14 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
         ? base.substring(0, base.length - 1)
         : base;
     return '$trimmed/Pacotes';
+  }
+
+  Future<void> _closeQuietly(PackagePreview preview) async {
+    try {
+      await preview.close();
+    } on Object {
+      // Fechar é só liberar recursos; o resultado da operação já está decidido.
+    }
   }
 
   Future<void> _forgetPickedZip() async {

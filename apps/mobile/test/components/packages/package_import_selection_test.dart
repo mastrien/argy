@@ -67,6 +67,11 @@ void main() {
     });
   });
 
+  test('texto do cabeçalho concorda no singular', () {
+    expect(describePackageTrackCount(1), contains('1 faixa.'));
+    expect(describePackageTrackCount(3), contains('3 faixas.'));
+  });
+
   test('tamanhos legíveis', () {
     expect(formatPackageSizeLabel(512), '512 B');
     expect(formatPackageSizeLabel(2048), '2 KB');
@@ -132,6 +137,15 @@ void main() {
         find.byKey(const ValueKey('import-b')),
       );
       expect(repeated.value, isFalse);
+    });
+
+    testWidgets('mostra o tamanho do que está marcado', (tester) async {
+      await open(tester);
+
+      expect(find.text('Ocupa 22 B'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('import-a')));
+      await tester.pump();
+      expect(find.text('Ocupa 11 B'), findsOneWidget);
     });
 
     testWidgets('confirmar devolve exatamente os ids marcados', (tester) async {

@@ -104,7 +104,11 @@ class _MusicPackagesScreenState extends State<MusicPackagesScreen> {
 
   Future<void> _import() async {
     final preview = await _controller.openPackageForImport();
-    if (preview == null || !mounted) return;
+    if (preview == null) return;
+    if (!mounted) {
+      await _controller.discardPreview(preview);
+      return;
+    }
     final chosen = await Navigator.push<Set<String>>(
       context,
       MaterialPageRoute(
@@ -134,10 +138,11 @@ class _MusicPackagesScreenState extends State<MusicPackagesScreen> {
                 : progress.done / progress.total,
           ),
           if (progress != null) Text('${progress.done} de ${progress.total}'),
-          TextButton(
-            onPressed: _controller.cancel,
-            child: const Text('Cancelar'),
-          ),
+          if (_controller.canCancel)
+            TextButton(
+              onPressed: _controller.cancel,
+              child: const Text('Cancelar'),
+            ),
         ],
       ),
     );

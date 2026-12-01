@@ -121,6 +121,26 @@ void main() {
     expect(rig.writer.writes, isEmpty);
   });
 
+  testWidgets('lendo o pacote não há botão Cancelar que não faça nada', (
+    tester,
+  ) async {
+    final rig = PackageRig([packageTrack('a')])..picker.path = '/cache/p.zip';
+    rig.files.files['/cache/p.zip'] = [1];
+    final gate = Completer<void>();
+    rig.reader.gate = gate;
+    await _pump(tester, rig);
+
+    await tester.tap(find.text('Importar pacote'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Lendo pacote…'), findsOneWidget);
+    expect(find.text('Cancelar'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Importar pacote'), findsWidgets);
+  });
+
   testWidgets('durante a operação não dá para sair da tela', (tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;

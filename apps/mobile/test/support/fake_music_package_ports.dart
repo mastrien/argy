@@ -91,9 +91,11 @@ class FakeMusicPackageReader implements MusicPackageReaderPort {
 
   final FakeMusicPackageContents contents;
   Object? error;
+  Completer<void>? gate;
 
   @override
   Future<MusicPackageContents> open(String zipPath) async {
+    if (gate case final Completer<void> pending) await pending.future;
     if (error case final Object failure) throw failure;
     return contents;
   }
