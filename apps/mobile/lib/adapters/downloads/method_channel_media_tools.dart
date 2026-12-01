@@ -97,6 +97,11 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   }
 
   @override
+  Future<void> rewriteAudioTags(AudioTagRewriteSpec spec) async {
+    await _run('runFfmpeg', buildFfmpegTagRewriteArguments(spec));
+  }
+
+  @override
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,

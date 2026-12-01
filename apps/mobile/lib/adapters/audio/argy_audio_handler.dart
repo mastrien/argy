@@ -17,7 +17,7 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   final PlaybackController _playback;
   String? _publishedTrackId;
-  List<String> _publishedQueueIds = const [];
+  List<String> _publishedQueueKeys = const [];
 
   void dispose() => _playback.removeListener(_publish);
 
@@ -74,7 +74,7 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
     final track = _playback.currentTrack;
     if (track == null) {
       _publishedTrackId = null;
-      _publishedQueueIds = const [];
+      _publishedQueueKeys = const [];
       mediaItem.add(null);
       queue.add(const []);
       playbackState.add(PlaybackState());
@@ -86,8 +86,12 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _publishTrack(argy.MediaItem track) {
+    final published = mediaItem.value;
     final changed =
-        _publishedTrackId != track.id || mediaItem.value?.duration == null;
+        _publishedTrackId != track.id ||
+        published?.duration == null ||
+        published?.title != track.title ||
+        published?.artist != track.author;
     if (!changed) return;
     _publishedTrackId = track.id;
     mediaItem.add(_toSessionItem(track));
@@ -95,9 +99,13 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _publishQueue() {
     final tracks = _playback.queue.orderedTracks;
-    final ids = [for (final track in tracks) track.id];
-    if (_sameIds(ids, _publishedQueueIds)) return;
-    _publishedQueueIds = ids;
+    // Título e autor entram na chave: editar uma faixa republica a fila.
+    final keys = [
+      for (final track in tracks)
+        '${track.id}\n${track.title}\n${track.author}',
+    ];
+    if (_sameKeys(keys, _publishedQueueKeys)) return;
+    _publishedQueueKeys = keys;
     queue.add([for (final track in tracks) _toSessionItem(track)]);
   }
 
@@ -143,7 +151,7 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
-  bool _sameIds(List<String> a, List<String> b) {
+  bool _sameKeys(List<String> a, List<String> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;

@@ -97,12 +97,14 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         library: services.media,
         playlists: services.playlists,
         playback: services.playback,
+        metadata: services.metadata,
       ),
       MobileNavigationSection.podcasts => MediaLibrarySection(
         category: MediaCategory.podcast,
         library: services.media,
         playlists: services.playlists,
         playback: services.playback,
+        metadata: services.metadata,
       ),
       MobileNavigationSection.playlists => PlaylistsSection(
         playlists: services.playlists,

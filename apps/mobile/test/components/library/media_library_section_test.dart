@@ -1,8 +1,12 @@
 import 'package:argy/components/library/media_library_section.dart';
 import 'package:argy/domain/media/media_category.dart';
+import 'package:argy/services/media_metadata_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_audio_file_store.dart';
+import '../../support/fake_media_tools.dart';
+import '../../support/in_memory_download_workspace.dart';
 import '../../support/in_memory_library_ports.dart';
 import '../../support/pump_with_argy_theme.dart';
 import '../../support/test_playback.dart';
@@ -33,6 +37,11 @@ Future<InMemoryMediaLibrary> _pumpLibrary(
       library: library,
       playlists: library,
       playback: _rig.controller,
+      metadata: MediaMetadataEditor(
+        library: library,
+        tools: FakeMediaTools(InMemoryDownloadWorkspace()),
+        files: FakeAudioFileStore(),
+      ),
     ),
   );
   await tester.pumpAndSettle();

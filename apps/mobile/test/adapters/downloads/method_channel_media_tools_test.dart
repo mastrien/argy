@@ -166,6 +166,33 @@ void main() {
       expect(arguments['operationId'], 1);
     });
 
+    test('regravar as tags roda o ffmpeg e propaga a falha', () async {
+      var fails = false;
+      mockChannel((_) async {
+        if (fails) throw PlatformException(code: 'x', message: 'sem espaço');
+        return '';
+      });
+      final tools = MethodChannelMediaTools();
+      const spec = AudioTagRewriteSpec(
+        inputAudioPath: '/a.opus',
+        outputAudioPath: '/b.opus',
+        title: 'T',
+        author: 'A',
+        audioFormat: AudioOutputFormat.opus,
+      );
+
+      await tools.rewriteAudioTags(spec);
+
+      expect(calls.single.method, 'runFfmpeg');
+      final arguments = (calls.single.arguments as Map<Object?, Object?>);
+      expect(arguments['arguments'], buildFfmpegTagRewriteArguments(spec));
+      fails = true;
+      await expectLater(
+        tools.rewriteAudioTags(spec),
+        throwsA(isA<ArgyToolExecutionError>()),
+      );
+    });
+
     test('cancelar o token manda cancelOperation e a chamada falha', () async {
       final pending = Completer<String?>();
       mockChannel((call) async {

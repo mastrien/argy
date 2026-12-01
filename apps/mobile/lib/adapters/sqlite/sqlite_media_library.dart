@@ -89,6 +89,22 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
   });
 
   @override
+  Future<MediaItem> updateMediaMetadata(
+    String mediaId, {
+    required String title,
+    required String author,
+  }) => guardSqliteOperation('Falha ao salvar as informações', () async {
+    final affected = await _database.update(
+      'media_items',
+      {'title': title, 'author': author},
+      where: 'id = ?',
+      whereArgs: [mediaId],
+    );
+    if (affected == 0) throw _notFound(mediaId);
+    return _requireById(mediaId);
+  });
+
+  @override
   Future<void> deleteMediaItem(String mediaId) =>
       guardSqliteOperation('Falha ao excluir o áudio', () async {
         final affected = await _database.delete(

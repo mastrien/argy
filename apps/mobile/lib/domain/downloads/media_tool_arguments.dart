@@ -23,6 +23,45 @@ class AudioConversionSpec {
   final int bitrateKbps;
 }
 
+class AudioTagRewriteSpec {
+  const AudioTagRewriteSpec({
+    required this.inputAudioPath,
+    required this.outputAudioPath,
+    required this.title,
+    required this.author,
+    required this.audioFormat,
+  });
+
+  final String inputAudioPath;
+  final String outputAudioPath;
+  final String title;
+  final String author;
+  final AudioOutputFormat audioFormat;
+}
+
+/// Regrava só as tags: `-c copy` não reconverte o áudio nem a capa. Um valor
+/// vazio remove a tag.
+List<String> buildFfmpegTagRewriteArguments(AudioTagRewriteSpec spec) => [
+  '-y',
+  '-i',
+  spec.inputAudioPath,
+  '-map',
+  '0',
+  '-map_metadata',
+  '0',
+  '-c',
+  'copy',
+  if (spec.audioFormat == AudioOutputFormat.mp3) ...['-id3v2_version', '3'],
+  // No Ogg (OPUS) a tag mora na faixa: só a global deixaria o valor antigo.
+  for (final tag in ['title=${spec.title}', 'artist=${spec.author}']) ...[
+    '-metadata',
+    tag,
+    '-metadata:s:a:0',
+    tag,
+  ],
+  spec.outputAudioPath,
+];
+
 List<String> buildYtDlpPlaylistProbeArguments(String url) => [
   '--dump-single-json',
   '--flat-playlist',

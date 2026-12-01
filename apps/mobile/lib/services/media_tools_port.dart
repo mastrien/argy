@@ -64,6 +64,9 @@ abstract interface class MediaToolsPort {
   /// Devolve `null` quando não foi possível extrair um quadro.
   Future<String?> extractFrameCover(String videoPath, String coverPath);
 
+  /// Grava uma cópia com novos título e autor, sem reconverter o áudio.
+  Future<void> rewriteAudioTags(AudioTagRewriteSpec spec);
+
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,

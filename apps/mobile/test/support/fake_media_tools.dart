@@ -110,6 +110,21 @@ class FakeMediaTools implements MediaToolsPort {
     return result;
   }
 
+  final List<AudioTagRewriteSpec> tagRewrites = [];
+  Object? tagRewriteError;
+  Completer<void>? tagRewriteGate;
+
+  /// Simula o arquivo que o ffmpeg gravaria.
+  void Function(AudioTagRewriteSpec spec)? onTagRewrite;
+
+  @override
+  Future<void> rewriteAudioTags(AudioTagRewriteSpec spec) async {
+    tagRewrites.add(spec);
+    onTagRewrite?.call(spec);
+    await tagRewriteGate?.future;
+    if (tagRewriteError case final Object error) throw error;
+  }
+
   @override
   Future<void> convertToAudio(
     AudioConversionSpec spec, {

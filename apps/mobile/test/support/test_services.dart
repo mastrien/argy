@@ -5,10 +5,12 @@ import 'package:argy/services/download_pipeline.dart';
 import 'package:argy/services/download_queue.dart';
 import 'package:argy/services/download_source_acquirer.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
+import 'package:argy/services/media_metadata_editor.dart';
 import 'package:argy/services/playback_position_saver.dart';
 import 'package:argy/services/retained_downloads.dart';
 import 'package:argy/services/retained_source_store.dart';
 
+import 'fake_audio_file_store.dart';
 import 'fake_audio_player.dart';
 import 'fake_update_ports.dart';
 import 'fake_drive_http.dart';
@@ -85,6 +87,11 @@ class TestServices {
     downloads: queue,
     playback: playback,
     updates: update.controller,
+    metadata: MediaMetadataEditor(
+      library: library,
+      tools: tools,
+      files: FakeAudioFileStore(),
+    ),
   );
 }
 
