@@ -53,6 +53,15 @@ class PlaylistsController extends ChangeNotifier with DisposeSafeNotifier {
     _opened = playlist;
   });
 
+  Future<void> addTracks(String playlistId, List<String> mediaIds) =>
+      _run(() async {
+        await _playlists.addTracksToPlaylist(playlistId, mediaIds);
+        if (_opened?.id == playlistId) {
+          _openedTracks = await _playlists.listPlaylistTracks(playlistId);
+        }
+        await _reloadSummaries();
+      });
+
   Future<void> removeTrack(MediaItem item) => _run(() async {
     final current = _opened;
     if (current == null) return;

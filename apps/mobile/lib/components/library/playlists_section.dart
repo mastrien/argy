@@ -2,21 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
+import '../../services/media_library_port.dart';
 import '../../services/playlist_library_port.dart';
 import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
+import '../smoothui/smooth_button.dart';
 import 'media_item_tile.dart';
+import 'playlist_track_picker_page.dart';
 import 'playlists_controller.dart';
 
 class PlaylistsSection extends StatefulWidget {
   const PlaylistsSection({
     required this.playlists,
+    required this.library,
     required this.playback,
     super.key,
   });
 
   final PlaylistLibraryPort playlists;
+  final MediaLibraryPort library;
   final PlaybackController playback;
 
   @override
@@ -118,6 +123,14 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
           ),
           title: Text(playlist.name),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SmoothButton(
+            label: 'Adicionar músicas',
+            icon: Icons.playlist_add,
+            onPressed: () => _pickTracks(playlist),
+          ),
+        ),
         Expanded(
           child: _controller.openedTracks.isEmpty
               ? const SectionEmptyStateMessage(
@@ -142,6 +155,23 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
         ),
       ],
     );
+  }
+
+  Future<void> _pickTracks(PlaylistSummary playlist) async {
+    final chosen = await Navigator.push<List<String>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PlaylistTrackPickerPage(
+          library: widget.library,
+          playlistName: playlist.name,
+          idsInPlaylist: {
+            for (final track in _controller.openedTracks) track.id,
+          },
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await _controller.addTracks(playlist.id, chosen);
   }
 
   Future<void> _promptNewPlaylist() async {

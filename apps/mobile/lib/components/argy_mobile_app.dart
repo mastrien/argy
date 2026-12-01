@@ -106,6 +106,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
       ),
       MobileNavigationSection.playlists => PlaylistsSection(
         playlists: services.playlists,
+        library: services.media,
         playback: services.playback,
       ),
       MobileNavigationSection.settings => AppearanceSettingsSection(

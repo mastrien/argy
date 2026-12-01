@@ -22,7 +22,11 @@ Future<InMemoryMediaLibrary> _pumpPlaylists(WidgetTester tester) async {
   ]);
   await pumpWithArgyTheme(
     tester,
-    PlaylistsSection(playlists: library, playback: _playback(library)),
+    PlaylistsSection(
+      playlists: library,
+      library: library,
+      playback: _playback(library),
+    ),
   );
   await tester.pumpAndSettle();
   return library;
@@ -64,7 +68,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -91,7 +99,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -112,7 +124,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favoritas'));

@@ -14,6 +14,10 @@ abstract interface class PlaylistLibraryPort {
 
   Future<void> addTrackToPlaylist(String playlistId, String mediaId);
 
+  /// Acrescenta ao fim, na ordem recebida, ignorando as que já estão. É tudo ou
+  /// nada: se uma faixa não existir, nenhuma é adicionada.
+  Future<void> addTracksToPlaylist(String playlistId, List<String> mediaIds);
+
   Future<void> removeTrackFromPlaylist(String playlistId, String mediaId);
 
   Future<List<MediaItem>> listPlaylistTracks(String playlistId);

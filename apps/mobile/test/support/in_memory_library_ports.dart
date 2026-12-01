@@ -193,10 +193,20 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   }
 
   @override
-  Future<void> addTrackToPlaylist(String playlistId, String mediaId) async {
+  Future<void> addTrackToPlaylist(String playlistId, String mediaId) =>
+      addTracksToPlaylist(playlistId, [mediaId]);
+
+  @override
+  Future<void> addTracksToPlaylist(
+    String playlistId,
+    List<String> mediaIds,
+  ) async {
+    _throwIfFailing();
     final ids = tracksByPlaylist[playlistId];
     if (ids == null) throw const ArgyNotFoundError('Playlist inexistente.');
-    if (!ids.contains(mediaId)) ids.add(mediaId);
+    for (final mediaId in mediaIds) {
+      if (!ids.contains(mediaId)) ids.add(mediaId);
+    }
   }
 
   @override

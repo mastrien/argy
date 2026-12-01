@@ -73,24 +73,29 @@ ORDER BY p.created_at_epoch_ms DESC, p.name ASC''');
 
   @override
   Future<void> addTrackToPlaylist(String playlistId, String mediaId) =>
+      addTracksToPlaylist(playlistId, [mediaId]);
+
+  @override
+  Future<void> addTracksToPlaylist(String playlistId, List<String> mediaIds) =>
       guardSqliteOperation('Falha ao adicionar à playlist', () async {
         await _database.transaction((txn) async {
           if (!await _exists(txn, 'playlists', playlistId)) {
             throw _playlistNotFound(playlistId);
           }
-          if (!await _exists(txn, 'media_items', mediaId)) {
-            throw ArgyNotFoundError("Áudio '$mediaId' não encontrado.");
+          var position = await _nextPosition(txn, playlistId);
+          for (final mediaId in mediaIds) {
+            if (!await _exists(txn, 'media_items', mediaId)) {
+              throw ArgyNotFoundError("Áudio '$mediaId' não encontrado.");
+            }
+            // Faixa repetida é ignorada sem consumir a posição.
+            final isPresent = await _contains(txn, playlistId, mediaId);
+            if (isPresent) continue;
+            await txn.insert('playlist_tracks', {
+              'playlist_id': playlistId,
+              'media_id': mediaId,
+              'position': position++,
+            });
           }
-          final next = await txn.rawQuery(
-            'SELECT COALESCE(MAX(position) + 1, 0) AS next_position '
-            'FROM playlist_tracks WHERE playlist_id = ?',
-            [playlistId],
-          );
-          await txn.insert('playlist_tracks', {
-            'playlist_id': playlistId,
-            'media_id': mediaId,
-            'position': next.single['next_position'],
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
         });
       });
 
@@ -122,6 +127,28 @@ ORDER BY p.created_at_epoch_ms DESC, p.name ASC''');
     final rows = await db.rawQuery(
       'SELECT 1 FROM $table WHERE id = ? LIMIT 1',
       [id],
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<int> _nextPosition(DatabaseExecutor db, String playlistId) async {
+    final rows = await db.rawQuery(
+      'SELECT COALESCE(MAX(position) + 1, 0) AS next_position '
+      'FROM playlist_tracks WHERE playlist_id = ?',
+      [playlistId],
+    );
+    return rows.single['next_position']! as int;
+  }
+
+  Future<bool> _contains(
+    DatabaseExecutor db,
+    String playlistId,
+    String mediaId,
+  ) async {
+    final rows = await db.rawQuery(
+      'SELECT 1 FROM playlist_tracks WHERE playlist_id = ? AND media_id = ? '
+      'LIMIT 1',
+      [playlistId, mediaId],
     );
     return rows.isNotEmpty;
   }
