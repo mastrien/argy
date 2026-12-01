@@ -52,12 +52,14 @@ void main() {
       for (final format in AudioOutputFormat.values) {
         final built = arguments(format);
 
-        expect(built.take(9), [
+        expect(built.take(11), [
           '-y',
           '-i',
           '/in.x',
           '-map',
-          '0',
+          '0:a',
+          '-map',
+          '0:v?',
           '-map_metadata',
           '0',
           '-c',

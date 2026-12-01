@@ -40,13 +40,16 @@ class AudioTagRewriteSpec {
 }
 
 /// Regrava só as tags: `-c copy` não reconverte o áudio nem a capa. Um valor
-/// vazio remove a tag.
+/// vazio remove a tag. Só áudio e capa são mapeados: a faixa de dados dos
+/// capítulos faz o muxer do M4A recusar o arquivo (os capítulos em si seguem).
 List<String> buildFfmpegTagRewriteArguments(AudioTagRewriteSpec spec) => [
   '-y',
   '-i',
   spec.inputAudioPath,
   '-map',
-  '0',
+  '0:a',
+  '-map',
+  '0:v?',
   '-map_metadata',
   '0',
   '-c',

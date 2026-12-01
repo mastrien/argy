@@ -256,6 +256,7 @@ void main() {
     expect(after.sourceProvider, before.sourceProvider);
     expect(after.filePath, before.filePath);
     expect(after.category, before.category);
+    expect(after.isCategoryManual, isFalse);
     expect(after.lastPositionSeconds, 120);
     expect(after.createdAtEpochMs, before.createdAtEpochMs);
     await expectLater(

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../domain/argy_error.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/media/media_metadata_edit.dart';
 import '../smoothui/smooth_alert.dart';
+
+/// Limite generoso para uma tag; evita valores que estourariam o comando.
+const int maxMetadataFieldLength = 300;
 
 /// Edita título e autor (ou coleção). Enquanto grava, não pode ser fechado; se
 /// falhar, mantém o que foi digitado e mostra o motivo.
@@ -28,6 +32,10 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
   late final TextEditingController _author = TextEditingController(
     text: widget.item.author,
   );
+  static final List<TextInputFormatter> _lengthLimit = [
+    LengthLimitingTextInputFormatter(maxMetadataFieldLength),
+  ];
+
   bool _isSaving = false;
   String? _errorMessage;
 
@@ -69,6 +77,7 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
         TextField(
           controller: _title,
           enabled: !_isSaving,
+          inputFormatters: _lengthLimit,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(labelText: 'Título'),
         ),
@@ -76,6 +85,7 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
         TextField(
           controller: _author,
           enabled: !_isSaving,
+          inputFormatters: _lengthLimit,
           decoration: InputDecoration(
             labelText: authorFieldLabel(widget.item.category),
           ),
