@@ -120,8 +120,10 @@ void main() {
     await tester.enterText(_field('Autor'), 'y' * 400);
     await tester.pump();
 
-    expect(_textOf(tester, 'Título'), hasLength(maxMetadataFieldLength));
-    expect(_textOf(tester, 'Autor'), hasLength(maxMetadataFieldLength));
+    // Valor literal: o teste não pode acompanhar a constante.
+    expect(maxMetadataFieldLength, 300);
+    expect(_textOf(tester, 'Título'), 'x' * 300);
+    expect(_textOf(tester, 'Autor'), 'y' * 300);
   });
 
   testWidgets('cancelar não grava nada', (tester) async {
