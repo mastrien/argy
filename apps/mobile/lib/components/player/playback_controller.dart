@@ -40,9 +40,10 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   int _generation = 0;
   int _loadsInProgress = 0;
 
-  // Troca de faixa em curso (próxima, anterior, fim da faixa): ela já vai abrir
-  // o arquivo que valer na hora.
+  // Troca de faixa em curso (próxima, anterior, fim da faixa). Reabrir no meio
+  // dela a cancelaria; a edição que chega nessa janela espera o fim da troca.
   int _transitionsInProgress = 0;
+  String? _reopenAfterTransitionId;
 
   // Cada toque em tocar/pausar; uma reabertura não desfaz uma escolha feita
   // enquanto o arquivo recarregava.
@@ -141,10 +142,21 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     final isCurrent = currentTrack?.id == updated.id;
     _queue = updateTrackInQueue(_queue, updated);
     notifyListeners();
-    // Reabrir no meio de uma troca a cancelaria, ou deixaria a faixa errada
-    // carregada por último.
-    if (isCurrent && _transitionsInProgress == 0) {
-      await _reopenCurrentFile(updated);
+    if (!isCurrent) return;
+    if (_transitionsInProgress == 0) return _reopenCurrentFile(updated);
+    // A carga da troca pode ter começado antes de o arquivo mudar.
+    _reopenAfterTransitionId = updated.id;
+  }
+
+  Future<void> _finishTransition() async {
+    _transitionsInProgress--;
+    if (_transitionsInProgress > 0) return;
+    final pendingId = _reopenAfterTransitionId;
+    _reopenAfterTransitionId = null;
+    final track = currentTrack;
+    // Se a troca já deixou a faixa editada para trás, não há o que reabrir.
+    if (pendingId != null && track != null && track.id == pendingId) {
+      await _reopenCurrentFile(track);
     }
   }
 
@@ -202,7 +214,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
       _queue = stepQueue(_queue, direction);
       await _loadCurrentAndPlay();
     } finally {
-      _transitionsInProgress--;
+      await _finishTransition();
     }
   }
 
@@ -260,7 +272,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
       _isPlaying = false;
       notifyListeners();
     } finally {
-      _transitionsInProgress--;
+      await _finishTransition();
     }
   }
 

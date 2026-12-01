@@ -120,6 +120,103 @@ void main() {
   });
 
   test(
+    'edição durante a carga da faixa seguinte reabre ao fim da troca',
+    () async {
+      await controller.playTracks(library.items, startTrackId: 'a');
+      final gate = player.loadGate = Completer<void>();
+      final stepping = controller.stepNext();
+      await pumpEventQueue();
+      expect(controller.currentTrack!.id, 'b');
+      final refreshing = controller.refreshTrack(await edit('b'));
+      await refreshing;
+      expect(player.loadedFiles, ['/music/a.mp3', '/music/b.mp3']);
+
+      player.loadGate = null;
+      gate.complete();
+      await stepping;
+
+      // O arquivo mudou depois de a carga começar: precisa ser aberto de novo.
+      expect(player.loadedFiles, [
+        '/music/a.mp3',
+        '/music/b.mp3',
+        '/music/b.mp3',
+      ]);
+      expect(controller.currentTrack!.title, 'Novo b');
+      expect(player.playing, isTrue);
+    },
+  );
+
+  test('edição no fim da última faixa reabre depois do avanço', () async {
+    final podcasts = InMemoryMediaLibrary([
+      sampleMediaItem('p1', category: MediaCategory.podcast),
+    ]);
+    final other = FakeAudioPlayer();
+    final podcastPlayer = PlaybackController(
+      player: other,
+      saver: PlaybackPositionSaver(podcasts),
+    );
+    addTearDown(() async {
+      podcastPlayer.dispose();
+      await other.dispose();
+    });
+    await podcastPlayer.playTracks(podcasts.items);
+    final edited = await podcasts.updateMediaMetadata(
+      'p1',
+      title: 'N',
+      author: 'C',
+    );
+    podcasts.saveGate = Completer<void>();
+
+    other.emitCompleted();
+    await pumpEventQueue();
+    final refreshing = podcastPlayer.refreshTrack(edited);
+    podcasts.saveGate!.complete();
+    await refreshing;
+    await pumpEventQueue();
+
+    expect(other.loadedFiles, ['/music/p1.mp3', '/music/p1.mp3']);
+  });
+
+  test(
+    'a edição adiada de uma faixa que ficou para trás é descartada',
+    () async {
+      final podcasts = InMemoryMediaLibrary([
+        sampleMediaItem('p1', category: MediaCategory.podcast),
+        sampleMediaItem('p2', category: MediaCategory.podcast),
+      ]);
+      final other = FakeAudioPlayer();
+      final podcastPlayer = PlaybackController(
+        player: other,
+        saver: PlaybackPositionSaver(podcasts),
+      );
+      addTearDown(() async {
+        podcastPlayer.dispose();
+        await other.dispose();
+      });
+      await podcastPlayer.playTracks(podcasts.items);
+      final edited = await podcasts.updateMediaMetadata(
+        'p1',
+        title: 'N',
+        author: 'C',
+      );
+      podcasts.saveGate = Completer<void>();
+      final stepping = podcastPlayer.stepNext();
+      await pumpEventQueue();
+      final refreshing = podcastPlayer.refreshTrack(edited);
+      podcasts.saveGate!.complete();
+      await Future.wait([stepping, refreshing]);
+
+      // Uma edição antiga não pode reabrir a faixa que veio depois.
+      await podcastPlayer.stepPrevious();
+      expect(other.loadedFiles, [
+        '/music/p1.mp3',
+        '/music/p2.mp3',
+        '/music/p1.mp3',
+      ]);
+    },
+  );
+
+  test(
     'depois da troca, editar a faixa atual volta a reabrir o arquivo',
     () async {
       await controller.playTracks(library.items, startTrackId: 'a');
