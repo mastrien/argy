@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../domain/stats/listening_summary.dart';
 import '../theme/argy_smooth_palette.dart';
+import 'chart_label_layout.dart';
 
 const double _chartHeight = 120;
 const double _minVisibleBarHeight = 3;
-const double _maxLabelWidth = 40;
+const double _maxLabelWidth = 80;
+const double _labelFontSize = 10;
 
 /// Uma barra por período, na mesma escala; sem biblioteca de gráficos.
 class ListeningBarChart extends StatelessWidget {
@@ -20,14 +22,34 @@ class ListeningBarChart extends StatelessWidget {
       0,
       (max, b) => b.listenedMs > max ? b.listenedMs : max,
     );
+    final scaler = MediaQuery.textScalerOf(context);
     return SizedBox(
-      height: _chartHeight + MediaQuery.textScalerOf(context).scale(18) + 2,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final bucket in buckets)
-            Expanded(child: _buildBar(context, palette, bucket, peak)),
-        ],
+      height: _chartHeight + scaler.scale(18) + 2,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final labels = visibleChartLabels(
+            buckets,
+            barWidth: constraints.maxWidth / buckets.length,
+            style: const TextStyle(fontSize: _labelFontSize),
+            textScaler: scaler,
+            textDirection: Directionality.of(context),
+          );
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < buckets.length; i++)
+                Expanded(
+                  child: _buildBar(
+                    context,
+                    palette,
+                    buckets[i],
+                    peak,
+                    showsLabel: labels.contains(i),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -36,8 +58,9 @@ class ListeningBarChart extends StatelessWidget {
     BuildContext context,
     ArgySmoothPalette palette,
     ChartBucket bucket,
-    int peak,
-  ) {
+    int peak, {
+    required bool showsLabel,
+  }) {
     // Com fonte ampliada o rótulo cresce; a altura reservada acompanha.
     final labelHeight = MediaQuery.textScalerOf(context).scale(18);
     final hasTime = bucket.listenedMs > 0;
@@ -66,9 +89,9 @@ class ListeningBarChart extends StatelessWidget {
           Container(height: 1, color: palette.border),
           SizedBox(
             height: labelHeight,
-            // O rótulo pode ser mais largo que a barra: só aparece de cinco em
-            // cinco, então não encosta no vizinho.
-            child: bucket.showsLabel
+            // O rótulo pode ser mais largo que a barra; `visibleChartLabels`
+            // tira os que encostariam no vizinho.
+            child: showsLabel
                 ? OverflowBox(
                     maxWidth: _maxLabelWidth,
                     child: Text(
@@ -77,7 +100,7 @@ class ListeningBarChart extends StatelessWidget {
                       softWrap: false,
                       style: TextStyle(
                         color: palette.mutedForeground,
-                        fontSize: 10,
+                        fontSize: _labelFontSize,
                       ),
                     ),
                   )

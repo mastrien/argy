@@ -108,6 +108,72 @@ void main() {
     }
   });
 
+  for (final scale in const [1.0, 1.3, 2.0]) {
+    testWidgets('rótulos de meses não se sobrepõem em 320 px, fonte $scale', (
+      tester,
+    ) async {
+      await _pump(tester, records: [_record('2026-12-01', 'a', 10)]);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      // Com fonte grande as abas rolam na horizontal.
+      await tester.ensureVisible(find.text('Tudo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tudo'));
+      await tester.pumpAndSettle();
+
+      final chart = find.byType(ListeningBarChart);
+      final rects = <Rect>[
+        for (final label in const [
+          'jan',
+          'fev',
+          'mar',
+          'abr',
+          'mai',
+          'jun',
+          'jul',
+          'ago',
+          'set',
+          'out',
+          'nov',
+          'dez',
+        ])
+          for (final element
+              in find
+                  .descendant(of: chart, matching: find.text(label))
+                  .evaluate())
+            tester.getRect(find.byWidget(element.widget)),
+      ]..sort((a, b) => a.left.compareTo(b.left));
+      expect(rects, isNotEmpty);
+      for (var i = 1; i < rects.length; i++) {
+        expect(
+          rects[i].left - rects[i - 1].right,
+          greaterThanOrEqualTo(0),
+          reason: 'rótulos $i e ${i - 1} em fonte $scale',
+        );
+      }
+      // O mês atual sempre aparece.
+      expect(
+        find.descendant(of: chart, matching: find.text('dez')),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('a altura do gráfico acompanha a fonte ampliada', (tester) async {
+    await _pump(tester, records: [_record('2026-12-01', 'a', 10)]);
+    final normal = tester.getSize(find.byType(ListeningBarChart)).height;
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final enlarged = tester.getSize(find.byType(ListeningBarChart)).height;
+    expect(enlarged - normal, closeTo(18, 0.5));
+  });
+
   testWidgets('trocar de período mostra o carregamento sobre o resumo', (
     tester,
   ) async {
