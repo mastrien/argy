@@ -117,6 +117,9 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         appVersion: widget.health.appVersion,
         updates: services.updates,
         stats: services.stats,
+        packages: services.packages,
+        library: services.media,
+        appSettings: services.settings,
       ),
       MobileNavigationSection.downloads => DownloadsSection(
         queue: services.downloads,

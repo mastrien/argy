@@ -71,6 +71,23 @@ void main() {
     expect(find.text('Estatísticas de áudio'), findsOneWidget);
   });
 
+  testWidgets('Ajustes abre a tela de pacotes de música e volta', (
+    tester,
+  ) async {
+    await _pumpAppOnSettings(tester);
+    final item = find.text('Pacotes de música');
+    await tester.ensureVisible(item);
+
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(find.text('Exportar músicas'), findsOneWidget);
+    expect(find.text('Importar pacote'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Pacotes de música'), findsOneWidget);
+  });
+
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
     tester,
   ) async {

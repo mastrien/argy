@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/appearance/appearance_preferences.dart';
+import '../../services/app_settings_port.dart';
 import '../../services/listening_stats_port.dart';
+import '../../services/media_library_port.dart';
+import '../../services/music_package_services.dart';
+import '../packages/music_packages_screen.dart';
 import '../smoothui/smooth_alert.dart';
 import '../update/update_check_tile.dart';
 import '../update/update_controller.dart';
@@ -20,6 +24,9 @@ class AppearanceSettingsSection extends StatelessWidget {
     required this.appVersion,
     required this.updates,
     required this.stats,
+    required this.packages,
+    required this.library,
+    required this.appSettings,
     super.key,
   });
 
@@ -28,6 +35,9 @@ class AppearanceSettingsSection extends StatelessWidget {
   final String appVersion;
   final UpdateController updates;
   final ListeningStatsPort stats;
+  final MusicPackageServices packages;
+  final MediaLibraryPort library;
+  final AppSettingsPort appSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +85,23 @@ class AppearanceSettingsSection extends StatelessWidget {
               context,
               MaterialPageRoute(
                 builder: (context) => ListeningStatsScreen(stats: stats),
+              ),
+            ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(LucideIcons.package),
+            title: const Text('Pacotes de música'),
+            subtitle: const Text('Exportar e importar músicas em .zip'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (context) => MusicPackagesScreen(
+                  packages: packages,
+                  library: library,
+                  settings: appSettings,
+                ),
               ),
             ),
           ),

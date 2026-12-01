@@ -27,17 +27,20 @@ String describeTracksToAdd(int count) => switch (count) {
 };
 
 /// Tela de seleção múltipla. Fecha devolvendo os ids escolhidos, na ordem em
-/// que foram marcados, ou `null` se o usuário desistir.
+/// que foram marcados, ou `null` se o usuário desistir. Serve às playlists e
+/// à exportação de pacotes: o que muda é o título e o rótulo de confirmar.
 class PlaylistTrackPickerPage extends StatefulWidget {
   const PlaylistTrackPickerPage({
     required this.library,
-    required this.playlistName,
-    required this.idsInPlaylist,
+    required this.title,
+    required this.confirmLabelFor,
+    this.idsInPlaylist = const {},
     super.key,
   });
 
   final MediaLibraryPort library;
-  final String playlistName;
+  final String title;
+  final String Function(int count) confirmLabelFor;
   final Set<String> idsInPlaylist;
 
   @override
@@ -71,7 +74,7 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
       listenable: _controller,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          title: Text('Adicionar a ${widget.playlistName}'),
+          title: Text(widget.title),
           actions: [if (isCompact) _buildCompactConfirm()],
         ),
         // Os filtros rolam com a lista: fixos, não sobraria altura para ela.
@@ -116,7 +119,7 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
   Widget _buildCompactConfirm() {
     final count = _controller.selectedIds.length;
     return IconButton(
-      tooltip: describeTracksToAdd(count),
+      tooltip: widget.confirmLabelFor(count),
       onPressed: _confirm,
       icon: Badge(
         isLabelVisible: count > 0,
@@ -220,7 +223,7 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: SmoothButton(
-          label: describeTracksToAdd(_controller.selectedIds.length),
+          label: widget.confirmLabelFor(_controller.selectedIds.length),
           onPressed: _confirm,
         ),
       ),
