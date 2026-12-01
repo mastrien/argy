@@ -85,6 +85,12 @@ class DownloadJobRecorder {
     await _repository.appendEvent(jobId, DownloadJobStage.failed, message, now);
   }
 
+  Future<void> reopened(String jobId, String message) async {
+    final now = _clock();
+    await _repository.reopenJob(jobId, message, now);
+    await _repository.appendEvent(jobId, DownloadJobStage.queued, message, now);
+  }
+
   Future<void> cancelled(String jobId, String reason) async {
     final now = _clock();
     await _repository.markCancelled(jobId, reason, now);

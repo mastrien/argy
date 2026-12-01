@@ -21,6 +21,7 @@ class FakeMediaTools implements MediaToolsPort {
   String? frameCoverResult;
   Object? downloadError;
   Object? convertError;
+  Object? inspectError;
   Completer<void>? downloadGate;
   Completer<void>? probeGate;
   Object? probeError;
@@ -92,7 +93,10 @@ class FakeMediaTools implements MediaToolsPort {
   }
 
   @override
-  Future<VideoInspection> inspectVideo(String videoPath) async => inspection;
+  Future<VideoInspection> inspectVideo(String videoPath) async {
+    if (inspectError case final Object error) throw error;
+    return inspection;
+  }
 
   @override
   Future<String?> extractFrameCover(String videoPath, String coverPath) async {

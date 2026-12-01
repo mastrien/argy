@@ -44,6 +44,33 @@ final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   }
 
   @override
+  Future<void> writeTextFile(String path, String content) async {
+    try {
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      await file.writeAsString(content, flush: true);
+    } on FileSystemException catch (error) {
+      throw ArgyPersistenceError('Falha ao gravar $path: $error');
+    }
+  }
+
+  @override
+  Future<String?> readTextFile(String path) async {
+    try {
+      final file = File(path);
+      return await file.exists() ? await file.readAsString() : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> deleteFile(String path) async {
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
   Future<bool> stagingDirectoryExists(String jobId) =>
       Directory(stagingDirectoryFor(jobId)).exists();
 

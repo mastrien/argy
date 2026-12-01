@@ -46,6 +46,9 @@ abstract interface class DownloadJobRepositoryPort {
 
   Future<void> markCancelled(String jobId, String reason, int nowEpochMs);
 
+  /// Volta o job à fila, sem o motivo do cancelamento anterior.
+  Future<void> reopenJob(String jobId, String message, int nowEpochMs);
+
   Future<void> appendEvent(
     String jobId,
     DownloadJobStage stage,

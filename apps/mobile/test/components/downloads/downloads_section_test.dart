@@ -6,6 +6,7 @@ import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/services/media_tools_port.dart';
+import 'package:argy/services/retained_downloads.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -59,6 +60,50 @@ Future<TestServices> _pump(
 }
 
 void main() {
+  testWidgets('falha com vídeo mantido oferece repetir ou apagar', (
+    tester,
+  ) async {
+    final stack = await _pump(tester, [
+      _job('k', DownloadJobStage.failed, tempPath: '/staging/k/temp.mp4'),
+    ]);
+    stack.workspace.simulateToolOutput('k', 'temp.mp4', [1]);
+
+    expect(find.text('Tentar novamente'), findsOneWidget);
+    await tester.tap(find.text('Apagar vídeo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Apagar vídeo'), findsNothing);
+    expect(find.text('Tentar novamente'), findsNothing);
+    expect(find.text('Vídeo temporário apagado do disco.'), findsOneWidget);
+    expect(await stack.workspace.stagingDirectoryExists('k'), isFalse);
+  });
+
+  testWidgets('tentar novamente sem o vídeo no disco explica no card', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      _job('g', DownloadJobStage.failed, tempPath: '/staging/g/temp.mp4'),
+    ]);
+
+    await tester.tap(find.text('Tentar novamente'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(missingRetainedVideoMessage), findsOneWidget);
+    expect(find.text('Tentar novamente'), findsNothing);
+  });
+
+  testWidgets('sem vídeo mantido, não há botões de retomada', (tester) async {
+    await _pump(tester, [
+      _job('a', DownloadJobStage.failed),
+      _job('b', DownloadJobStage.failed, tempPath: '/t', tempDeleted: true),
+      _job('c', DownloadJobStage.completed, tempPath: '/t'),
+      _job('d', DownloadJobStage.convertingAudio, tempPath: '/t'),
+    ]);
+
+    expect(find.text('Tentar novamente'), findsNothing);
+    expect(find.text('Apagar vídeo'), findsNothing);
+  });
+
   testWidgets('vazio: orienta a colar um link', (tester) async {
     await _pump(tester);
 

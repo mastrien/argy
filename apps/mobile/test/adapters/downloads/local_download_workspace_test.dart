@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:argy/adapters/downloads/local_download_workspace.dart';
+import 'package:argy/domain/argy_error.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -71,6 +72,29 @@ void main() {
       );
     },
   );
+
+  test('arquivo de texto: grava criando pastas, relê e apaga', () async {
+    final path = '${workspace.stagingDirectoryFor('j3')}/marca.json';
+    expect(await workspace.readTextFile(path), isNull);
+
+    await workspace.writeTextFile(path, '{"título":"ação"}');
+
+    expect(await workspace.readTextFile(path), '{"título":"ação"}');
+    await workspace.deleteFile(path);
+    expect(await workspace.readTextFile(path), isNull);
+    await workspace.deleteFile(path);
+  });
+
+  test('texto ilegível vira null e escrita impossível, erro tipado', () async {
+    final path = '${root.path}/binario';
+    File(path).writeAsBytesSync([0xFF, 0xFE, 0x00, 0xC3]);
+
+    expect(await workspace.readTextFile(path), isNull);
+    await expectLater(
+      workspace.writeTextFile('$path/dentro-de-arquivo.json', 'x'),
+      throwsA(isA<ArgyPersistenceError>()),
+    );
+  });
 
   test('ensureDirectory cria a pasta de saída', () async {
     await workspace.ensureDirectory('${root.path}/Music/Argy');

@@ -55,6 +55,17 @@ consulta que falha com a tela já destruída não deixa registro, porque o aviso
 link só existe em memória. Forçar a parada do app encerra a fila. Economia de bateria do fabricante não é contornada. Sem a
 permissão de notificações o serviço funciona, mas o aviso fica oculto.
 
+## Vídeo temporário
+
+No sucesso o temporário é apagado. Se um job falha ou é cancelado depois de o
+vídeo ter sido baixado por inteiro, ele é mantido e o card oferece "Tentar
+novamente" (só inspeciona e converte) e "Apagar vídeo". Um download pela metade,
+ou um arquivo sem trilha de vídeo, é apagado. `RetainedSourceStore` marca o
+download completo com `retained_source.json` na própria pasta do job.
+
+Os temporários ficam no armazenamento interno do app, não no cache, para o
+Android não apagá-los. Vídeos mantidos ocupam espaço até serem apagados.
+
 ## Verificação
 
 ```sh

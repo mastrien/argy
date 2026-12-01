@@ -94,6 +94,16 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
       );
 
   @override
+  Future<void> reopenJob(String jobId, String message, int nowEpochMs) =>
+      _replace(
+        jobId,
+        stage: DownloadJobStage.queued,
+        progress: 0,
+        message: message,
+        clearsCancellation: true,
+      );
+
+  @override
   Future<void> appendEvent(
     String jobId,
     DownloadJobStage stage,
@@ -123,6 +133,7 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
     String? author,
     String? mediaId,
     String? cancellation,
+    bool clearsCancellation = false,
   }) async {
     final old = await getJob(jobId);
     _jobs[jobId] = DownloadJob(
@@ -140,7 +151,9 @@ class InMemoryDownloadJobRepository implements DownloadJobRepositoryPort {
       tempVideoBytes: tempBytes ?? old.tempVideoBytes,
       tempVideoDeleted: tempDeleted ?? old.tempVideoDeleted,
       statusMessage: message ?? old.statusMessage,
-      cancellationReason: cancellation ?? old.cancellationReason,
+      cancellationReason: clearsCancellation
+          ? null
+          : cancellation ?? old.cancellationReason,
       resultMediaId: mediaId ?? old.resultMediaId,
       createdAtEpochMs: old.createdAtEpochMs,
       updatedAtEpochMs: old.updatedAtEpochMs,

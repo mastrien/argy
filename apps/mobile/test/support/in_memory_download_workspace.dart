@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:argy/services/download_workspace_port.dart';
 
 class InMemoryDownloadWorkspace implements DownloadWorkspacePort {
@@ -30,6 +32,21 @@ class InMemoryDownloadWorkspace implements DownloadWorkspacePort {
 
   @override
   Future<int?> fileSizeBytes(String path) async => files[path]?.length;
+
+  @override
+  Future<void> writeTextFile(String path, String content) async {
+    stagingDirectories.add(path.substring(0, path.lastIndexOf('/')));
+    files[path] = utf8.encode(content);
+  }
+
+  @override
+  Future<String?> readTextFile(String path) async {
+    final bytes = files[path];
+    return bytes == null ? null : utf8.decode(bytes);
+  }
+
+  @override
+  Future<void> deleteFile(String path) async => files.remove(path);
 
   @override
   Future<bool> stagingDirectoryExists(String jobId) async =>

@@ -8,6 +8,7 @@ import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/services/download_queue.dart';
 import 'package:argy/services/media_tools_port.dart';
+import 'package:argy/services/retained_downloads.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/download_test_rig.dart';

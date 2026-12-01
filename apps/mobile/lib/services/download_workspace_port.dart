@@ -6,6 +6,14 @@ abstract interface class DownloadWorkspacePort {
 
   Future<int?> fileSizeBytes(String path);
 
+  /// Cria as pastas. Falhas são lançadas como `ArgyPersistenceError`.
+  Future<void> writeTextFile(String path, String content);
+
+  /// `null` quando o arquivo não existe ou não pode ser lido.
+  Future<String?> readTextFile(String path);
+
+  Future<void> deleteFile(String path);
+
   Future<bool> stagingDirectoryExists(String jobId);
 
   Future<void> deleteStagingDirectory(String jobId);

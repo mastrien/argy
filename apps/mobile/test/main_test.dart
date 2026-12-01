@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:argy/adapters/downloads/local_download_workspace.dart';
 import 'package:argy/adapters/downloads/method_channel_download_keep_alive.dart';
@@ -18,6 +19,19 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
+
+  test('o temporário antigo no cache é apagado, exista ou não', () async {
+    final cache = Directory.systemTemp.createTempSync('argy-legacy-');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    final legacy = '${cache.path}/argy_staging';
+    File('$legacy/dl-1/temp.mp4').createSync(recursive: true);
+
+    await app.discardLegacyStaging(legacy);
+    await app.discardLegacyStaging(legacy);
+
+    expect(Directory(legacy).existsSync(), isFalse);
+    expect(cache.existsSync(), isTrue);
+  });
 
   testWidgets('entrypoint liga o segundo plano à fila e ao voltar ao app', (
     tester,

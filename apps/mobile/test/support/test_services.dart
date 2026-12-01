@@ -6,6 +6,8 @@ import 'package:argy/services/download_queue.dart';
 import 'package:argy/services/download_source_acquirer.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:argy/services/playback_position_saver.dart';
+import 'package:argy/services/retained_downloads.dart';
+import 'package:argy/services/retained_source_store.dart';
 
 import 'fake_audio_player.dart';
 import 'fake_update_ports.dart';
@@ -23,18 +25,21 @@ class TestServices {
     int clock() => ++_tick;
     String newId(String prefix) => '$prefix-${++_sequence}';
     final recorder = DownloadJobRecorder(jobs, clock);
+    final retainedSources = RetainedSourceStore(workspace);
     final pipeline = DownloadPipeline(
       acquirer: DownloadSourceAcquirer(
         tools: tools,
         driveFetcher: GoogleDriveVideoFetcher(() => drive, workspace),
         workspace: workspace,
         recorder: recorder,
+        retained: retainedSources,
       ),
       tools: tools,
       workspace: workspace,
       library: this.library,
       settings: this.settings,
       recorder: recorder,
+      retained: retainedSources,
       newId: newId,
       clock: clock,
     );
@@ -43,7 +48,12 @@ class TestServices {
       tools: tools,
       settings: this.settings,
       pipeline: pipeline,
-      workspace: workspace,
+      retained: RetainedDownloads(
+        repository: jobs,
+        workspace: workspace,
+        recorder: recorder,
+        store: retainedSources,
+      ),
       recorder: recorder,
       newId: newId,
       clock: clock,

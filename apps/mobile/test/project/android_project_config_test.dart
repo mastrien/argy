@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:argy/domain/appearance/argy_base_color_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +37,17 @@ void main() {
       );
       expect(manifest, matches(declaration), reason: permission);
     }
+  });
+
+  test('o vídeo mantido fica fora do cache do Android', () {
+    final entrypoint = removeWholeLineDartComments(
+      File('lib/main.dart').readAsStringSync(),
+    );
+
+    expect(
+      entrypoint,
+      contains("stagingRoot: '${r'${support.path}'}/argy_staging'"),
+    );
   });
 
   test('escrita em armazenamento externo fica restrita até a API 28', () {
