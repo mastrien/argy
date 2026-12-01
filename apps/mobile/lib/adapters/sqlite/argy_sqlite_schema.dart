@@ -74,6 +74,19 @@ CREATE TABLE IF NOT EXISTS download_jobs (
   '''
 CREATE INDEX IF NOT EXISTS idx_download_jobs_created
   ON download_jobs (created_at_epoch_ms DESC)''',
+  // Só no Mobile por enquanto (sem chave estrangeira: o histórico sobrevive à
+  // exclusão da mídia). Quando o Desktop ganhar estatísticas, espelhar lá.
+  '''
+CREATE TABLE IF NOT EXISTS listening_daily (
+  day TEXT NOT NULL,
+  media_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL,
+  source_provider TEXT NOT NULL,
+  category TEXT NOT NULL,
+  listened_ms INTEGER NOT NULL,
+  PRIMARY KEY (day, media_id)
+)''',
   '''
 CREATE TABLE IF NOT EXISTS download_job_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -2,6 +2,7 @@ import 'app_settings_port.dart';
 import '../components/player/playback_controller.dart';
 import '../components/update/update_controller.dart';
 import 'download_queue.dart';
+import 'listening_stats_port.dart';
 import 'media_library_port.dart';
 import 'media_metadata_editor.dart';
 import 'playlist_library_port.dart';
@@ -15,6 +16,7 @@ final class ArgyLocalServices {
     required this.playback,
     required this.updates,
     required this.metadata,
+    required this.stats,
   });
 
   final MediaLibraryPort media;
@@ -24,4 +26,5 @@ final class ArgyLocalServices {
   final PlaybackController playback;
   final UpdateController updates;
   final MediaMetadataEditor metadata;
+  final ListeningStatsPort stats;
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/appearance/appearance_preferences.dart';
+import '../../services/listening_stats_port.dart';
 import '../smoothui/smooth_alert.dart';
 import '../update/update_check_tile.dart';
 import '../update/update_controller.dart';
 import '../smoothui/smooth_animated_tabs.dart';
+import '../stats/listening_stats_screen.dart';
 import '../theme/appearance_controller.dart';
 import 'accent_color_picker.dart';
 import 'app_settings_controller.dart';
@@ -17,6 +19,7 @@ class AppearanceSettingsSection extends StatelessWidget {
     required this.settings,
     required this.appVersion,
     required this.updates,
+    required this.stats,
     super.key,
   });
 
@@ -24,6 +27,7 @@ class AppearanceSettingsSection extends StatelessWidget {
   final AppSettingsController settings;
   final String appVersion;
   final UpdateController updates;
+  final ListeningStatsPort stats;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +64,20 @@ class AppearanceSettingsSection extends StatelessWidget {
             const SizedBox(height: 16),
           ],
           DownloadDefaultsSection(controller: settings),
+          const SizedBox(height: 24),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(LucideIcons.chartColumn),
+            title: const Text('Estatísticas de áudio'),
+            subtitle: const Text('Tempo ouvido por dia, origem e faixa'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ListeningStatsScreen(stats: stats),
+              ),
+            ),
+          ),
           const SizedBox(height: 24),
           UpdateCheckTile(controller: updates, currentVersion: appVersion),
           const SizedBox(height: 16),
