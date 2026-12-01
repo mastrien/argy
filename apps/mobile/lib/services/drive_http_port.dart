@@ -5,12 +5,14 @@ final class DriveHttpResponse {
     this.contentType = '',
     this.contentDisposition,
     this.contentLength,
+    this.contentRange,
   });
 
   final int statusCode;
   final String contentType;
   final String? contentDisposition;
   final int? contentLength;
+  final String? contentRange;
   final Stream<List<int>> body;
 
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
@@ -20,7 +22,9 @@ final class DriveHttpResponse {
 /// Drive amarra o token de confirmação de vírus aos cookies da primeira
 /// resposta.
 abstract interface class DriveHttpPort {
-  Future<DriveHttpResponse> get(Uri url);
+  /// `rangeStart` maior que zero pede só o trecho a partir desse byte. Falhas
+  /// de rede são lançadas como `ArgyNetworkError`.
+  Future<DriveHttpResponse> get(Uri url, {int rangeStart = 0});
 
   /// Libera o cliente e descarta o cookie jar.
   Future<void> close();

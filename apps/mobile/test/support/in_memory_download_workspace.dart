@@ -8,20 +8,29 @@ class InMemoryDownloadWorkspace implements DownloadWorkspacePort {
   final Map<String, String> covers = {};
   final List<String> writeAttempts = [];
   bool failsOnDelete = false;
+  Object? writeError;
 
   @override
   String stagingDirectoryFor(String jobId) => '/staging/$jobId';
 
   @override
-  Future<int> writeVideoStream(String path, Stream<List<int>> bytes) async {
+  Future<int> writeVideoStream(
+    String path,
+    Stream<List<int>> bytes, {
+    bool append = false,
+  }) async {
     writeAttempts.add(path);
-    final collected = <int>[];
+    if (writeError case final Object error) throw error;
+    var written = 0;
+    List<int>? target;
     await for (final chunk in bytes) {
-      collected.addAll(chunk);
+      // O arquivo só existe depois do primeiro chunk, como no disco real.
+      target ??= files[path] = [if (append) ...?files[path]];
+      stagingDirectories.add(path.substring(0, path.lastIndexOf('/')));
+      target.addAll(chunk);
+      written += chunk.length;
     }
-    files[path] = collected;
-    stagingDirectories.add(path.substring(0, path.lastIndexOf('/')));
-    return collected.length;
+    return written;
   }
 
   void simulateToolOutput(String jobId, String fileName, List<int> bytes) {

@@ -55,6 +55,15 @@ consulta que falha com a tela já destruída não deixa registro, porque o aviso
 link só existe em memória. Forçar a parada do app encerra a fila. Economia de bateria do fabricante não é contornada. Sem a
 permissão de notificações o serviço funciona, mas o aviso fica oculto.
 
+## Quedas no download do Drive
+
+`GoogleDriveVideoFetcher` repete uma falha de rede e continua com `Range` de onde
+parou. O trecho só é anexado se o Drive responder 206 a partir do byte pedido e
+com o mesmo tamanho total; se ele mandar o arquivo inteiro, regrava do zero.
+Desiste após 5 falhas seguidas sem avanço de 1 MB (ou 30 tentativas). Sessenta
+segundos sem dados contam como queda; erro de disco não é repetido. A retomada
+vale enquanto o job roda: um download que falhou pela metade é apagado.
+
 ## Vídeo temporário
 
 No sucesso o temporário é apagado. Se um job falha ou é cancelado depois de o
@@ -71,6 +80,8 @@ O id da mídia é gravado no job antes de ela entrar na biblioteca: se o app
 morrer nesse intervalo, a abertura seguinte conclui o job em vez de oferecer uma
 repetição que a duplicaria. A abertura também apaga sobras que ficaram sem botão.
 Se a marca não puder ser gravada logo após o download, o vídeo não é mantido.
+Um download do Drive cancelado sem tamanho informado também não: não há como
+saber se terminou.
 
 ## Verificação
 

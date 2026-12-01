@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/drive_http_port.dart';
+import 'package:argy/services/google_drive_fetch_outcome.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 

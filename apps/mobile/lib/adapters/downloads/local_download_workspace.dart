@@ -5,36 +5,57 @@ import '../../services/download_workspace_port.dart';
 
 const Set<String> _coverExtensions = {'jpg', 'jpeg', 'png', 'webp'};
 
+typedef OutputFileOpener =
+    Future<RandomAccessFile> Function(File file, FileMode mode);
+
+Future<RandomAccessFile> _openOutputFile(File file, FileMode mode) =>
+    file.open(mode: mode);
+
 final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   const LocalDownloadWorkspace({
     required this.stagingRoot,
     required this.coversRoot,
+    this._openOutput = _openOutputFile,
   });
 
   final String stagingRoot;
   final String coversRoot;
+  final OutputFileOpener _openOutput;
 
   @override
   String stagingDirectoryFor(String jobId) => '$stagingRoot/$jobId';
 
   @override
-  Future<int> writeVideoStream(String path, Stream<List<int>> bytes) async {
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    final sink = file.openWrite();
-    var written = 0;
+  Future<int> writeVideoStream(
+    String path,
+    Stream<List<int>> bytes, {
+    bool append = false,
+  }) async {
     try {
-      await for (final chunk in bytes) {
-        sink.add(chunk);
-        written += chunk.length;
+      final file = File(path);
+      await file.parent.create(recursive: true);
+      // Sem `IOSink`: nele o erro de escrita escapa sem tratamento e o
+      // `flush` seguinte nunca termina. Aqui ele surge no próprio chunk.
+      final output = await _openOutput(
+        file,
+        append ? FileMode.append : FileMode.write,
+      );
+      var written = 0;
+      try {
+        await for (final chunk in bytes) {
+          await output.writeFrom(chunk);
+          written += chunk.length;
+        }
+        await output.flush();
+      } finally {
+        await output.close();
       }
-      await sink.flush();
+      return written;
+    } on FileSystemException catch (error) {
+      throw ArgyPersistenceError('Falha ao gravar o vídeo temporário: $error');
     } on IOException catch (error) {
-      throw ArgyNetworkError('Falha ao gravar o vídeo temporário: $error');
-    } finally {
-      await sink.close();
+      throw ArgyNetworkError('Falha ao receber o vídeo temporário: $error');
     }
-    return written;
   }
 
   @override

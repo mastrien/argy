@@ -2,7 +2,13 @@ abstract interface class DownloadWorkspacePort {
   String stagingDirectoryFor(String jobId);
 
   /// Grava o stream em `path` (criando as pastas) e devolve os bytes escritos.
-  Future<int> writeVideoStream(String path, Stream<List<int>> bytes);
+  /// Se o stream falhar, o que já chegou fica no disco. Falha de disco é
+  /// `ArgyPersistenceError`; de rede, `ArgyNetworkError`.
+  Future<int> writeVideoStream(
+    String path,
+    Stream<List<int>> bytes, {
+    bool append = false,
+  });
 
   Future<int?> fileSizeBytes(String path);
 
