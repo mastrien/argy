@@ -194,6 +194,7 @@ class GoogleDriveVideoFetcher {
     return GoogleDriveVideoDownloaded(
       bytesWritten: written,
       confirmedVirusScan: transfer.confirmedVirusScan,
+      isSizeVerified: total != null,
       fileName: transfer.fileName,
     );
   }

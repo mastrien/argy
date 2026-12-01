@@ -80,6 +80,8 @@ O id da mídia é gravado no job antes de ela entrar na biblioteca: se o app
 morrer nesse intervalo, a abertura seguinte conclui o job em vez de oferecer uma
 repetição que a duplicaria. A abertura também apaga sobras que ficaram sem botão.
 Se a marca não puder ser gravada logo após o download, o vídeo não é mantido.
+Um download do Drive cancelado sem tamanho informado também não: não há como
+saber se terminou.
 
 ## Verificação
 

@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
 import '../domain/media/media_item.dart';
@@ -32,8 +34,17 @@ class RetainedDownloads {
   final RetainedSourceStore _store;
   final MediaLibraryPort _library;
 
-  /// Roda na abertura do app, quando nenhum job está em execução.
+  /// Roda na abertura do app, quando nenhum job está em execução. Nunca lança:
+  /// um job com problema não pode impedir o app de abrir.
   Future<void> settleAtStartup(DownloadJob job) async {
+    try {
+      await _settle(job);
+    } on Object catch (error) {
+      log('Job ${job.id} não foi acertado: $error', name: 'argy.retained');
+    }
+  }
+
+  Future<void> _settle(DownloadJob job) async {
     if (await _completeIfIndexed(job)) return;
     if (!job.stage.isTerminal) return _settleInterrupted(job);
     await _tidyFinished(job);

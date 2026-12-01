@@ -135,6 +135,11 @@ class DownloadSourceAcquirer {
     GoogleDriveVideoDownloaded downloaded,
     DownloadCancelToken token,
   ) async {
+    // Cancelar fecha a conexão, que pode "terminar bem" com o vídeo pela
+    // metade quando o tamanho não é conhecido.
+    if (token.isCancelled && !downloaded.isSizeVerified) {
+      throw DownloadCancelled(token.reason);
+    }
     final scanNote = downloaded.confirmedVirusScan
         ? ' após confirmação de vírus'
         : '';

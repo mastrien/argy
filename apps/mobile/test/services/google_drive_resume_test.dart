@@ -157,6 +157,13 @@ void main() {
     for (final (label, refusal) in [
       ('HTTP 403', driveResponse(statusCode: 403)),
       ('página de cota', htmlResponse('<html>Quota excedida</html>')),
+      (
+        'resposta 200 que não é vídeo',
+        driveResponse(
+          contentType: 'application/json',
+          chunks: ['{"error":"quota"}'.codeUnits],
+        ),
+      ),
     ]) {
       test('$label na retomada é passageiro e preserva o parcial', () async {
         final http = FakeDriveHttp([_dropped(14), refusal, _tail(14)]);

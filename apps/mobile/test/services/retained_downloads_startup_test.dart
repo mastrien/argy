@@ -203,6 +203,84 @@ BEGIN SELECT RAISE(ABORT, 'id pendente ausente'); END''');
     expect(rig.workspace.files, contains(saved.tempVideoPath));
   });
 
+  test('mídia ausente, com outra na biblioteca, não conclui o job', () async {
+    await rig.pipeline.run(
+      await rig.insertQueuedJob(id: 'dl-other'),
+      DownloadCancelToken(),
+    );
+    rig.tools.convertError = toolFailure('ffmpeg');
+    final job = await rig.insertQueuedJob(id: 'dl-x');
+    await rig.pipeline.run(job, DownloadCancelToken());
+    await rig.jobs.recordResultMedia(job.id, 'media-apagada', 1);
+
+    await rig.queue.recoverInterruptedJobs();
+
+    final saved = await rig.jobs.getJob(job.id);
+    expect(saved.stage, DownloadJobStage.failed);
+    expect(saved.hasRetainedVideo, isTrue);
+    expect(rig.workspace.files, contains(saved.tempVideoPath));
+    expect(await library(), hasLength(1));
+  });
+
+  test('um vídeo vazio não conta como mantido', () async {
+    rig.workspace.simulateToolOutput('dl-x', 'temp.mp4', []);
+    await rig.workspace.writeTextFile(
+      '/staging/dl-x/$retainedSourceManifestName',
+      '{"videoPath":"/staging/dl-x/temp.mp4","title":"T","author":"A",'
+          '"durationSeconds":9,"coverPath":null}',
+    );
+
+    expect(await rig.retainedSources.recall('dl-x'), isNull);
+  });
+
+  test('um job com problema não interrompe o acerto dos demais', () async {
+    final broken = await rig.insertQueuedJob(id: 'dl-broken');
+    await rig.recorder.tempVideoSaved(broken.id, '/gone.mp4', 1, 'salvo');
+    final healthy = await rig.insertQueuedJob(id: 'dl-healthy');
+    // O banco recusa gravar só o job com problema.
+    await rig.database.execute('''
+CREATE TRIGGER break_one BEFORE UPDATE ON download_jobs
+WHEN NEW.id = 'dl-broken'
+BEGIN SELECT RAISE(ABORT, 'registro com problema'); END''');
+
+    await expectLater(rig.queue.recoverInterruptedJobs(), completes);
+
+    expect((await rig.jobs.getJob(healthy.id)).stage, DownloadJobStage.failed);
+  });
+
+  test(
+    'cancelar sem tamanho conhecido não mantém um parcial do Drive',
+    () async {
+      final token = DownloadCancelToken();
+      Stream<List<int>> body() async* {
+        yield mp4Header;
+        token.cancel();
+      }
+
+      final drive = await DownloadTestRig.create(
+        driveResponses: [
+          DriveHttpResponse(
+            statusCode: 200,
+            contentType: 'video/mp4',
+            body: body(),
+          ),
+        ],
+      );
+      addTearDown(drive.close);
+      final job = await drive.insertQueuedJob(
+        provider: MediaSourceProvider.googleDrive,
+        url: 'https://drive.google.com/file/d/FILE1/view',
+      );
+
+      await drive.pipeline.run(job, token);
+
+      final saved = await drive.jobs.getJob(job.id);
+      expect(saved.stage, DownloadJobStage.cancelled);
+      expect(saved.hasRetainedVideo, isFalse);
+      expect(await drive.workspace.stagingDirectoryExists(job.id), isFalse);
+    },
+  );
+
   test('cancelar após o último trecho do Drive mantém o vídeo', () async {
     final token = DownloadCancelToken();
     Stream<List<int>> body() async* {
@@ -215,6 +293,7 @@ BEGIN SELECT RAISE(ABORT, 'id pendente ausente'); END''');
         DriveHttpResponse(
           statusCode: 200,
           contentType: 'video/mp4',
+          contentLength: mp4Header.length,
           body: body(),
         ),
       ],
