@@ -39,6 +39,14 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   // Cada troca de faixa invalida continuações e eventos da faixa anterior.
   int _generation = 0;
   int _loadsInProgress = 0;
+
+  // Troca de faixa em curso (próxima, anterior, fim da faixa): ela já vai abrir
+  // o arquivo que valer na hora.
+  int _transitionsInProgress = 0;
+
+  // Cada toque em tocar/pausar; uma reabertura não desfaz uma escolha feita
+  // enquanto o arquivo recarregava.
+  int _playIntentEpoch = 0;
   bool get _isLoading => _loadsInProgress > 0;
 
   PlaybackQueue get queue => _queue;
@@ -71,6 +79,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
 
   Future<void> togglePlay() => _guard(() async {
     if (currentTrack == null) return;
+    _playIntentEpoch++;
     if (_isPlaying) {
       await _player.pause();
       await _flushPosition();
@@ -132,11 +141,16 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     final isCurrent = currentTrack?.id == updated.id;
     _queue = updateTrackInQueue(_queue, updated);
     notifyListeners();
-    if (isCurrent) await _reopenCurrentFile(updated);
+    // Reabrir no meio de uma troca a cancelaria, ou deixaria a faixa errada
+    // carregada por último.
+    if (isCurrent && _transitionsInProgress == 0) {
+      await _reopenCurrentFile(updated);
+    }
   }
 
   Future<void> _reopenCurrentFile(MediaItem track) => _guard(() async {
     final wasPlaying = _isPlaying;
+    final intent = _playIntentEpoch;
     final generation = ++_generation;
     _loadsInProgress++;
     try {
@@ -149,7 +163,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     }
     if (generation != _generation) return;
     await _player.setSpeed(currentRate);
-    if (wasPlaying) await _player.play();
+    if (wasPlaying && intent == _playIntentEpoch) await _player.play();
   });
 
   Future<void> removeFromQueue(MediaItem track) async {
@@ -180,11 +194,16 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
         ? _queue.canStepForward
         : _queue.canStepBackward;
     if (!canStep) return;
-    final generation = ++_generation;
-    await _flushPosition();
-    if (generation != _generation) return;
-    _queue = stepQueue(_queue, direction);
-    await _loadCurrentAndPlay();
+    _transitionsInProgress++;
+    try {
+      final generation = ++_generation;
+      await _flushPosition();
+      if (generation != _generation) return;
+      _queue = stepQueue(_queue, direction);
+      await _loadCurrentAndPlay();
+    } finally {
+      _transitionsInProgress--;
+    }
   }
 
   Future<void> _loadCurrentAndPlay() => _guard(() async {
@@ -231,13 +250,18 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     final track = currentTrack;
     if (track == null || _isLoading) return;
     final generation = ++_generation;
-    if (track.category == MediaCategory.podcast) {
-      await _persist(track, _saver.saveNow(track, track.durationSeconds));
+    _transitionsInProgress++;
+    try {
+      if (track.category == MediaCategory.podcast) {
+        await _persist(track, _saver.saveNow(track, track.durationSeconds));
+      }
+      if (generation != _generation) return;
+      if (_queue.canStepForward) return await _step(QueueDirection.next);
+      _isPlaying = false;
+      notifyListeners();
+    } finally {
+      _transitionsInProgress--;
     }
-    if (generation != _generation) return;
-    if (_queue.canStepForward) return _step(QueueDirection.next);
-    _isPlaying = false;
-    notifyListeners();
   }
 
   Future<void> _flushPosition() async {

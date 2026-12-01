@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:argy/components/player/playback_controller.dart';
+import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_item.dart';
 import 'package:argy/services/playback_position_saver.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,139 @@ void main() {
 
     expect(player.loadedFiles, hasLength(1));
     expect(controller.queue.tracks.map((t) => t.id), ['a']);
+  });
+
+  // Podcasts: o `saveGate` segura a gravação da posição, que é o que prolonga
+  // a troca de faixa e deixa a edição chegar no meio dela.
+  test('editar durante a troca de faixa não cancela a troca', () async {
+    final podcasts = InMemoryMediaLibrary([
+      sampleMediaItem('p1', category: MediaCategory.podcast),
+      sampleMediaItem('p2', category: MediaCategory.podcast),
+    ]);
+    final other = FakeAudioPlayer();
+    final podcastPlayer = PlaybackController(
+      player: other,
+      saver: PlaybackPositionSaver(podcasts),
+    );
+    addTearDown(() async {
+      podcastPlayer.dispose();
+      await other.dispose();
+    });
+    await podcastPlayer.playTracks(podcasts.items);
+    final edited = await podcasts.updateMediaMetadata(
+      'p1',
+      title: 'N',
+      author: 'C',
+    );
+    podcasts.saveGate = Completer<void>();
+
+    final stepping = podcastPlayer.stepNext();
+    await pumpEventQueue();
+    final refreshing = podcastPlayer.refreshTrack(edited);
+    podcasts.saveGate!.complete();
+    await Future.wait([stepping, refreshing]);
+
+    expect(podcastPlayer.currentTrack!.id, 'p2');
+    expect(other.loadedFiles, ['/music/p1.mp3', '/music/p2.mp3']);
+    expect(other.playing, isTrue);
+  });
+
+  test(
+    'depois da troca, editar a faixa atual volta a reabrir o arquivo',
+    () async {
+      await controller.playTracks(library.items, startTrackId: 'a');
+      await controller.stepNext();
+      expect(player.loadedFiles, hasLength(2));
+
+      await controller.refreshTrack(await edit('b'));
+
+      expect(player.loadedFiles, hasLength(3));
+      expect(player.loadedFiles.last, '/music/b.mp3');
+    },
+  );
+
+  test('editar no fim de um podcast não cancela o avanço', () async {
+    final podcasts = InMemoryMediaLibrary([
+      sampleMediaItem('p1', category: MediaCategory.podcast),
+      sampleMediaItem('p2', category: MediaCategory.podcast),
+    ]);
+    final other = FakeAudioPlayer();
+    final podcastPlayer = PlaybackController(
+      player: other,
+      saver: PlaybackPositionSaver(podcasts),
+    );
+    addTearDown(() async {
+      podcastPlayer.dispose();
+      await other.dispose();
+    });
+    await podcastPlayer.playTracks(podcasts.items);
+    podcasts.saveGate = Completer<void>();
+
+    other.emitCompleted();
+    await pumpEventQueue();
+    final refreshing = podcastPlayer.refreshTrack(
+      await podcasts.updateMediaMetadata('p1', title: 'N', author: 'C'),
+    );
+    podcasts.saveGate!.complete();
+    await refreshing;
+    await pumpEventQueue();
+
+    expect(podcastPlayer.currentTrack!.id, 'p2');
+  });
+
+  test('pausar enquanto a faixa reabre não faz o áudio voltar', () async {
+    await controller.playTracks(library.items, startTrackId: 'a');
+    final gate = player.loadGate = Completer<void>();
+    final refreshing = controller.refreshTrack(await edit('a'));
+    await pumpEventQueue();
+
+    player.loadGate = null;
+    await controller.togglePlay();
+    gate.complete();
+    await refreshing;
+
+    expect(controller.isPlaying, isFalse);
+    expect(player.playing, isFalse);
+  });
+
+  test('a posição não muda por eventos durante a recarga', () async {
+    await controller.playTracks(library.items, startTrackId: 'a');
+    player.emitPosition(42);
+    await pumpEventQueue();
+    final gate = player.loadGate = Completer<void>();
+    final refreshing = controller.refreshTrack(await edit('a'));
+    await pumpEventQueue();
+
+    player.emitPosition(0);
+    await pumpEventQueue();
+    expect(controller.positionSeconds, 42);
+    gate.complete();
+    await refreshing;
+  });
+
+  test('a velocidade do podcast é reaplicada ao reabrir', () async {
+    final podcasts = InMemoryMediaLibrary([
+      sampleMediaItem('p1', category: MediaCategory.podcast),
+    ]);
+    final other = FakeAudioPlayer();
+    final podcastPlayer = PlaybackController(
+      player: other,
+      saver: PlaybackPositionSaver(podcasts),
+    );
+    addTearDown(() async {
+      podcastPlayer.dispose();
+      await other.dispose();
+    });
+    await podcastPlayer.playTracks(podcasts.items);
+    await podcastPlayer.setPodcastRate(1.5);
+    final speedsBefore = other.speeds.length;
+
+    await podcastPlayer.refreshTrack(
+      await podcasts.updateMediaMetadata('p1', title: 'N', author: 'C'),
+    );
+
+    expect(other.speeds.length, speedsBefore + 1);
+    expect(other.speeds.last, 1.5);
   });
 
   test('trocar de faixa durante a reabertura vence a reabertura', () async {
