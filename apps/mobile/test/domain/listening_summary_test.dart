@@ -88,7 +88,7 @@ void main() {
       final summary = summarizeListening(
         [
           _record('2026-12-01', 'a', 3),
-          _record('2026-12-20', 'a', 4),
+          _record('2026-12-01', 'b', 4),
           _record('2026-02-10', 'b', 5),
           _record('2024-01-01', 'c', 50),
         ],
@@ -105,6 +105,18 @@ void main() {
       // O que é mais antigo que 12 meses entra nos totais, não no gráfico.
       expect(summary.totalMs ~/ 60000, 62);
     });
+  });
+
+  test('registros de dias futuros ficam fora dos totais e das barras', () {
+    final summary = summarizeListening(
+      [_record('2026-12-01', 'a', 10), _record('2026-12-09', 'b', 99)],
+      StatsRange.all,
+      _now,
+    );
+
+    expect(summary.totalMs ~/ 60000, 10);
+    expect(summary.activeDays, 1);
+    expect(summary.topTracks.single.label, 'Faixa a');
   });
 
   group('totais e rankings', () {

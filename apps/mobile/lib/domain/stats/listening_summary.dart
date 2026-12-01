@@ -106,10 +106,17 @@ String formatListeningDuration(int milliseconds) {
 
 /// `records` já vêm filtrados pelo período; `now` define o fim dos gráficos.
 ListeningSummary summarizeListening(
-  List<ListeningRecord> records,
+  List<ListeningRecord> allRecords,
   StatsRange range,
   DateTime now,
 ) {
+  // Um relógio corrigido para trás deixa registros "do futuro": ficariam nos
+  // totais, mas nunca numa barra.
+  final today = dayKeyOf(now);
+  final records = [
+    for (final record in allRecords)
+      if (record.day.compareTo(today) <= 0) record,
+  ];
   final perDay = <String, int>{};
   for (final record in records) {
     perDay[record.day] = (perDay[record.day] ?? 0) + record.listenedMs;

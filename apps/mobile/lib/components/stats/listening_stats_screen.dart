@@ -56,7 +56,13 @@ class _ListeningStatsScreenState extends State<ListeningStatsScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             _buildRangeTabs(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            // Ao trocar de período o resumo antigo fica até a resposta chegar.
+            if (_controller.isLoading && _controller.summary != null)
+              const LinearProgressIndicator(key: ValueKey('stats-loading'))
+            else
+              const SizedBox(height: 4),
+            const SizedBox(height: 12),
             ..._buildContent(),
           ],
         ),

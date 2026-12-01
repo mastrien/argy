@@ -5,7 +5,8 @@ import '../../domain/settings/app_settings.dart';
 const int argySqliteSchemaVersion = 1;
 
 // Espelho de apps/desktop/src-tauri/src/sqlite_schema.rs; mudanças de coluna
-// ou tabela precisam acontecer nos dois lados.
+// ou tabela precisam acontecer nos dois lados. Exceção declarada:
+// `listening_daily` existe só no Mobile por enquanto.
 const List<String> _createStatements = [
   '''
 CREATE TABLE IF NOT EXISTS media_items (

@@ -9,6 +9,7 @@ import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/domain/stats/listening_record.dart';
 import 'package:argy/domain/stats/listening_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/in_memory_listening_stats.dart';
@@ -79,6 +80,72 @@ void main() {
     expect(find.text('Título b'), findsOneWidget);
     expect(find.text('1 h 30 min'), findsWidgets);
     expect(find.byType(ListeningBarChart), findsOneWidget);
+  });
+
+  testWidgets('os rótulos de 30 dias aparecem inteiros em 320 px', (
+    tester,
+  ) async {
+    await _pump(tester, records: [_record('2026-12-01', 'a', 10)]);
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('30 dias'));
+    await tester.pumpAndSettle();
+
+    // Hoje é 1; o rótulo de dois dígitos mais próximo é o 26.
+    for (final label in ['1', '26', '11']) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(ListeningBarChart),
+          matching: find.text(label),
+        ),
+      );
+      // A barra tem ~9,6 px; o texto de dois dígitos precisa ser maior que ela.
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      if (label.length > 1) {
+        expect(paragraph.size.width, greaterThan(12), reason: label);
+      }
+    }
+  });
+
+  testWidgets('trocar de período mostra o carregamento sobre o resumo', (
+    tester,
+  ) async {
+    final slow = _GatedStats();
+    await slow.addListening(_record('2026-12-01', 'a', 10));
+    await pumpWithArgyTheme(
+      tester,
+      ListeningStatsScreen(stats: slow, clock: () => _now),
+    );
+    await tester.pumpAndSettle();
+    final loading = find.byKey(const ValueKey('stats-loading'));
+    expect(loading, findsNothing);
+
+    slow.gate = Completer<void>();
+    await tester.tap(find.text('30 dias'));
+    await tester.pump();
+
+    expect(loading, findsOneWidget);
+    expect(find.text('10 min'), findsWidgets);
+    slow.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(loading, findsNothing);
+  });
+
+  testWidgets('na primeira carga só o indicador central aparece', (
+    tester,
+  ) async {
+    final slow = _GatedStats()..gate = Completer<void>();
+    await pumpWithArgyTheme(
+      tester,
+      ListeningStatsScreen(stats: slow, clock: () => _now),
+    );
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-loading')), findsNothing);
+    slow.gate!.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('sem nada ouvido explica em vez de mostrar gráficos vazios', (
@@ -220,6 +287,16 @@ void main() {
       expect(controller.summary!.totalMs ~/ 60000, 5);
     });
   });
+}
+
+class _GatedStats extends InMemoryListeningStats {
+  Completer<void>? gate;
+
+  @override
+  Future<List<ListeningRecord>> listFrom(String? firstDay) async {
+    await gate?.future;
+    return super.listFrom(firstDay);
+  }
 }
 
 class _SlowStats extends InMemoryListeningStats {
