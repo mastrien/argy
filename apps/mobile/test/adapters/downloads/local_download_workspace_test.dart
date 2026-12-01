@@ -121,6 +121,34 @@ void main() {
     expect(File(path).readAsBytesSync(), [9]);
   });
 
+  test('falha no meio da gravação encerra com erro e para de ler', () async {
+    final path = '${root.path}/v.mp4';
+    // Um handle só de leitura faz a primeira escrita falhar de verdade.
+    final failing = LocalDownloadWorkspace(
+      stagingRoot: '${root.path}/staging',
+      coversRoot: '${root.path}/covers',
+      openOutput: (file, _) async {
+        await file.create();
+        return file.open();
+      },
+    );
+    var served = 0;
+    Stream<List<int>> body() async* {
+      for (var i = 0; i < 100; i++) {
+        served++;
+        yield [i];
+      }
+    }
+
+    await expectLater(
+      failing
+          .writeVideoStream(path, body())
+          .timeout(const Duration(seconds: 5)),
+      throwsA(isA<ArgyPersistenceError>()),
+    );
+    expect(served, lessThan(3));
+  });
+
   test('destino impossível é erro de disco, não de rede', () async {
     final file = File('${root.path}/arquivo')..writeAsBytesSync([1]);
 

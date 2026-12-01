@@ -5,14 +5,22 @@ import '../../services/download_workspace_port.dart';
 
 const Set<String> _coverExtensions = {'jpg', 'jpeg', 'png', 'webp'};
 
+typedef OutputFileOpener =
+    Future<RandomAccessFile> Function(File file, FileMode mode);
+
+Future<RandomAccessFile> _openOutputFile(File file, FileMode mode) =>
+    file.open(mode: mode);
+
 final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   const LocalDownloadWorkspace({
     required this.stagingRoot,
     required this.coversRoot,
+    this._openOutput = _openOutputFile,
   });
 
   final String stagingRoot;
   final String coversRoot;
+  final OutputFileOpener _openOutput;
 
   @override
   String stagingDirectoryFor(String jobId) => '$stagingRoot/$jobId';
@@ -26,18 +34,21 @@ final class LocalDownloadWorkspace implements DownloadWorkspacePort {
     try {
       final file = File(path);
       await file.parent.create(recursive: true);
-      final sink = file.openWrite(
-        mode: append ? FileMode.append : FileMode.write,
+      // Sem `IOSink`: nele o erro de escrita escapa sem tratamento e o
+      // `flush` seguinte nunca termina. Aqui ele surge no próprio chunk.
+      final output = await _openOutput(
+        file,
+        append ? FileMode.append : FileMode.write,
       );
       var written = 0;
       try {
         await for (final chunk in bytes) {
-          sink.add(chunk);
+          await output.writeFrom(chunk);
           written += chunk.length;
         }
-        await sink.flush();
+        await output.flush();
       } finally {
-        await sink.close();
+        await output.close();
       }
       return written;
     } on FileSystemException catch (error) {

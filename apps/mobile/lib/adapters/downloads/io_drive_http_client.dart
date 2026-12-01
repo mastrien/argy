@@ -30,14 +30,20 @@ final class IoDriveHttpClient implements DriveHttpPort {
         final request = await _client.getUrl(target);
         request.followRedirects = false;
         request.cookies.addAll(_jar.cookiesFor(target.host));
-        if (rangeStart > 0) _askForTail(request, rangeStart);
-        final response = await request.close().timeout(_responseTimeout);
+        _askForRawBytes(request, rangeStart);
+        final response = await request.close().timeout(
+          _responseTimeout,
+          onTimeout: () {
+            request.abort();
+            throw TimeoutException('sem resposta');
+          },
+        );
         for (final cookie in response.cookies) {
           _jar.store(target.host, cookie);
         }
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (response.isRedirect && location != null) {
-          await response.drain<void>();
+          await response.drain<void>().timeout(_responseTimeout);
           target = target.resolve(location);
           continue;
         }
@@ -51,11 +57,13 @@ final class IoDriveHttpClient implements DriveHttpPort {
     throw const ArgyNetworkError('Redirecionamentos demais no Google Drive.');
   }
 
-  // Posições do Range valem para os bytes do arquivo, não para um gzip dele.
-  void _askForTail(HttpClientRequest request, int start) {
-    request.headers
-      ..set(HttpHeaders.rangeHeader, 'bytes=$start-')
-      ..set(HttpHeaders.acceptEncodingHeader, 'identity');
+  // Tamanhos e posições do Range valem para os bytes do arquivo, não para um
+  // gzip dele: a compressão é recusada já na primeira requisição.
+  void _askForRawBytes(HttpClientRequest request, int start) {
+    request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+    if (start > 0) {
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
+    }
   }
 
   DriveHttpResponse _toResponse(

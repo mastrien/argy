@@ -9,9 +9,13 @@ class GoogleDriveTransfer {
   final DownloadCancelToken cancelToken;
   final ProgressCallback onProgress;
 
-  /// Só é verdadeiro depois que esta busca começou a gravar o vídeo: um arquivo
-  /// de outra origem no mesmo caminho nunca é continuado.
+  /// Há um parcial que pode ser continuado. Só vale para o que esta busca
+  /// gravou: um arquivo de outra origem no mesmo caminho nunca é continuado.
   bool hasPartialVideo = false;
+
+  /// O link já se mostrou um vídeo nesta busca. Nunca volta a falso, nem quando
+  /// o parcial é descartado.
+  bool hasAcceptedVideo = false;
   int? totalBytes;
   String? fileName;
   bool confirmedVirusScan = false;

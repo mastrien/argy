@@ -128,7 +128,8 @@ void main() {
 
     asked.clear();
     await (await client.get(_url('/final'))).body.drain<void>();
-    expect(asked.single.$1, isNull);
+    // Sem Range, mas ainda sem compressão: o tamanho tem de ser o do arquivo.
+    expect(asked, [(null, 'identity')]);
   });
 
   test('servidor que não responde estoura o prazo como erro de rede', () async {
@@ -141,6 +142,26 @@ void main() {
         null,
         const Duration(milliseconds: 100),
       ).get(_url('/uc')),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+  });
+
+  test('corpo de redirecionamento parado estoura o prazo', () async {
+    _handler = (request) async {
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set('location', '/final')
+        ..contentLength = 10;
+      final socket = await request.response.detachSocket();
+      addTearDown(socket.destroy);
+      await socket.flush();
+    };
+
+    await expectLater(
+      IoDriveHttpClient(
+        null,
+        const Duration(milliseconds: 200),
+      ).get(_url('/uc')).timeout(const Duration(seconds: 5)),
       throwsA(isA<ArgyNetworkError>()),
     );
   });

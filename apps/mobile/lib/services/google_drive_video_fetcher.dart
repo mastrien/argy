@@ -8,6 +8,7 @@ import '../domain/downloads/http_content_range.dart';
 import '../domain/downloads/video_container_signature.dart';
 import 'download_cancel_token.dart';
 import 'download_workspace_port.dart';
+import 'drive_body_streams.dart';
 import 'drive_http_port.dart';
 import 'google_drive_fetch_outcome.dart';
 import 'google_drive_transfer.dart';
@@ -69,7 +70,23 @@ class GoogleDriveVideoFetcher {
       ? await _workspace.fileSizeBytes(transfer.tempPath) ?? 0
       : 0;
 
+  /// Depois de um vídeo já aceito, uma recusa é passageira (cota, erro do
+  /// servidor) e não pode virar "não é um vídeo".
   Future<GoogleDriveFetchOutcome> _attempt(
+    DriveHttpPort http,
+    Uri downloadUrl,
+    GoogleDriveTransfer transfer,
+  ) async {
+    final outcome = await _requestVideo(http, downloadUrl, transfer);
+    if (outcome case GoogleDriveRejectedNonVideo(
+      :final reason,
+    ) when transfer.hasAcceptedVideo) {
+      throw ArgyNetworkError(reason);
+    }
+    return outcome;
+  }
+
+  Future<GoogleDriveFetchOutcome> _requestVideo(
     DriveHttpPort http,
     Uri downloadUrl,
     GoogleDriveTransfer transfer,
@@ -81,62 +98,52 @@ class GoogleDriveVideoFetcher {
       final html = await utf8.decodeStream(_watched(response.body));
       final confirmUrl = extractGoogleDriveConfirmationUrl(html, downloadUrl);
       if (confirmUrl == null) {
-        return _reject(offset, driveLoginRequiredReason);
+        return const GoogleDriveRejectedNonVideo(driveLoginRequiredReason);
       }
       response = await http.get(confirmUrl, rangeStart: offset);
       confirmed = true;
     }
-    if (offset > 0) return _resume(response, transfer, offset, confirmed);
+    // Um 200 depois de pedir um trecho é o arquivo inteiro: regrava do zero.
+    if (offset > 0 && response.statusCode != 200) {
+      return _appendTail(response, transfer, offset);
+    }
     return _validateAndStore(response, transfer, confirmedVirusScan: confirmed);
   }
 
-  /// Depois de um vídeo já aceito, uma recusa é passageira (cota, erro do
-  /// servidor) e não pode virar "não é um vídeo".
-  GoogleDriveRejectedNonVideo _reject(int offset, String reason) {
-    if (offset > 0) throw ArgyNetworkError(reason);
-    return GoogleDriveRejectedNonVideo(reason);
-  }
-
-  Future<GoogleDriveFetchOutcome> _resume(
+  Future<GoogleDriveFetchOutcome> _appendTail(
     DriveHttpResponse response,
     GoogleDriveTransfer transfer,
     int offset,
-    bool confirmed,
   ) async {
-    // O servidor ignorou o Range e mandou o arquivo inteiro: regrava do zero.
-    if (response.statusCode == 200) {
-      final outcome = await _validateAndStore(
-        response,
-        transfer,
-        confirmedVirusScan: confirmed,
-      );
-      if (outcome case GoogleDriveRejectedNonVideo(:final reason)) {
-        throw ArgyNetworkError(reason);
-      }
-      return outcome;
-    }
     final range = parseTailContentRange(response.contentRange);
     final total = transfer.totalBytes;
     if (response.statusCode != 206 ||
         range == null ||
         range.start != offset ||
         (total != null && range.total != total)) {
-      await response.body.listen(null).cancel();
-      // 206 incompatível ou 416: o parcial não serve mais.
-      if (response.statusCode == 206 || response.statusCode == 416) {
-        transfer.hasPartialVideo = false;
-      }
-      throw ArgyNetworkError(
-        'O Google Drive não retomou o download (HTTP ${response.statusCode}).',
-      );
+      return _refuseTail(response, transfer);
     }
     transfer.totalBytes = range.total;
     await _workspace.writeVideoStream(
       transfer.tempPath,
-      _tracked(_watched(response.body), transfer, offset),
+      trackDriveProgress(_watched(response.body), transfer, offset),
       append: true,
     );
     return _completed(transfer);
+  }
+
+  Future<Never> _refuseTail(
+    DriveHttpResponse response,
+    GoogleDriveTransfer transfer,
+  ) async {
+    await response.body.listen(null).cancel();
+    // 206 incompatível ou 416: o parcial não serve mais.
+    if (response.statusCode == 206 || response.statusCode == 416) {
+      transfer.hasPartialVideo = false;
+    }
+    throw ArgyNetworkError(
+      'O Google Drive não retomou o download (HTTP ${response.statusCode}).',
+    );
   }
 
   Future<GoogleDriveFetchOutcome> _validateAndStore(
@@ -152,11 +159,7 @@ class GoogleDriveVideoFetcher {
     }
     final iterator = StreamIterator<List<int>>(_watched(response.body));
     try {
-      final head = <int>[];
-      while (head.length < videoSignatureProbeBytes &&
-          await iterator.moveNext()) {
-        head.addAll(iterator.current);
-      }
+      final head = await _readHead(iterator);
       if (head.isEmpty) {
         return const GoogleDriveRejectedNonVideo(driveEmptyFileReason);
       }
@@ -165,14 +168,11 @@ class GoogleDriveVideoFetcher {
           driveNotVideoReason(response.contentType),
         );
       }
-      transfer
-        ..hasPartialVideo = true
-        ..totalBytes = response.contentLength
-        ..fileName = fileNameFromContentDisposition(response.contentDisposition)
-        ..confirmedVirusScan = confirmedVirusScan;
+      _acceptVideo(transfer, response, confirmedVirusScan);
+      final chunks = replayHeadThenRest(head, () => _remaining(iterator));
       await _workspace.writeVideoStream(
         transfer.tempPath,
-        _tracked(_headThenRest(head, iterator), transfer, 0),
+        trackDriveProgress(chunks, transfer, 0),
       );
       // Sem `await`, o erro surgiria durante o `finally`, sem ninguém ouvindo.
       return await _completed(transfer);
@@ -181,14 +181,44 @@ class GoogleDriveVideoFetcher {
     }
   }
 
+  Future<List<int>> _readHead(StreamIterator<List<int>> iterator) async {
+    final head = <int>[];
+    while (head.length < videoSignatureProbeBytes &&
+        await iterator.moveNext()) {
+      head.addAll(iterator.current);
+    }
+    return head;
+  }
+
+  Stream<List<int>> _remaining(StreamIterator<List<int>> iterator) async* {
+    while (await iterator.moveNext()) {
+      yield iterator.current;
+    }
+  }
+
+  void _acceptVideo(
+    GoogleDriveTransfer transfer,
+    DriveHttpResponse response,
+    bool confirmedVirusScan,
+  ) {
+    transfer
+      ..hasAcceptedVideo = true
+      ..hasPartialVideo = true
+      ..totalBytes = response.contentLength
+      ..fileName = fileNameFromContentDisposition(response.contentDisposition)
+      ..confirmedVirusScan = confirmedVirusScan;
+  }
+
   Future<GoogleDriveVideoDownloaded> _completed(
     GoogleDriveTransfer transfer,
   ) async {
     final written = await _partialBytes(transfer);
     final total = transfer.totalBytes;
-    if (total != null && written < total) {
+    if (total != null && written != total) {
+      // Bytes a mais significam um trecho errado: continuar não conserta.
+      if (written > total) transfer.hasPartialVideo = false;
       throw ArgyNetworkError(
-        'A conexão encerrou antes do fim ($written de $total bytes).',
+        'O download não tem o tamanho esperado ($written de $total bytes).',
       );
     }
     return GoogleDriveVideoDownloaded(
@@ -199,42 +229,8 @@ class GoogleDriveVideoFetcher {
     );
   }
 
-  Stream<List<int>> _watched(Stream<List<int>> body) => body
-      .timeout(_stallLimit)
-      .handleError(
-        (Object error) =>
-            throw ArgyNetworkError('Conexão com o Drive interrompida: $error'),
-        test: (error) => error is! ArgyError,
-      );
-
-  Stream<List<int>> _headThenRest(
-    List<int> head,
-    StreamIterator<List<int>> rest,
-  ) async* {
-    yield head;
-    while (await rest.moveNext()) {
-      yield rest.current;
-    }
-  }
-
-  Stream<List<int>> _tracked(
-    Stream<List<int>> chunks,
-    GoogleDriveTransfer transfer,
-    int alreadyReceived,
-  ) {
-    var received = alreadyReceived;
-    return chunks.map((chunk) {
-      if (transfer.cancelToken.isCancelled) {
-        throw DownloadCancelled(transfer.cancelToken.reason);
-      }
-      received += chunk.length;
-      final total = transfer.totalBytes;
-      if (total != null && total > 0) {
-        transfer.onProgress(received * 100 ~/ total);
-      }
-      return chunk;
-    });
-  }
+  Stream<List<int>> _watched(Stream<List<int>> body) =>
+      watchDriveBody(body, _stallLimit);
 
   bool _isHtml(DriveHttpResponse response) =>
       response.contentType.toLowerCase().startsWith('text/html');
