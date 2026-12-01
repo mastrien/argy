@@ -83,6 +83,15 @@ Se a marca não puder ser gravada logo após o download, o vídeo não é mantid
 Um download do Drive cancelado sem tamanho informado também não: não há como
 saber se terminou.
 
+## Edição de informações
+
+`MediaMetadataEditor` regrava título e autor nas tags com `-c copy` numa cópia
+escondida na mesma pasta e só então a renomeia por cima do original; depois
+atualiza o banco. Capa, áudio, origem e nome do arquivo não mudam. No OPUS a tag
+precisa ir também na faixa de áudio. No Android 11+, arquivos criados por uma
+instalação anterior do app podem não ser alteráveis. Se o app morrer durante a
+gravação, a cópia `.argy-retag-*` pode sobrar na pasta de saída.
+
 ## Verificação
 
 ```sh

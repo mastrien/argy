@@ -1,4 +1,5 @@
 import 'package:argy/components/library/playlist_track_picker_page.dart';
+import 'package:argy/components/smoothui/smooth_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +84,48 @@ void main() {
       expect(library.tracksByPlaylist['f'], ['a']);
     });
   }
+
+  // Valores literais: o teste não pode acompanhar o limite do código.
+  for (final (height, isCompact) in const [(479.0, true), (481.0, false)]) {
+    testWidgets('com $height de altura o confirmar fica no lugar certo', (
+      tester,
+    ) async {
+      await openTrackPicker(tester, source: _longTitles());
+      _resize(tester, (360, height, 0, 1));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byTooltip('Adicionar'),
+        isCompact ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.widgetWithText(SmoothButton, 'Adicionar'),
+        isCompact ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('modo compacto respeita as folgas do sistema', (tester) async {
+    await openTrackPicker(tester, source: _longTitles());
+    _resize(tester, (800, 360, 0, 1));
+    tester.view.padding = const FakeViewPadding(
+      left: 40,
+      right: 40,
+      bottom: 48,
+    );
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+
+    expect(tester.getRect(pickerTrack('c')).bottom, lessThanOrEqualTo(312.5));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    final search = tester.getRect(find.byType(TextField));
+    expect(search.left, greaterThanOrEqualTo(40));
+    expect(search.right, lessThanOrEqualTo(760));
+  });
 
   for (final screen in const [
     (800.0, 360.0, 0.0, 1.0),

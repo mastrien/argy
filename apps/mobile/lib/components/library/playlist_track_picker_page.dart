@@ -81,8 +81,18 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
             Expanded(
               child: CustomScrollView(
                 slivers: [
-                  SliverToBoxAdapter(child: _buildFilters()),
-                  _buildTracks(),
+                  // Sem o botão embaixo, é a lista que respeita a folga do
+                  // sistema; nas laterais, os filtros sempre.
+                  SliverSafeArea(
+                    top: false,
+                    bottom: isCompact,
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        SliverToBoxAdapter(child: _buildFilters()),
+                        _buildTracks(),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

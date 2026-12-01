@@ -103,6 +103,16 @@ void main() {
     expect(_rig.controller.currentTrack!.title, 'Alvorada');
   });
 
+  testWidgets('um toque fora não descarta o que foi digitado', (tester) async {
+    await _openDialog(tester);
+    await tester.enterText(_field('Título'), 'Digitado');
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    expect(_textOf(tester, 'Título'), 'Digitado');
+  });
+
   testWidgets('cancelar não grava nada', (tester) async {
     await _openDialog(tester);
     await tester.enterText(_field('Título'), 'Outro');
@@ -154,12 +164,24 @@ void main() {
     await tester.pump();
 
     expect(find.text('Salvando...'), findsOneWidget);
+    // A barra de progresso não para: avança quadros até a saída terminar.
+    Future<void> expectStillSaving(String attempt) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(MediaMetadataDialog), findsOneWidget, reason: attempt);
+      expect(find.text('Salvando...'), findsOneWidget, reason: attempt);
+      expect(find.text('Não foi possível salvar'), findsNothing);
+    }
+
     await tester.binding.handlePopRoute();
+    await expectStillSaving('voltar');
     await tester.tapAt(const Offset(5, 5));
+    await expectStillSaving('tocar fora');
     await tester.tap(find.text('Cancelar'));
+    await expectStillSaving('cancelar');
     await tester.tap(find.text('Salvando...'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(MediaMetadataDialog), findsOneWidget);
+    await expectStillSaving('salvar de novo');
 
     gate.complete();
     await tester.pumpAndSettle();
