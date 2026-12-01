@@ -1,7 +1,7 @@
 name: argy
 description: "Argy Mobile: biblioteca local de áudio."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.12.0
