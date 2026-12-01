@@ -12,6 +12,7 @@ import 'package:argy/services/retained_source_store.dart';
 
 import 'fake_audio_file_store.dart';
 import 'fake_audio_player.dart';
+import 'in_memory_listening_stats.dart';
 import 'fake_update_ports.dart';
 import 'fake_drive_http.dart';
 import 'fake_media_tools.dart';
@@ -92,6 +93,7 @@ class TestServices {
       tools: tools,
       files: FakeAudioFileStore(),
     ),
+    stats: InMemoryListeningStats(),
   );
 }
 

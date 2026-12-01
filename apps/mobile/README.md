@@ -92,6 +92,18 @@ precisa ir também na faixa de áudio. No Android 11+, arquivos criados por uma
 instalação anterior do app podem não ser alteráveis. Se o app morrer durante a
 gravação, a cópia `.argy-retag-*` pode sobrar na pasta de saída.
 
+## Estatísticas de áudio
+
+`ListeningTimeTracker` observa o `PlaybackController` e soma o tempo de relógio
+em que uma faixa tocou (seek não conta, e a velocidade do podcast não infla o
+total; intervalos de mais de 5 s entre eventos são descartados). Grava a cada 15 s
+acumulados, ao pausar, ao trocar de faixa, ao virar o dia e quando o app sai da
+tela, em `listening_daily` (dia, faixa, título, autor, origem e categoria da
+época, milissegundos). Não há chave estrangeira: o histórico sobrevive à
+exclusão da mídia. A tabela existe só no Mobile; o Desktop ainda não a espelha.
+A tela fica em Ajustes e desenha as barras sem biblioteca de gráficos. Morrer
+durante a reprodução perde no máximo 15 s.
+
 ## Verificação
 
 ```sh

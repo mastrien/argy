@@ -59,6 +59,18 @@ void main() {
     expect(find.textContaining('Nenhum download ainda'), findsOneWidget);
   });
 
+  testWidgets('Ajustes abre a tela de estatísticas e volta', (tester) async {
+    await _pumpAppOnSettings(tester);
+
+    await tester.tap(find.text('Estatísticas de áudio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nada ouvido neste período ainda.'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Estatísticas de áudio'), findsOneWidget);
+  });
+
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
     tester,
   ) async {
