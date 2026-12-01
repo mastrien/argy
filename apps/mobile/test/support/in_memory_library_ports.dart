@@ -43,6 +43,8 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   final List<PlaylistSummary> playlists = [];
   final Map<String, List<String>> tracksByPlaylist = {};
   bool failsOnWrite = false;
+  Completer<void>? bulkAddGate;
+  final Map<String, Completer<void>> trackListGates = {};
 
   @override
   Future<MediaItem> insertMediaItem(NewMediaItemRecord record) async {
@@ -193,10 +195,21 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   }
 
   @override
-  Future<void> addTrackToPlaylist(String playlistId, String mediaId) async {
+  Future<void> addTrackToPlaylist(String playlistId, String mediaId) =>
+      addTracksToPlaylist(playlistId, [mediaId]);
+
+  @override
+  Future<void> addTracksToPlaylist(
+    String playlistId,
+    List<String> mediaIds,
+  ) async {
+    await bulkAddGate?.future;
+    _throwIfFailing();
     final ids = tracksByPlaylist[playlistId];
     if (ids == null) throw const ArgyNotFoundError('Playlist inexistente.');
-    if (!ids.contains(mediaId)) ids.add(mediaId);
+    for (final mediaId in mediaIds) {
+      if (!ids.contains(mediaId)) ids.add(mediaId);
+    }
   }
 
   @override
@@ -206,10 +219,13 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   ) async => tracksByPlaylist[playlistId]?.remove(mediaId);
 
   @override
-  Future<List<MediaItem>> listPlaylistTracks(String playlistId) async => [
-    for (final id in tracksByPlaylist[playlistId] ?? <String>[])
-      items.firstWhere((item) => item.id == id),
-  ];
+  Future<List<MediaItem>> listPlaylistTracks(String playlistId) async {
+    await trackListGates[playlistId]?.future;
+    return [
+      for (final id in tracksByPlaylist[playlistId] ?? <String>[])
+        items.firstWhere((item) => item.id == id),
+    ];
+  }
 
   void _throwIfFailing() {
     if (failsOnWrite) throw const ArgyPersistenceError('banco indisponível');

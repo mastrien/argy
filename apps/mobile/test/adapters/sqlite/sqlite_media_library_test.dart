@@ -201,6 +201,43 @@ void main() {
     expect((await playlists.listPlaylists()).single.trackCount, 1);
   });
 
+  test('adição em lote segue a ordem pedida e ignora repetidas', () async {
+    for (final id in ['a', 'b', 'c', 'd']) {
+      await media.insertMediaItem(_record(id));
+    }
+    await playlists.createPlaylist('p', 'Lote', 1);
+    await playlists.addTrackToPlaylist('p', 'b');
+
+    await playlists.addTracksToPlaylist('p', ['d', 'b', 'a', 'd', 'c']);
+    await playlists.addTracksToPlaylist('p', []);
+
+    final tracks = await playlists.listPlaylistTracks('p');
+    expect(tracks.map((track) => track.id), ['b', 'd', 'a', 'c']);
+    final rows = await database.query(
+      'playlist_tracks',
+      columns: ['position'],
+      orderBy: 'position',
+    );
+    // Repetidas não consomem posição.
+    expect(rows.map((row) => row['position']), [0, 1, 2, 3]);
+  });
+
+  test('lote com faixa inexistente não adiciona nenhuma', () async {
+    await media.insertMediaItem(_record('a'));
+    await playlists.createPlaylist('p', 'Lote', 1);
+
+    await expectLater(
+      playlists.addTracksToPlaylist('p', ['a', 'sumiu']),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+    await expectLater(
+      playlists.addTracksToPlaylist('nao-existe', ['a']),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+
+    expect(await playlists.listPlaylistTracks('p'), isEmpty);
+  });
+
   test('apagar a playlist remove as entradas e preserva as mídias', () async {
     await media.insertMediaItem(_record('a'));
     await playlists.createPlaylist('p', 'Favoritas', 1);

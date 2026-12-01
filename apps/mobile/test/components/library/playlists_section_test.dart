@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:argy/components/library/playlists_controller.dart';
 import 'package:argy/components/library/playlists_section.dart';
 import 'package:argy/components/player/playback_controller.dart';
 import 'package:flutter/material.dart';
@@ -22,7 +25,11 @@ Future<InMemoryMediaLibrary> _pumpPlaylists(WidgetTester tester) async {
   ]);
   await pumpWithArgyTheme(
     tester,
-    PlaylistsSection(playlists: library, playback: _playback(library)),
+    PlaylistsSection(
+      playlists: library,
+      library: library,
+      playback: _playback(library),
+    ),
   );
   await tester.pumpAndSettle();
   return library;
@@ -64,7 +71,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -85,13 +96,41 @@ void main() {
     expect(find.text('1 faixas'), findsOneWidget);
   });
 
+  test('leitura atrasada não troca as faixas de outra playlist', () async {
+    final library = InMemoryMediaLibrary([
+      sampleMediaItem('a'),
+      sampleMediaItem('b'),
+    ]);
+    final first = await library.createPlaylist('p', 'Primeira', 1);
+    final other = await library.createPlaylist('q', 'Outra', 2);
+    await library.addTrackToPlaylist('q', 'b');
+    final controller = PlaylistsController(library);
+    addTearDown(controller.dispose);
+    await controller.open(first);
+
+    final gate = library.trackListGates['p'] = Completer<void>();
+    final adding = controller.addTracks('p', ['a']);
+    await pumpEventQueue();
+    await controller.open(other);
+    gate.complete();
+    await adding;
+
+    expect(controller.opened!.id, 'q');
+    expect(controller.openedTracks.map((track) => track.id), ['b']);
+    expect(controller.isAddingTracks, isFalse);
+  });
+
   testWidgets('excluir playlist a retira da lista', (tester) async {
     final library = await _pumpPlaylists(tester);
     await library.createPlaylist('p', 'Favoritas', 1);
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -112,7 +151,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pumpWithArgyTheme(
       tester,
-      PlaylistsSection(playlists: library, playback: _playback(library)),
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favoritas'));

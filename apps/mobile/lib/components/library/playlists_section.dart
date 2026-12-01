@@ -2,21 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
+import '../../services/media_library_port.dart';
 import '../../services/playlist_library_port.dart';
 import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
+import '../smoothui/smooth_button.dart';
 import 'media_item_tile.dart';
+import 'playlist_track_picker_page.dart';
 import 'playlists_controller.dart';
 
 class PlaylistsSection extends StatefulWidget {
   const PlaylistsSection({
     required this.playlists,
+    required this.library,
     required this.playback,
     super.key,
   });
 
   final PlaylistLibraryPort playlists;
+  final MediaLibraryPort library;
   final PlaybackController playback;
 
   @override
@@ -118,30 +123,73 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
           ),
           title: Text(playlist.name),
         ),
-        Expanded(
-          child: _controller.openedTracks.isEmpty
-              ? const SectionEmptyStateMessage(
-                  message: 'Esta playlist ainda não tem faixas.',
-                )
-              : ListView(
-                  children: [
-                    for (final MediaItem track in _controller.openedTracks)
-                      MediaItemTile(
-                        item: track,
-                        onTap: () => widget.playback.playTracks(
-                          _controller.openedTracks,
-                          startTrackId: track.id,
-                          playlistId: playlist.id,
-                          playlistName: playlist.name,
-                        ),
-                        actions: const [MediaItemAction.removeFromPlaylist],
-                        onAction: (_) => _controller.removeTrack(track),
-                      ),
-                  ],
-                ),
-        ),
+        Expanded(child: _buildOpenedTracks(playlist)),
       ],
     );
+  }
+
+  // O botão rola com as faixas: fixo, tomaria a altura delas em tela baixa.
+  Widget _buildOpenedTracks(PlaylistSummary playlist) {
+    final tracks = _controller.openedTracks;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SmoothButton(
+              label: 'Adicionar músicas',
+              icon: Icons.playlist_add,
+              isLoading: _controller.isAddingTracks,
+              onPressed: () => _pickTracks(playlist),
+            ),
+          ),
+        ),
+        if (tracks.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: SectionEmptyStateMessage(
+              message: 'Esta playlist ainda não tem faixas.',
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: tracks.length,
+            itemBuilder: (context, index) =>
+                _buildOpenedTrack(playlist, tracks[index]),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildOpenedTrack(PlaylistSummary playlist, MediaItem track) {
+    return MediaItemTile(
+      item: track,
+      onTap: () => widget.playback.playTracks(
+        _controller.openedTracks,
+        startTrackId: track.id,
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+      ),
+      actions: const [MediaItemAction.removeFromPlaylist],
+      onAction: (_) => _controller.removeTrack(track),
+    );
+  }
+
+  Future<void> _pickTracks(PlaylistSummary playlist) async {
+    final chosen = await Navigator.push<List<String>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PlaylistTrackPickerPage(
+          library: widget.library,
+          playlistName: playlist.name,
+          idsInPlaylist: {
+            for (final track in _controller.openedTracks) track.id,
+          },
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    await _controller.addTracks(playlist.id, chosen);
   }
 
   Future<void> _promptNewPlaylist() async {
