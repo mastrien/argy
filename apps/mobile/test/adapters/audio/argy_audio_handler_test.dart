@@ -63,7 +63,7 @@ void main() {
     await controller.playTracks(library.items, startTrackId: 'p2');
     await pumpEventQueue();
 
-    controller.refreshTrack(
+    await controller.refreshTrack(
       await library.updateMediaMetadata('p2', title: 'Novo', author: 'Col'),
     );
     await pumpEventQueue();
@@ -73,7 +73,7 @@ void main() {
     expect(handler.queue.value[1].title, 'Novo');
 
     // Faixa fora da música atual: só a fila muda.
-    controller.refreshTrack(
+    await controller.refreshTrack(
       await library.updateMediaMetadata(
         'p3',
         title: 'Episódio p3',

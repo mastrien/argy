@@ -125,11 +125,32 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     notifyListeners();
   }
 
-  /// A fila guarda cópias das faixas: uma edição precisa chegar até elas.
-  void refreshTrack(MediaItem updated) {
+  /// A fila guarda cópias das faixas: uma edição precisa chegar até elas. Se
+  /// era a faixa atual, o arquivo foi trocado e o player precisa reabri-lo: ele
+  /// procuraria posições do arquivo antigo, de outro tamanho de tags.
+  Future<void> refreshTrack(MediaItem updated) async {
+    final isCurrent = currentTrack?.id == updated.id;
     _queue = updateTrackInQueue(_queue, updated);
     notifyListeners();
+    if (isCurrent) await _reopenCurrentFile(updated);
   }
+
+  Future<void> _reopenCurrentFile(MediaItem track) => _guard(() async {
+    final wasPlaying = _isPlaying;
+    final generation = ++_generation;
+    _loadsInProgress++;
+    try {
+      await _player.load(
+        track.filePath,
+        startAt: Duration(seconds: _positionSeconds),
+      );
+    } finally {
+      _loadsInProgress--;
+    }
+    if (generation != _generation) return;
+    await _player.setSpeed(currentRate);
+    if (wasPlaying) await _player.play();
+  });
 
   Future<void> removeFromQueue(MediaItem track) async {
     final wasCurrent = currentTrack?.id == track.id;

@@ -113,6 +113,17 @@ void main() {
     expect(_textOf(tester, 'Título'), 'Digitado');
   });
 
+  testWidgets('título e autor têm tamanho máximo', (tester) async {
+    await _openDialog(tester);
+
+    await tester.enterText(_field('Título'), 'x' * 400);
+    await tester.enterText(_field('Autor'), 'y' * 400);
+    await tester.pump();
+
+    expect(_textOf(tester, 'Título'), hasLength(maxMetadataFieldLength));
+    expect(_textOf(tester, 'Autor'), hasLength(maxMetadataFieldLength));
+  });
+
   testWidgets('cancelar não grava nada', (tester) async {
     await _openDialog(tester);
     await tester.enterText(_field('Título'), 'Outro');
