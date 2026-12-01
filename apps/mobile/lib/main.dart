@@ -9,6 +9,7 @@ import 'adapters/downloads/device_yt_dlp_installation.dart';
 import 'adapters/downloads/github_yt_dlp_release_source.dart';
 import 'adapters/downloads/io_drive_http_client.dart';
 import 'adapters/downloads/local_download_workspace.dart';
+import 'adapters/downloads/method_channel_download_keep_alive.dart';
 import 'adapters/downloads/method_channel_media_tools.dart';
 import 'adapters/settings_backed_appearance_adapter.dart';
 import 'adapters/shared_preferences_theme_mode_adapter.dart';
@@ -27,6 +28,8 @@ import 'components/update/update_controller.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
+import 'services/download_background_session.dart';
+import 'services/download_keep_alive_port.dart';
 import 'services/download_job_recorder.dart';
 import 'services/download_pipeline.dart';
 import 'services/download_queue.dart';
@@ -57,6 +60,7 @@ Future<void> main() async {
       ),
     ),
     attachMediaSession: _attachAndroidMediaSession,
+    keepAlive: MethodChannelDownloadKeepAlive(),
     updates: UpdateController(
       currentVersion: argyMobileAppVersion,
       source: GitHubAndroidManifestSource(),
@@ -75,6 +79,7 @@ Future<void> bootstrapArgyApp(
   required LocalDownloadWorkspace workspace,
   required MediaToolsPort tools,
   required UpdateController updates,
+  required DownloadKeepAlivePort keepAlive,
   required Future<void> Function(PlaybackController playback)
   attachMediaSession,
 }) async {
@@ -97,6 +102,8 @@ Future<void> bootstrapArgyApp(
   // Restaurar antes do primeiro frame evita piscar o tema padrão.
   await appearance.restore();
   await downloads.recoverInterruptedJobs();
+  // Vive enquanto o processo viver, como a fila.
+  DownloadBackgroundSession(downloads, keepAlive).start();
   final playback = PlaybackController(
     player: JustAudioPlayer(),
     saver: PlaybackPositionSaver(media),

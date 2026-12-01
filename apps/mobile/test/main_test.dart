@@ -1,4 +1,5 @@
 import 'package:argy/adapters/downloads/local_download_workspace.dart';
+import 'package:argy/adapters/downloads/method_channel_download_keep_alive.dart';
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
@@ -33,6 +34,7 @@ void main() {
         tools: MethodChannelMediaTools(),
         updates: UpdateRig().controller,
         attachMediaSession: (_) async {},
+        keepAlive: MethodChannelDownloadKeepAlive(),
       ),
     );
     await tester.pump();
