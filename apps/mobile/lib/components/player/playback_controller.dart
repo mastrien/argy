@@ -125,6 +125,12 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     notifyListeners();
   }
 
+  /// A fila guarda cópias das faixas: uma edição precisa chegar até elas.
+  void refreshTrack(MediaItem updated) {
+    _queue = updateTrackInQueue(_queue, updated);
+    notifyListeners();
+  }
+
   Future<void> removeFromQueue(MediaItem track) async {
     final wasCurrent = currentTrack?.id == track.id;
     if (wasCurrent) await _flushPosition();

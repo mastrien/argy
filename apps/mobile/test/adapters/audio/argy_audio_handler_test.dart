@@ -59,6 +59,32 @@ void main() {
     await player.dispose();
   });
 
+  test('editar a faixa atualiza a notificação e a fila da sessão', () async {
+    await controller.playTracks(library.items, startTrackId: 'p2');
+    await pumpEventQueue();
+
+    controller.refreshTrack(
+      await library.updateMediaMetadata('p2', title: 'Novo', author: 'Col'),
+    );
+    await pumpEventQueue();
+
+    expect(handler.mediaItem.value!.title, 'Novo');
+    expect(handler.mediaItem.value!.artist, 'Col');
+    expect(handler.queue.value[1].title, 'Novo');
+
+    // Faixa fora da música atual: só a fila muda.
+    controller.refreshTrack(
+      await library.updateMediaMetadata(
+        'p3',
+        title: 'Episódio p3',
+        author: 'Só o autor',
+      ),
+    );
+    await pumpEventQueue();
+    expect(handler.queue.value[2].artist, 'Só o autor');
+    expect(handler.mediaItem.value!.id, 'p2');
+  });
+
   test('sem faixa: sessão vazia', () {
     expect(handler.mediaItem.value, isNull);
     expect(handler.queue.value, isEmpty);

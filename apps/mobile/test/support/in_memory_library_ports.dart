@@ -108,6 +108,34 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
     );
   }
 
+  @override
+  Future<MediaItem> updateMediaMetadata(
+    String mediaId, {
+    required String title,
+    required String author,
+  }) async {
+    _throwIfFailing();
+    final index = items.indexWhere((item) => item.id == mediaId);
+    if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
+    final old = items[index];
+    return items[index] = MediaItem(
+      id: old.id,
+      title: title,
+      author: author,
+      sourceUrl: old.sourceUrl,
+      sourceProvider: old.sourceProvider,
+      durationSeconds: old.durationSeconds,
+      category: old.category,
+      isCategoryManual: old.isCategoryManual,
+      audioFormat: old.audioFormat,
+      bitrateKbps: old.bitrateKbps,
+      filePath: old.filePath,
+      coverArtPath: old.coverArtPath,
+      lastPositionSeconds: old.lastPositionSeconds,
+      createdAtEpochMs: old.createdAtEpochMs,
+    );
+  }
+
   final List<(String, int)> savedPositions = [];
   Completer<void>? saveGate;
 

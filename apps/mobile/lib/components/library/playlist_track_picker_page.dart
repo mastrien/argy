@@ -124,7 +124,7 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
         children: [
           TextField(
             decoration: const InputDecoration(
-              hintText: 'Buscar por título ou autor',
+              hintText: 'Buscar por título, autor ou coleção',
               prefixIcon: Icon(Icons.search),
             ),
             onChanged: _controller.search,

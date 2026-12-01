@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart';
 import '../../domain/argy_error.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/media/media_metadata_edit.dart';
 import '../../domain/media/playlist_summary.dart';
 import '../../services/media_library_port.dart';
+import '../../services/media_metadata_editor.dart';
 import '../../services/playlist_library_port.dart';
 import '../shared/dispose_safe_notifier.dart';
 
@@ -13,11 +15,13 @@ class MediaLibraryController extends ChangeNotifier with DisposeSafeNotifier {
     required this.category,
     required this._library,
     required this._playlists,
+    required this._editor,
   });
 
   final MediaCategory category;
   final MediaLibraryPort _library;
   final PlaylistLibraryPort _playlists;
+  final MediaMetadataEditor _editor;
 
   List<MediaItem> _items = const [];
   String _searchQuery = '';
@@ -45,6 +49,13 @@ class MediaLibraryController extends ChangeNotifier with DisposeSafeNotifier {
         await _library.updateMediaCategory(item.id, target);
         await _reloadItems();
       });
+
+  /// A falha é lançada para o diálogo de edição mostrar.
+  Future<MediaItem> editMetadata(MediaItem item, MediaMetadataEdit edit) async {
+    final updated = await _editor.apply(item, edit);
+    await load();
+    return updated;
+  }
 
   Future<void> delete(MediaItem item) => _run(() async {
     await _library.deleteMediaItem(item.id);

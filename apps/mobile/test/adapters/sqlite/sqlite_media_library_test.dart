@@ -238,6 +238,32 @@ void main() {
     expect(await playlists.listPlaylistTracks('p'), isEmpty);
   });
 
+  test('editar título e autor preserva todo o resto', () async {
+    await media.insertMediaItem(
+      _record('a', durationSeconds: 3000, coverArtPath: '/capas/a.jpg'),
+    );
+    final before = await media.updatePlaybackPosition('a', 120);
+
+    final after = await media.updateMediaMetadata(
+      'a',
+      title: 'Novo "título"',
+      author: '',
+    );
+
+    expect((after.title, after.author), ('Novo "título"', ''));
+    expect(after.coverArtPath, '/capas/a.jpg');
+    expect(after.sourceUrl, before.sourceUrl);
+    expect(after.sourceProvider, before.sourceProvider);
+    expect(after.filePath, before.filePath);
+    expect(after.category, before.category);
+    expect(after.lastPositionSeconds, 120);
+    expect(after.createdAtEpochMs, before.createdAtEpochMs);
+    await expectLater(
+      media.updateMediaMetadata('sumiu', title: 'x', author: 'y'),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+  });
+
   test('apagar a playlist remove as entradas e preserva as mídias', () async {
     await media.insertMediaItem(_record('a'));
     await playlists.createPlaylist('p', 'Favoritas', 1);

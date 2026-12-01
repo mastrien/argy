@@ -13,6 +13,7 @@ import 'adapters/downloads/io_drive_http_client.dart';
 import 'adapters/downloads/local_download_workspace.dart';
 import 'adapters/downloads/method_channel_download_keep_alive.dart';
 import 'adapters/downloads/method_channel_media_tools.dart';
+import 'adapters/media/local_audio_file_store.dart';
 import 'adapters/settings_backed_appearance_adapter.dart';
 import 'adapters/shared_preferences_theme_mode_adapter.dart';
 import 'adapters/sqlite/open_argy_database.dart';
@@ -39,6 +40,7 @@ import 'services/download_source_acquirer.dart';
 import 'services/google_drive_video_fetcher.dart';
 import 'services/playback_position_saver.dart';
 import 'services/yt_dlp_update_coordinator.dart';
+import 'services/media_metadata_editor.dart';
 import 'services/media_tools_port.dart';
 import 'services/retained_downloads.dart';
 import 'services/retained_source_store.dart';
@@ -136,6 +138,11 @@ Future<void> bootstrapArgyApp(
         downloads: downloads,
         updates: updates,
         playback: playback,
+        metadata: MediaMetadataEditor(
+          library: media,
+          tools: tools,
+          files: const LocalAudioFileStore(),
+        ),
       ),
     ),
   );

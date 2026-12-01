@@ -9,6 +9,7 @@ import '../theme/argy_smooth_palette.dart';
 enum MediaItemAction {
   playNext,
   addToQueue,
+  editDetails,
   reclassify,
   addToPlaylist,
   delete,
@@ -60,6 +61,7 @@ class MediaItemTile extends StatelessWidget {
   String _label(MediaItemAction action) => switch (action) {
     MediaItemAction.playNext => 'Tocar em seguida',
     MediaItemAction.addToQueue => 'Adicionar ao fim da fila',
+    MediaItemAction.editDetails => 'Editar informações',
     MediaItemAction.reclassify =>
       item.category == MediaCategory.music
           ? 'Mover para Podcasts'

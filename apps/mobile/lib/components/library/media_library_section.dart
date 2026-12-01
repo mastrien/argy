@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/media/media_metadata_edit.dart';
 import '../../domain/media/playlist_summary.dart';
 import '../../domain/playback/playback_queue_engine.dart';
 import '../../services/media_library_port.dart';
+import '../../services/media_metadata_editor.dart';
 import '../../services/playlist_library_port.dart';
 import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import 'media_item_tile.dart';
 import 'media_library_controller.dart';
+import 'media_metadata_dialog.dart';
 
 class MediaLibrarySection extends StatefulWidget {
   const MediaLibrarySection({
@@ -18,6 +21,7 @@ class MediaLibrarySection extends StatefulWidget {
     required this.library,
     required this.playlists,
     required this.playback,
+    required this.metadata,
     super.key,
   });
 
@@ -25,6 +29,7 @@ class MediaLibrarySection extends StatefulWidget {
   final MediaLibraryPort library;
   final PlaylistLibraryPort playlists;
   final PlaybackController playback;
+  final MediaMetadataEditor metadata;
 
   @override
   State<MediaLibrarySection> createState() => _MediaLibrarySectionState();
@@ -35,6 +40,7 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
     category: widget.category,
     library: widget.library,
     playlists: widget.playlists,
+    editor: widget.metadata,
   );
 
   @override
@@ -59,9 +65,11 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Buscar por título ou autor',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                hintText:
+                    'Buscar por título ou '
+                    '${authorFieldLabel(widget.category).toLowerCase()}',
+                prefixIcon: const Icon(Icons.search),
               ),
               onChanged: _controller.search,
             ),
@@ -102,6 +110,7 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
           actions: const [
             MediaItemAction.playNext,
             MediaItemAction.addToQueue,
+            MediaItemAction.editDetails,
             MediaItemAction.reclassify,
             MediaItemAction.addToPlaylist,
             MediaItemAction.delete,
@@ -118,6 +127,8 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
         await widget.playback.enqueue(item, QueuePlacement.next);
       case MediaItemAction.addToQueue:
         await widget.playback.enqueue(item, QueuePlacement.end);
+      case MediaItemAction.editDetails:
+        await _editDetails(item);
       case MediaItemAction.reclassify:
         final target = item.category == MediaCategory.music
             ? MediaCategory.podcast
@@ -130,6 +141,19 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
       case MediaItemAction.removeFromPlaylist:
         break;
     }
+  }
+
+  Future<void> _editDetails(MediaItem item) {
+    final playback = widget.playback;
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => MediaMetadataDialog(
+        item: item,
+        onSave: (edit) async =>
+            playback.refreshTrack(await _controller.editMetadata(item, edit)),
+      ),
+    );
   }
 
   Future<void> _pickPlaylistAndAdd(MediaItem item) async {

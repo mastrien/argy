@@ -11,6 +11,13 @@ abstract interface class MediaLibraryPort {
   /// Marca a categoria como manual: reindexações nunca a sobrescrevem.
   Future<MediaItem> updateMediaCategory(String mediaId, MediaCategory category);
 
+  /// Só título e autor; capa, origem e arquivo continuam os mesmos.
+  Future<MediaItem> updateMediaMetadata(
+    String mediaId, {
+    required String title,
+    required String author,
+  });
+
   Future<void> deleteMediaItem(String mediaId);
 
   /// Grava `last_position_seconds` limitado a `[0, duration_seconds]`.
