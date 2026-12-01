@@ -40,6 +40,8 @@ object DownloadKeepAliveChannel {
     }
 
     private fun hold(context: Context, title: String?, text: String?) {
+        // Antes do serviço: vale mesmo se o Android recusar o início dele.
+        FlutterEngineKeeper.keep(context)
         val intent = Intent(context, DownloadForegroundService::class.java)
             .setAction(DownloadForegroundService.ACTION_HOLD)
             .putExtra(DownloadForegroundService.EXTRA_TITLE, title)
@@ -52,7 +54,13 @@ object DownloadKeepAliveChannel {
     private fun release(context: Context) {
         val intent = Intent(context, DownloadForegroundService::class.java)
             .setAction(DownloadForegroundService.ACTION_RELEASE)
-        context.startService(intent)
+        try {
+            context.startService(intent)
+        } finally {
+            // Com o serviço já parado o comando é recusado em segundo plano,
+            // mas o engine precisa ser solto mesmo assim.
+            FlutterEngineKeeper.release(context)
+        }
     }
 
     // Sem a permissão o serviço funciona, mas o aviso fica oculto.

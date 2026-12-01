@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:developer';
 
-import '../domain/argy_error.dart';
 import '../domain/downloads/download_activity_notice.dart';
 import 'download_keep_alive_port.dart';
 import 'download_queue.dart';
@@ -21,6 +20,12 @@ class DownloadBackgroundSession {
     _sync();
   }
 
+  /// Refaz o `hold` quando o app volta à tela: o Android pode ter recusado ou
+  /// parado o serviço enquanto ele estava fora, e a sessão não é avisada.
+  void refresh() {
+    if (_announcedCount > 0) _enqueue(_announcedCount);
+  }
+
   Future<void> dispose() async {
     await _subscription?.cancel();
     _subscription = null;
@@ -31,12 +36,16 @@ class DownloadBackgroundSession {
     final count = _queue.pendingWorkCount;
     if (count == _announcedCount) return;
     _announcedCount = count;
-    // Em série: um `release` não pode ultrapassar o `hold` anterior.
+    _enqueue(count);
+  }
+
+  // Em série: um `release` não pode ultrapassar o `hold` anterior.
+  void _enqueue(int count) {
     _lastCall = _lastCall.then((_) => _announce(count));
   }
 
-  // Sem o segundo plano o download ainda funciona com o app aberto, então a
-  // falha não interrompe a fila.
+  // Sem o segundo plano o download ainda funciona com o app aberto. Nenhuma
+  // falha pode escapar: ela travaria a cadeia e o `release` nunca sairia.
   Future<void> _announce(int count) async {
     try {
       if (count == 0) return await _keepAlive.release();
@@ -44,7 +53,7 @@ class DownloadBackgroundSession {
         title: downloadActivityNoticeTitle,
         text: describeDownloadActivity(count),
       );
-    } on ArgyError catch (error) {
+    } on Object catch (error) {
       log('Segundo plano indisponível: $error', name: 'argy.background');
     }
   }

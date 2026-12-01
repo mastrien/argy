@@ -103,7 +103,8 @@ Future<void> bootstrapArgyApp(
   await appearance.restore();
   await downloads.recoverInterruptedJobs();
   // Vive enquanto o processo viver, como a fila.
-  DownloadBackgroundSession(downloads, keepAlive).start();
+  final background = DownloadBackgroundSession(downloads, keepAlive)..start();
+  AppLifecycleListener(onResume: background.refresh);
   final playback = PlaybackController(
     player: JustAudioPlayer(),
     saver: PlaybackPositionSaver(media),

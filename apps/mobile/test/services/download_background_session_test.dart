@@ -140,6 +140,34 @@ void main() {
     expect(jobs.single.stage, DownloadJobStage.completed);
   });
 
+  test('um erro fora do esperado não trava a cadeia', () async {
+    keepAlive.holdError = StateError('inesperado');
+
+    await rig.queue.enqueue(_videoUrl);
+    await settle();
+
+    expect(keepAlive.calls, [_one, 'release']);
+  });
+
+  test('voltar ao app refaz o hold só se houver trabalho', () async {
+    session.refresh();
+    await pumpEventQueue();
+    expect(keepAlive.calls, isEmpty);
+
+    rig.tools.downloadGate = Completer<void>();
+    await rig.queue.enqueue(_videoUrl);
+    await pumpEventQueue();
+    session.refresh();
+    await pumpEventQueue();
+    expect(keepAlive.calls, [_one, _one]);
+
+    rig.tools.downloadGate!.complete();
+    await settle();
+    session.refresh();
+    await pumpEventQueue();
+    expect(keepAlive.calls, [_one, _one, 'release']);
+  });
+
   test('começar com trabalho já pendente segura na hora', () async {
     await session.dispose();
     rig.tools.probeGate = Completer<void>();

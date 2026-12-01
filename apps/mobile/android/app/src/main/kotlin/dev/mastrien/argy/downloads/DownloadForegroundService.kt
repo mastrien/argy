@@ -5,31 +5,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.ryanheise.audioservice.AudioService
 
 /**
  * Mantém o processo, e com ele a fila de downloads em Dart, vivo fora da tela.
- *
- * Além do foreground service, é preciso ficar ligado ao `AudioService`: sem
- * música tocando, o audio_service o destrói quando a activity sai e, junto,
- * chama `disposeFlutterEngine()`, que levaria a fila embora.
+ * O engine do Flutter é segurado à parte, pelo [FlutterEngineKeeper]: parar este
+ * serviço nunca pode encerrar a fila.
  */
 class DownloadForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
-    private var holdsFlutterEngine = false
-    private val engineHolder = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) = Unit
-        override fun onServiceDisconnected(name: ComponentName?) = Unit
-    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,7 +32,6 @@ class DownloadForegroundService : Service() {
         try {
             showForegroundNotice(intent)
             keepCpuAwake()
-            keepFlutterEngine()
         } catch (error: RuntimeException) {
             // No Android 15, a cota diária de dataSync esgotada recusa o início.
             Log.w(LOG_TAG, "Segundo plano indisponível", error)
@@ -99,31 +88,19 @@ class DownloadForegroundService : Service() {
             .build()
     }
 
-    // O foreground service não impede a CPU de dormir com a tela apagada.
+    // O foreground service não impede a CPU de dormir com a tela apagada. Cada
+    // `hold` renova o prazo do wake lock.
     private fun keepCpuAwake() {
-        if (wakeLock?.isHeld == true) return
-        wakeLock = getSystemService(PowerManager::class.java)
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "argy:downloads")
-            .apply {
-                setReferenceCounted(false)
-                acquire(MAX_WAKE_LOCK_MS)
-            }
-    }
-
-    private fun keepFlutterEngine() {
-        if (holdsFlutterEngine) return
-        val audioService = Intent(this, AudioService::class.java)
-            .setAction("android.media.browse.MediaBrowserService")
-        holdsFlutterEngine = bindService(audioService, engineHolder, BIND_AUTO_CREATE)
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        lock.acquire(MAX_WAKE_LOCK_MS)
     }
 
     private fun stopHolding() {
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
-        if (holdsFlutterEngine) {
-            holdsFlutterEngine = false
-            unbindService(engineHolder)
-        }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
