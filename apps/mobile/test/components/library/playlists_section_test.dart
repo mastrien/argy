@@ -137,6 +137,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Excluir Favoritas'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir playlist'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Favoritas'), findsNothing);
     expect(library.playlists, isEmpty);
