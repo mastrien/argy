@@ -66,6 +66,11 @@ void main() {
     ]);
 
     expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(Row), findsNothing);
+    expect(
+      tester.getSize(find.byType(Image)),
+      Size.square(MediaCoverSize.lg.dimension),
+    );
     expect(find.byIcon(LucideIcons.disc3), findsNothing);
     expect(find.byIcon(LucideIcons.listMusic), findsNothing);
 
@@ -73,6 +78,7 @@ void main() {
       PlaylistCoverTile(category: MediaCategory.podcast),
     ]);
     expect(find.byType(Image), findsNothing);
+    expect(find.byType(Row), findsNothing);
     expect(find.byIcon(LucideIcons.mic), findsOneWidget);
   });
 

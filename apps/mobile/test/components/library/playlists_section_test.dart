@@ -218,6 +218,16 @@ void main() {
             .covers,
         hasLength(3),
       );
+
+      await tester.tap(find.byTooltip('Voltar às playlists'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<PlaylistCoverMosaic>(find.byType(PlaylistCoverMosaic))
+            .covers,
+        hasLength(3),
+      );
     },
   );
 }

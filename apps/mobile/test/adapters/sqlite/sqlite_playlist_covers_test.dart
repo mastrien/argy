@@ -71,11 +71,14 @@ void main() {
   );
 
   test('previewCovers isola múltiplas playlists e playlist vazia', () async {
-    await media.insertMediaItem(_media('a', coverArtPath: '/covers/a.jpg'));
-    await media.insertMediaItem(_media('b', coverArtPath: '/covers/b.jpg'));
+    for (final id in ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+      await media.insertMediaItem(_media(id, coverArtPath: '/covers/$id.jpg'));
+    }
     await playlists.createPlaylist('p1', 'Vazia', 1);
     await playlists.createPlaylist('p2', 'Cheia', 2);
-    await playlists.addTracksToPlaylist('p2', ['b', 'a']);
+    await playlists.createPlaylist('p3', 'Segunda', 3);
+    await playlists.addTracksToPlaylist('p2', ['b', 'a', 'c', 'd']);
+    await playlists.addTracksToPlaylist('p3', ['g', 'f', 'e']);
 
     final summaries = {
       for (final item in await playlists.listPlaylists()) item.id: item,
@@ -85,6 +88,13 @@ void main() {
     expect(summaries['p2']!.previewCovers.map((c) => c.coverArtPath), [
       '/covers/b.jpg',
       '/covers/a.jpg',
+      '/covers/c.jpg',
+      '/covers/d.jpg',
+    ]);
+    expect(summaries['p3']!.previewCovers.map((c) => c.coverArtPath), [
+      '/covers/g.jpg',
+      '/covers/f.jpg',
+      '/covers/e.jpg',
     ]);
   });
 
