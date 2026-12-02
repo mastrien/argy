@@ -1,4 +1,5 @@
-import { Download, ListMusic, Mic, Music2, Radio, Settings } from "lucide-react";
+import { Download, ListMusic, Mic, Music2, Settings } from "lucide-react";
+import { ArgyLogo } from "@/components/brand/ArgyLogo";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothThemeToggle } from "@/components/smoothui/SmoothThemeToggle";
 import {
@@ -39,9 +40,10 @@ export function DesktopSidebarNav({
     <aside className="flex min-h-0 w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-card/70 p-4">
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2.5 px-1">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-brand/15 text-brand">
-            <Radio className="size-4" />
-          </span>
+          <ArgyLogo
+            className="size-9 shrink-0 rounded-full ring-1 ring-border/70"
+            decorative
+          />
           <div>
             <p className="text-sm font-semibold tracking-tight text-foreground">
               Argy
