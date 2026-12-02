@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../services/download_queue.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
+import '../smoothui/smooth_button.dart';
 import 'download_job_card.dart';
 import 'failed_link_card.dart';
 import 'downloads_controller.dart';
@@ -62,18 +65,54 @@ class _DownloadsSectionState extends State<DownloadsSection> {
   Widget _buildUrlField() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: TextField(
-        controller: _url,
-        keyboardType: TextInputType.url,
-        decoration: InputDecoration(
-          hintText: 'Link do YouTube ou do Google Drive',
-          suffixIcon: IconButton(
-            tooltip: 'Adicionar à fila',
-            icon: const Icon(Icons.download),
-            onPressed: _controller.isEnqueuing ? null : _submit,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              hintText: 'Link do YouTube ou do Google Drive',
+              suffixIcon: IconButton(
+                tooltip: 'Adicionar à fila',
+                icon: const Icon(Icons.download),
+                onPressed: _controller.isEnqueuing ? null : _submit,
+              ),
+            ),
+            onSubmitted: (_) => _submit(),
           ),
-        ),
-        onSubmitted: (_) => _submit(),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _url,
+            builder: (context, value, _) => Row(
+              children: [
+                Expanded(
+                  child: SmoothButton(
+                    label: 'Colar',
+                    icon: LucideIcons.clipboardPaste,
+                    variant: SmoothButtonVariant.outline,
+                    size: SmoothButtonSize.sm,
+                    onPressed: _controller.isEnqueuing
+                        ? null
+                        : _pasteFromClipboard,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SmoothButton(
+                    label: 'Limpar',
+                    icon: LucideIcons.eraser,
+                    variant: SmoothButtonVariant.outline,
+                    size: SmoothButtonSize.sm,
+                    onPressed: value.text.isEmpty || _controller.isEnqueuing
+                        ? null
+                        : _url.clear,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -112,6 +151,22 @@ class _DownloadsSectionState extends State<DownloadsSection> {
             onDiscardVideo: () => _controller.discardVideo(job),
           ),
       ],
+    );
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } on PlatformException {
+      return;
+    }
+    if (!mounted || _controller.isEnqueuing) return;
+    final pasted = data?.text?.trim() ?? '';
+    if (pasted.isEmpty) return;
+    _url.value = TextEditingValue(
+      text: pasted,
+      selection: TextSelection.collapsed(offset: pasted.length),
     );
   }
 
