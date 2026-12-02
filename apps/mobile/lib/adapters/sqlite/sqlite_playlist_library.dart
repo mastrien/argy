@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../domain/argy_error.dart';
+import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
 import '../../services/playlist_library_port.dart';
@@ -48,17 +49,49 @@ FROM playlists p
 LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
 GROUP BY p.id
 ORDER BY p.created_at_epoch_ms DESC, p.name ASC''');
+        final coversByPlaylist = await _loadPreviewCovers();
         return rows
-            .map(
-              (row) => PlaylistSummary(
-                id: row['id']! as String,
+            .map((row) {
+              final id = row['id']! as String;
+              return PlaylistSummary(
+                id: id,
                 name: row['name']! as String,
                 trackCount: row['track_count']! as int,
                 createdAtEpochMs: row['created_at_epoch_ms']! as int,
-              ),
-            )
+                previewCovers: coversByPlaylist[id] ?? const [],
+              );
+            })
             .toList(growable: false);
       });
+
+  // Subconsulta correlacionada evita window functions, ausentes no SQLite do
+  // Android API 24.
+  Future<Map<String, List<PlaylistCoverTile>>> _loadPreviewCovers() async {
+    final rows = await _database.rawQuery('''
+SELECT pt.playlist_id, m.cover_art_path, m.category
+FROM playlist_tracks pt
+INNER JOIN media_items m ON m.id = pt.media_id
+WHERE (
+  SELECT COUNT(*) FROM playlist_tracks pt2
+  WHERE pt2.playlist_id = pt.playlist_id
+    AND (pt2.position < pt.position
+      OR (pt2.position = pt.position AND pt2.media_id < pt.media_id))
+) < 4
+ORDER BY pt.playlist_id ASC, pt.position ASC, pt.media_id ASC''');
+    final grouped = <String, List<PlaylistCoverTile>>{};
+    for (final row in rows) {
+      final playlistId = row['playlist_id']! as String;
+      final list = grouped.putIfAbsent(playlistId, () => []);
+      if (list.length >= 4) continue;
+      list.add(
+        PlaylistCoverTile(
+          category: MediaCategory.parseStoredValue(row['category']! as String),
+          coverArtPath: row['cover_art_path'] as String?,
+        ),
+      );
+    }
+    return grouped;
+  }
 
   @override
   Future<void> deletePlaylist(String playlistId) =>
