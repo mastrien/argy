@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:argy/components/library/playlists_controller.dart';
 import 'package:argy/components/library/playlists_section.dart';
+import 'package:argy/components/media/playlist_cover_mosaic.dart';
 import 'package:argy/components/player/playback_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -169,4 +170,64 @@ void main() {
     expect(controller.queue.activePlaylistName, 'Favoritas');
     expect(controller.queue.orderedTracks.map((t) => t.id), ['a', 'b']);
   });
+
+  testWidgets(
+    'exibe mosaico das 4 primeiras músicas na lista e atualiza na playlist aberta',
+    (tester) async {
+      final library = InMemoryMediaLibrary([
+        for (final id in ['a', 'b', 'c', 'd', 'e'])
+          sampleMediaItem(id, title: 'Faixa $id'),
+      ]);
+      await library.createPlaylist('p', 'Mix', 1);
+      await library.addTracksToPlaylist('p', ['a', 'b', 'c', 'd', 'e']);
+      await pumpWithArgyTheme(
+        tester,
+        PlaylistsSection(
+          playlists: library,
+          library: library,
+          playback: _playback(library),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final summaryMosaic = tester.widget<PlaylistCoverMosaic>(
+        find.byType(PlaylistCoverMosaic),
+      );
+      expect(summaryMosaic.covers, hasLength(4));
+
+      await tester.tap(find.text('Mix'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<PlaylistCoverMosaic>(find.byType(PlaylistCoverMosaic))
+            .covers,
+        hasLength(4),
+      );
+
+      for (final id in ['a', 'b']) {
+        await tester.tap(find.byTooltip('Ações de Faixa $id'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remover da playlist'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        tester
+            .widget<PlaylistCoverMosaic>(find.byType(PlaylistCoverMosaic))
+            .covers,
+        hasLength(3),
+      );
+
+      await tester.tap(find.byTooltip('Voltar às playlists'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<PlaylistCoverMosaic>(find.byType(PlaylistCoverMosaic))
+            .covers,
+        hasLength(3),
+      );
+    },
+  );
 }

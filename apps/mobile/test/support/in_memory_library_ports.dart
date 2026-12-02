@@ -234,6 +234,14 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
         name: playlist.name,
         trackCount: tracksByPlaylist[playlist.id]!.length,
         createdAtEpochMs: playlist.createdAtEpochMs,
+        previewCovers: [
+          for (final id in tracksByPlaylist[playlist.id]!.take(4))
+            for (final item in items.where((candidate) => candidate.id == id))
+              PlaylistCoverTile(
+                category: item.category,
+                coverArtPath: item.coverArtPath,
+              ),
+        ],
       ),
   ];
 

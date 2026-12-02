@@ -4,6 +4,8 @@ import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
 import '../../services/media_library_port.dart';
 import '../../services/playlist_library_port.dart';
+import '../media/media_cover_thumbnail.dart';
+import '../media/playlist_cover_mosaic.dart';
 import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
@@ -95,6 +97,11 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
                   children: [
                     for (final playlist in _controller.summaries)
                       ListTile(
+                        leading: PlaylistCoverMosaic(
+                          name: playlist.name,
+                          covers: playlist.previewCovers,
+                          size: MediaCoverSize.md,
+                        ),
                         title: Text(playlist.name),
                         subtitle: Text('${playlist.trackCount} faixas'),
                         onTap: () => _controller.open(playlist),
@@ -112,16 +119,51 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
   }
 
   Widget _buildOpenedPlaylist(PlaylistSummary playlist) {
+    final tracks = _controller.openedTracks;
+    final covers = [
+      for (final track in tracks.take(4))
+        PlaylistCoverTile(
+          category: track.category,
+          coverArtPath: track.coverArtPath,
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          leading: IconButton(
-            tooltip: 'Voltar às playlists',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: _controller.close,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 4),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Voltar às playlists',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _controller.close,
+              ),
+              PlaylistCoverMosaic(
+                name: playlist.name,
+                covers: covers,
+                size: MediaCoverSize.md,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      '${tracks.length} faixas',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          title: Text(playlist.name),
         ),
         Expanded(child: _buildOpenedTracks(playlist)),
       ],
