@@ -143,6 +143,39 @@ ORDER BY pt.playlist_id ASC, pt.position ASC, pt.media_id ASC''');
       });
 
   @override
+  Future<void> replaceTrackInPlaylists(
+    String removedMediaId,
+    String keptMediaId,
+  ) => guardSqliteOperation('Falha ao migrar playlists', () async {
+    if (removedMediaId == keptMediaId) return;
+    await _database.transaction((txn) async {
+      final rows = await txn.query(
+        'playlist_tracks',
+        columns: ['playlist_id'],
+        where: 'media_id = ?',
+        whereArgs: [removedMediaId],
+      );
+      for (final row in rows) {
+        final playlistId = row['playlist_id']! as String;
+        if (await _contains(txn, playlistId, keptMediaId)) {
+          await txn.delete(
+            'playlist_tracks',
+            where: 'playlist_id = ? AND media_id = ?',
+            whereArgs: [playlistId, removedMediaId],
+          );
+        } else {
+          await txn.update(
+            'playlist_tracks',
+            {'media_id': keptMediaId},
+            where: 'playlist_id = ? AND media_id = ?',
+            whereArgs: [playlistId, removedMediaId],
+          );
+        }
+      }
+    });
+  });
+
+  @override
   Future<List<MediaItem>> listPlaylistTracks(
     String playlistId,
   ) => guardSqliteOperation('Falha ao listar as faixas', () async {

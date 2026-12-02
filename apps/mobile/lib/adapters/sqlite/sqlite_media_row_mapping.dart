@@ -6,7 +6,7 @@ import '../../domain/media/media_source_provider.dart';
 const String mediaItemColumns =
     'id, title, author, source_url, source_provider, duration_seconds, '
     'category, is_category_manual, audio_format, bitrate_kbps, file_path, '
-    'cover_art_path, last_position_seconds, created_at_epoch_ms';
+    'cover_art_path, audio_hash, last_position_seconds, created_at_epoch_ms';
 
 MediaItem mapMediaItemRow(Map<String, Object?> row) => MediaItem(
   id: row['id']! as String,
@@ -25,6 +25,7 @@ MediaItem mapMediaItemRow(Map<String, Object?> row) => MediaItem(
   bitrateKbps: row['bitrate_kbps']! as int,
   filePath: row['file_path']! as String,
   coverArtPath: row['cover_art_path'] as String?,
+  audioHash: row['audio_hash'] as String?,
   lastPositionSeconds: row['last_position_seconds']! as int,
   createdAtEpochMs: row['created_at_epoch_ms']! as int,
 );

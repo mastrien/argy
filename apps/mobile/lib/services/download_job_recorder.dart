@@ -70,14 +70,15 @@ class DownloadJobRecorder {
     String jobId,
     String title,
     String author,
-    String mediaId,
-  ) async {
+    String mediaId, {
+    String? completionMessage,
+  }) async {
     final now = _clock();
     await _repository.markCompleted(jobId, title, author, mediaId, now);
     await _repository.appendEvent(
       jobId,
       DownloadJobStage.completed,
-      'Áudio indexado na biblioteca SQLite.',
+      completionMessage ?? 'Áudio indexado na biblioteca SQLite.',
       now,
     );
   }

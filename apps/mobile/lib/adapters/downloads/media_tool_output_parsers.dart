@@ -101,6 +101,16 @@ VideoInspection parseFfprobeOutput(String output) {
   );
 }
 
+String parseFfmpegAudioHashOutput(String output) {
+  final match = RegExp(r'SHA256=([0-9a-fA-F]{64})').firstMatch(output);
+  if (match == null) {
+    throw const ArgyToolExecutionError(
+      'O ffmpeg não retornou o hash do áudio.',
+    );
+  }
+  return match.group(1)!.toLowerCase();
+}
+
 Map<String, Object?> _decodeObject(String raw, String context) {
   Object? decoded;
   try {

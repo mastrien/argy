@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS media_items (
   bitrate_kbps INTEGER NOT NULL,
   file_path TEXT NOT NULL,
   cover_art_path TEXT,
+  audio_hash TEXT,
   last_position_seconds INTEGER NOT NULL DEFAULT 0,
   created_at_epoch_ms INTEGER NOT NULL
 )''',
@@ -105,6 +106,11 @@ Future<void> initializeArgySqliteSchema(DatabaseExecutor db) async {
     await db.execute(statement);
   }
   await _ensureAccentColorColumn(db);
+  await _ensureAudioHashColumn(db);
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_media_items_audio_hash '
+    'ON media_items (audio_hash)',
+  );
   await db.insert('app_settings', {
     'id': 1,
     'output_directory': defaultAndroidOutputDirectory,
@@ -120,4 +126,10 @@ Future<void> _ensureAccentColorColumn(DatabaseExecutor db) async {
   await db.execute(
     "ALTER TABLE app_settings ADD COLUMN accent_color TEXT NOT NULL DEFAULT 'pink'",
   );
+}
+
+Future<void> _ensureAudioHashColumn(DatabaseExecutor db) async {
+  final columns = await db.rawQuery('PRAGMA table_info(media_items)');
+  if (columns.any((column) => column['name'] == 'audio_hash')) return;
+  await db.execute('ALTER TABLE media_items ADD COLUMN audio_hash TEXT');
 }

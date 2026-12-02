@@ -1,6 +1,7 @@
 import 'app_settings_port.dart';
 import '../components/player/playback_controller.dart';
 import '../components/update/update_controller.dart';
+import 'audio_deduplication_service.dart';
 import 'download_queue.dart';
 import 'listening_stats_port.dart';
 import 'media_library_port.dart';
@@ -19,6 +20,7 @@ final class ArgyLocalServices {
     required this.metadata,
     required this.stats,
     required this.packages,
+    required this.deduplication,
   });
 
   final MediaLibraryPort media;
@@ -30,4 +32,5 @@ final class ArgyLocalServices {
   final MediaMetadataEditor metadata;
   final ListeningStatsPort stats;
   final MusicPackageServices packages;
+  final AudioDeduplicationService deduplication;
 }

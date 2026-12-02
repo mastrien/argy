@@ -22,6 +22,23 @@ pub fn ensure_app_settings_accent_color_column(conn: &Connection) -> ArgyResult<
     Ok(())
 }
 
+pub fn ensure_media_items_audio_hash_column(conn: &Connection) -> ArgyResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(media_items)")?;
+    let mut rows = stmt.query([])?;
+    let mut has_audio_hash = false;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "audio_hash" {
+            has_audio_hash = true;
+            break;
+        }
+    }
+    if !has_audio_hash {
+        conn.execute("ALTER TABLE media_items ADD COLUMN audio_hash TEXT", [])?;
+    }
+    Ok(())
+}
+
 pub fn initialize_sqlite_schema(
     conn: &Connection,
     default_output_directory: &str,
@@ -43,6 +60,7 @@ pub fn initialize_sqlite_schema(
             bitrate_kbps INTEGER NOT NULL,
             file_path TEXT NOT NULL,
             cover_art_path TEXT,
+            audio_hash TEXT,
             last_position_seconds INTEGER NOT NULL DEFAULT 0,
             created_at_epoch_ms INTEGER NOT NULL
         );
@@ -109,6 +127,11 @@ pub fn initialize_sqlite_schema(
     )?;
 
     ensure_app_settings_accent_color_column(conn)?;
+    ensure_media_items_audio_hash_column(conn)?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_media_items_audio_hash ON media_items (audio_hash)",
+        [],
+    )?;
 
     conn.execute(
         "INSERT OR IGNORE INTO app_settings (id, output_directory, default_audio_format, default_bitrate_kbps, accent_color)
@@ -153,5 +176,60 @@ mod tests {
         assert_eq!(dir, "D:/ArgyAudio");
         assert_eq!(fmt, "flac");
         assert_eq!(accent, "pink");
+    }
+
+    #[test]
+    fn migrates_legacy_media_items_table_to_include_audio_hash_and_index() {
+        let conn = Connection::open_in_memory().expect("open sqlite");
+        conn.execute_batch(
+            "CREATE TABLE media_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                source_provider TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                is_category_manual INTEGER NOT NULL DEFAULT 0,
+                audio_format TEXT NOT NULL,
+                bitrate_kbps INTEGER NOT NULL,
+                file_path TEXT NOT NULL,
+                cover_art_path TEXT,
+                last_position_seconds INTEGER NOT NULL DEFAULT 0,
+                created_at_epoch_ms INTEGER NOT NULL
+            );
+            INSERT INTO media_items (
+                id, title, author, source_url, source_provider,
+                duration_seconds, category, is_category_manual,
+                audio_format, bitrate_kbps, file_path, cover_art_path,
+                last_position_seconds, created_at_epoch_ms
+            ) VALUES (
+                'm1', 'Faixa', 'Autor', 'https://youtu.be/1', 'youtube',
+                180, 'music', 0, 'mp3', 320, 'D:/m1.mp3', NULL, 0, 1
+            );",
+        )
+        .expect("seed legacy media_items");
+
+        initialize_sqlite_schema(&conn, "C:/Default").expect("migrate schema");
+        initialize_sqlite_schema(&conn, "C:/Default").expect("idempotent re-run");
+
+        let (id, audio_hash): (String, Option<String>) = conn
+            .query_row(
+                "SELECT id, audio_hash FROM media_items WHERE id = 'm1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("query migrated media row");
+        assert_eq!(id, "m1");
+        assert_eq!(audio_hash, None);
+
+        let index_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_media_items_audio_hash'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("query audio hash index");
+        assert_eq!(index_exists, 1);
     }
 }

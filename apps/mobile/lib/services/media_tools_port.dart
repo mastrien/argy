@@ -67,6 +67,12 @@ abstract interface class MediaToolsPort {
   /// Grava uma cópia com novos título e autor, sem reconverter o áudio.
   Future<void> rewriteAudioTags(AudioTagRewriteSpec spec);
 
+  /// Calcula o SHA-256 do stream de áudio sem considerar tags nem capa.
+  Future<String> computeAudioStreamHash(
+    String audioPath, {
+    DownloadCancelToken? cancelToken,
+  });
+
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,

@@ -38,12 +38,41 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
         'bitrate_kbps': record.bitrateKbps,
         'file_path': record.filePath,
         'cover_art_path': record.coverArtPath,
+        'audio_hash': record.audioHash,
         'last_position_seconds': 0,
         'created_at_epoch_ms': record.createdAtEpochMs,
       });
       return _requireById(record.id);
     });
   }
+
+  @override
+  Future<MediaItem?> findByAudioHash(String audioHash) =>
+      guardSqliteOperation('Falha ao consultar hash do áudio', () async {
+        final rows = await _database.query(
+          'media_items',
+          columns: mediaItemColumns.split(', '),
+          where: 'audio_hash = ?',
+          whereArgs: [audioHash],
+          orderBy: 'created_at_epoch_ms ASC, id ASC',
+          limit: 1,
+        );
+        if (rows.isEmpty) return null;
+        return mapMediaItemRow(rows.single);
+      });
+
+  @override
+  Future<MediaItem> updateAudioHash(String mediaId, String audioHash) =>
+      guardSqliteOperation('Falha ao gravar hash do áudio', () async {
+        final affected = await _database.update(
+          'media_items',
+          {'audio_hash': audioHash},
+          where: 'id = ?',
+          whereArgs: [mediaId],
+        );
+        if (affected == 0) throw _notFound(mediaId);
+        return _requireById(mediaId);
+      });
 
   @override
   Future<List<MediaItem>> listMediaItems(MediaLibraryFilter filter) {

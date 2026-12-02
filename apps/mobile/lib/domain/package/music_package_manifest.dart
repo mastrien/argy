@@ -36,6 +36,7 @@ final class PackageTrack {
     required this.audioEntry,
     required this.createdAtEpochMs,
     this.coverEntry,
+    this.audioHash,
   });
 
   final String id;
@@ -50,6 +51,7 @@ final class PackageTrack {
   final int bitrateKbps;
   final String audioEntry;
   final String? coverEntry;
+  final String? audioHash;
   final int createdAtEpochMs;
 
   Map<String, Object?> toJson() => {
@@ -65,6 +67,7 @@ final class PackageTrack {
     'bitrateKbps': bitrateKbps,
     'audioEntry': audioEntry,
     'coverEntry': coverEntry,
+    if (audioHash != null) 'audioHash': audioHash,
     'createdAtEpochMs': createdAtEpochMs,
   };
 }
@@ -157,8 +160,20 @@ PackageTrack _track(Object? raw, int position) {
     bitrateKbps: bitrate,
     audioEntry: audioEntry,
     coverEntry: cover == null ? null : _entry(map, 'coverEntry', _coverEntry),
+    audioHash: _optionalAudioHash(map, position),
     createdAtEpochMs: _int(map, 'createdAtEpochMs'),
   );
+}
+
+String? _optionalAudioHash(Map<String, Object?> map, int position) {
+  final raw = map['audioHash'];
+  if (raw == null) return null;
+  if (raw is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(raw)) {
+    throw ArgyInvalidInputError(
+      'A faixa $position tem hash de áudio inválido.',
+    );
+  }
+  return raw.toLowerCase();
 }
 
 void _requireUnique(List<PackageTrack> tracks) {

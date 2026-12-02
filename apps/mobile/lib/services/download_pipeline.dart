@@ -7,6 +7,7 @@ import '../domain/downloads/download_job_stage.dart';
 import '../domain/downloads/media_tool_arguments.dart';
 import '../domain/media/media_item.dart';
 import 'app_settings_port.dart';
+import 'audio_hash_catalog.dart';
 import 'download_cancel_token.dart';
 import 'download_job_recorder.dart';
 import 'download_source_acquirer.dart';
@@ -19,8 +20,15 @@ import 'retained_source_store.dart';
 
 typedef IdFactory = String Function(String prefix);
 
+typedef _ProducedAudio = ({
+  String title,
+  String author,
+  String mediaId,
+  String? completionMessage,
+});
+
 class DownloadPipeline {
-  const DownloadPipeline({
+  DownloadPipeline({
     required this._acquirer,
     required this._tools,
     required this._workspace,
@@ -30,7 +38,14 @@ class DownloadPipeline {
     required this._retained,
     required this._newId,
     required this._clock,
-  });
+    AudioHashCatalog? hashes,
+  }) : _hashes =
+           hashes ??
+           AudioHashCatalog(
+             library: _library,
+             tools: _tools,
+             fileSizeBytes: _workspace.fileSizeBytes,
+           );
 
   final DownloadSourceAcquirer _acquirer;
   final MediaToolsPort _tools;
@@ -41,12 +56,13 @@ class DownloadPipeline {
   final RetainedSourceStore _retained;
   final IdFactory _newId;
   final EpochMsClock _clock;
+  final AudioHashCatalog _hashes;
 
   /// Nunca lança: todo desfecho vira estado terminal gravado no job. O destino
   /// do temporário é resolvido antes do estado terminal: some no sucesso e fica
   /// só se o download estava completo.
   Future<void> run(DownloadJob job, DownloadCancelToken token) async {
-    ({String title, String author, String mediaId})? completedMedia;
+    _ProducedAudio? completedMedia;
     String? terminalMessage;
     var cancelled = false;
     try {
@@ -82,7 +98,7 @@ class DownloadPipeline {
   // próxima abertura do app encerra o job que ficar sem estado terminal.
   Future<void> _finish(
     String jobId,
-    ({String title, String author, String mediaId})? media,
+    _ProducedAudio? media,
     String? message,
     bool cancelled,
   ) async {
@@ -98,7 +114,7 @@ class DownloadPipeline {
     }
   }
 
-  Future<({String title, String author, String mediaId})> _produceAudio(
+  Future<_ProducedAudio> _produceAudio(
     DownloadJob job,
     DownloadCancelToken token,
   ) async {
@@ -116,28 +132,60 @@ class DownloadPipeline {
     final mediaId = _newId('media');
     final output = await _convert(job, source, coverPath, mediaId, token);
     _throwIfCancelled(token);
-    // A capa precisa sair do staging antes de ele ser apagado.
-    final persistentCover = coverPath == null
-        ? null
-        : await _workspace.persistCover(coverPath, mediaId);
-    await _recorder.mediaPending(job.id, mediaId);
-    await _library.insertMediaItem(
-      NewMediaItemRecord(
-        id: mediaId,
+    try {
+      final audioHash = await _hashes.hashFile(output, cancelToken: token);
+      _throwIfCancelled(token);
+      final duplicate = await _hashes.findExistingDuplicate(
+        audioHash,
+        format: job.audioFormat,
+        durationSeconds: source.durationSeconds,
+        cancelToken: token,
+      );
+      if (duplicate != null) {
+        if (output != duplicate.filePath) {
+          await _workspace.deleteFile(output);
+        }
+        return (
+          title: source.title,
+          author: source.author,
+          mediaId: duplicate.id,
+          completionMessage:
+              'Áudio já existia na biblioteca ("${duplicate.title}"); '
+              'cópia duplicada descartada.',
+        );
+      }
+      // A capa precisa sair do staging antes de ele ser apagado.
+      final persistentCover = coverPath == null
+          ? null
+          : await _workspace.persistCover(coverPath, mediaId);
+      await _recorder.mediaPending(job.id, mediaId);
+      await _library.insertMediaItem(
+        NewMediaItemRecord(
+          id: mediaId,
+          title: source.title,
+          author: source.author,
+          sourceUrl: job.sourceUrl,
+          sourceProvider: job.sourceProvider,
+          durationSeconds: source.durationSeconds,
+          manualCategory: job.manualCategory,
+          audioFormat: job.audioFormat,
+          bitrateKbps: job.bitrateKbps,
+          filePath: output,
+          coverArtPath: persistentCover,
+          audioHash: audioHash,
+          createdAtEpochMs: _clock(),
+        ),
+      );
+      return (
         title: source.title,
         author: source.author,
-        sourceUrl: job.sourceUrl,
-        sourceProvider: job.sourceProvider,
-        durationSeconds: source.durationSeconds,
-        manualCategory: job.manualCategory,
-        audioFormat: job.audioFormat,
-        bitrateKbps: job.bitrateKbps,
-        filePath: output,
-        coverArtPath: persistentCover,
-        createdAtEpochMs: _clock(),
-      ),
-    );
-    return (title: source.title, author: source.author, mediaId: mediaId);
+        mediaId: mediaId,
+        completionMessage: null,
+      );
+    } on Object {
+      await _workspace.deleteFile(output).catchError((Object _) {});
+      rethrow;
+    }
   }
 
   Future<String?> _extractCover(String jobId, DownloadedSource source) =>
@@ -225,7 +273,7 @@ class DownloadPipeline {
 
   Future<void> _recordOutcome(
     String jobId,
-    ({String title, String author, String mediaId})? media,
+    _ProducedAudio? media,
     String? message,
     bool cancelled,
   ) async {
@@ -235,6 +283,7 @@ class DownloadPipeline {
         media.title,
         media.author,
         media.mediaId,
+        completionMessage: media.completionMessage,
       );
     }
     final reason = message ?? 'Falha desconhecida.';

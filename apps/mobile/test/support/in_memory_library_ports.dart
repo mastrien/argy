@@ -84,11 +84,51 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       bitrateKbps: record.bitrateKbps,
       filePath: record.filePath,
       coverArtPath: record.coverArtPath,
+      audioHash: record.audioHash,
       lastPositionSeconds: 0,
       createdAtEpochMs: record.createdAtEpochMs,
     );
     items.add(item);
     return item;
+  }
+
+  @override
+  Future<MediaItem?> findByAudioHash(String audioHash) async {
+    final matches = [
+      for (final item in items)
+        if (item.audioHash == audioHash) item,
+    ];
+    if (matches.isEmpty) return null;
+    matches.sort((a, b) {
+      final byCreated = a.createdAtEpochMs.compareTo(b.createdAtEpochMs);
+      return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+    });
+    return matches.first;
+  }
+
+  @override
+  Future<MediaItem> updateAudioHash(String mediaId, String audioHash) async {
+    _throwIfFailing();
+    final index = items.indexWhere((item) => item.id == mediaId);
+    if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
+    final old = items[index];
+    return items[index] = MediaItem(
+      id: old.id,
+      title: old.title,
+      author: old.author,
+      sourceUrl: old.sourceUrl,
+      sourceProvider: old.sourceProvider,
+      durationSeconds: old.durationSeconds,
+      category: old.category,
+      isCategoryManual: old.isCategoryManual,
+      audioFormat: old.audioFormat,
+      bitrateKbps: old.bitrateKbps,
+      filePath: old.filePath,
+      coverArtPath: old.coverArtPath,
+      audioHash: audioHash,
+      lastPositionSeconds: old.lastPositionSeconds,
+      createdAtEpochMs: old.createdAtEpochMs,
+    );
   }
 
   @override
@@ -124,6 +164,8 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       audioFormat: old.audioFormat,
       bitrateKbps: old.bitrateKbps,
       filePath: old.filePath,
+      coverArtPath: old.coverArtPath,
+      audioHash: old.audioHash,
       lastPositionSeconds: old.lastPositionSeconds,
       createdAtEpochMs: old.createdAtEpochMs,
     );
@@ -152,6 +194,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       bitrateKbps: old.bitrateKbps,
       filePath: old.filePath,
       coverArtPath: old.coverArtPath,
+      audioHash: old.audioHash,
       lastPositionSeconds: old.lastPositionSeconds,
       createdAtEpochMs: old.createdAtEpochMs,
     );
@@ -194,6 +237,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       bitrateKbps: old.bitrateKbps,
       filePath: old.filePath,
       coverArtPath: old.coverArtPath,
+      audioHash: old.audioHash,
       lastPositionSeconds: clamped,
       createdAtEpochMs: old.createdAtEpochMs,
     );
@@ -274,6 +318,24 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
     String playlistId,
     String mediaId,
   ) async => tracksByPlaylist[playlistId]?.remove(mediaId);
+
+  @override
+  Future<void> replaceTrackInPlaylists(
+    String removedMediaId,
+    String keptMediaId,
+  ) async {
+    _throwIfFailing();
+    if (removedMediaId == keptMediaId) return;
+    for (final ids in tracksByPlaylist.values) {
+      final removedIndex = ids.indexOf(removedMediaId);
+      if (removedIndex < 0) continue;
+      if (ids.contains(keptMediaId)) {
+        ids.removeAt(removedIndex);
+      } else {
+        ids[removedIndex] = keptMediaId;
+      }
+    }
+  }
 
   @override
   Future<List<MediaItem>> listPlaylistTracks(String playlistId) async {
