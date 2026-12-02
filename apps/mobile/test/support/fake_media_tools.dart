@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/downloads/media_tool_arguments.dart';
 import 'package:argy/services/download_cancel_token.dart';
 import 'package:argy/services/media_tools_port.dart';
+import 'package:crypto/crypto.dart';
 
 import 'in_memory_download_workspace.dart';
 
@@ -123,6 +125,26 @@ class FakeMediaTools implements MediaToolsPort {
     onTagRewrite?.call(spec);
     await tagRewriteGate?.future;
     if (tagRewriteError case final Object error) throw error;
+  }
+
+  final Map<String, String> audioHashesByPath = {};
+  final List<String> audioHashCalls = [];
+  Completer<void>? audioHashGate;
+  Object? audioHashError;
+  void Function(String audioPath)? onComputeAudioHash;
+
+  @override
+  Future<String> computeAudioStreamHash(
+    String audioPath, {
+    DownloadCancelToken? cancelToken,
+  }) async {
+    audioHashCalls.add(audioPath);
+    onComputeAudioHash?.call(audioPath);
+    await audioHashGate?.future;
+    if (cancelToken != null) _failIfKilled(cancelToken);
+    if (audioHashError case final Object error) throw error;
+    return audioHashesByPath[audioPath] ??
+        sha256.convert(utf8.encode(audioPath)).toString();
   }
 
   @override

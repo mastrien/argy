@@ -102,6 +102,19 @@ final class MethodChannelMediaTools implements MediaToolsPort {
   }
 
   @override
+  Future<String> computeAudioStreamHash(
+    String audioPath, {
+    DownloadCancelToken? cancelToken,
+  }) async {
+    final output = await _run(
+      'runFfmpeg',
+      buildFfmpegAudioStreamHashArguments(audioPath),
+      cancelToken: cancelToken,
+    );
+    return parseFfmpegAudioHashOutput(output);
+  }
+
+  @override
   Future<void> convertToAudio(
     AudioConversionSpec spec, {
     required ProgressCallback onProgress,

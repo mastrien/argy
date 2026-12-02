@@ -8,6 +8,11 @@ abstract interface class MediaLibraryPort {
 
   Future<List<MediaItem>> listMediaItems(MediaLibraryFilter filter);
 
+  /// Devolve a faixa mais antiga com o mesmo hash de stream de áudio.
+  Future<MediaItem?> findByAudioHash(String audioHash);
+
+  Future<MediaItem> updateAudioHash(String mediaId, String audioHash);
+
   /// Marca a categoria como manual: reindexações nunca a sobrescrevem.
   Future<MediaItem> updateMediaCategory(String mediaId, MediaCategory category);
 

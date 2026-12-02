@@ -88,6 +88,22 @@ void main() {
     expect(find.text('Pacotes de música'), findsOneWidget);
   });
 
+  testWidgets('Ajustes abre a tela de deduplicar músicas e volta', (
+    tester,
+  ) async {
+    await _pumpAppOnSettings(tester);
+    final item = find.text('Deduplicar músicas');
+    await tester.ensureVisible(item);
+
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(find.text('Verificar duplicatas'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Deduplicar músicas'), findsOneWidget);
+  });
+
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
     tester,
   ) async {

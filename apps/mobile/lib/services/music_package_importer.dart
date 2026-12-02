@@ -7,6 +7,7 @@ import '../domain/media/media_item.dart';
 import '../domain/package/music_package_manifest.dart';
 import 'app_settings_port.dart';
 import 'audio_file_store_port.dart';
+import 'audio_hash_catalog.dart';
 import 'download_cancel_token.dart';
 import 'download_workspace_port.dart';
 import 'media_library_port.dart';
@@ -45,15 +46,27 @@ final class PackageImportFailure {
   final String reason;
 }
 
+final class PackageDuplicateTrack {
+  const PackageDuplicateTrack({
+    required this.title,
+    required this.existingTitle,
+  });
+
+  final String title;
+  final String existingTitle;
+}
+
 final class PackageImportResult {
   const PackageImportResult({
     required this.importedCount,
     required this.failures,
     required this.wasCancelled,
+    this.skippedDuplicates = const [],
   });
 
   final int importedCount;
   final List<PackageImportFailure> failures;
+  final List<PackageDuplicateTrack> skippedDuplicates;
 
   /// Cancelado: nada do que foi importado nesta operação ficou.
   final bool wasCancelled;
@@ -67,6 +80,7 @@ class MusicPackageImporter {
     required this._files,
     required this._workspace,
     required this._newId,
+    this._hashes,
   });
 
   final MusicPackageReaderPort _reader;
@@ -75,6 +89,7 @@ class MusicPackageImporter {
   final AudioFileStorePort _files;
   final DownloadWorkspacePort _workspace;
   final PackageIdFactory _newId;
+  final AudioHashCatalog? _hashes;
 
   /// Abre e valida o pacote, sem gravar nada na biblioteca. Quem chama fecha
   /// o resultado com [PackagePreview.close].
@@ -117,15 +132,29 @@ class MusicPackageImporter {
     await _workspace.ensureDirectory(directory);
     final created = <_Imported>[];
     final failures = <PackageImportFailure>[];
+    final skippedDuplicates = <PackageDuplicateTrack>[];
+    final importedByHash = <String, String>{};
     try {
       for (var i = 0; i < chosen.length; i++) {
         _throwIfCancelled(cancelToken);
         onProgress?.call(i, chosen.length);
         final track = chosen[i];
         try {
-          created.add(
-            await _importOne(preview._contents, track, directory, cancelToken),
+          final outcome = await _importOne(
+            preview._contents,
+            track,
+            directory,
+            cancelToken,
+            importedByHash,
           );
+          if (outcome.duplicate case final duplicate?) {
+            skippedDuplicates.add(duplicate);
+          } else if (outcome.imported case final imported?) {
+            created.add(imported);
+            if (outcome.audioHash case final hash?) {
+              importedByHash[hash] = track.title;
+            }
+          }
         } on DownloadCancelled {
           rethrow;
         } on Object catch (error) {
@@ -139,23 +168,25 @@ class MusicPackageImporter {
       return PackageImportResult(
         importedCount: created.length,
         failures: failures,
+        skippedDuplicates: skippedDuplicates,
         wasCancelled: false,
       );
     } on DownloadCancelled {
       await _rollBack(created);
-      return PackageImportResult(
+      return const PackageImportResult(
         importedCount: 0,
-        failures: const [],
+        failures: [],
         wasCancelled: true,
       );
     }
   }
 
-  Future<_Imported> _importOne(
+  Future<_ImportTrackOutcome> _importOne(
     MusicPackageContents contents,
     PackageTrack track,
     String directory,
     DownloadCancelToken cancelToken,
+    Map<String, String> importedByHash,
   ) async {
     final mediaId = _newId('media');
     final audioPath = buildAudioOutputPath(
@@ -164,9 +195,31 @@ class MusicPackageImporter {
       mediaId: mediaId,
       format: track.audioFormat,
     );
+    final temporary = importTempPathFor(audioPath);
     final imported = _Imported(mediaId, audioPath);
     try {
-      await _extractAudio(contents, track, audioPath, cancelToken);
+      await _extractToTemp(contents, track, temporary, cancelToken);
+      final audioHash = await _hashTemporaryAudio(temporary, cancelToken);
+      if (audioHash != null) {
+        final existingTitle = await _findDuplicateTitle(
+          audioHash,
+          track,
+          importedByHash,
+          cancelToken,
+        );
+        if (existingTitle != null) {
+          await _files.deleteIfExists(temporary);
+          return (
+            imported: null,
+            duplicate: PackageDuplicateTrack(
+              title: track.title,
+              existingTitle: existingTitle,
+            ),
+            audioHash: null,
+          );
+        }
+      }
+      await _promoteTempAudio(temporary, audioPath);
       imported.coverPath = await _extractCover(
         contents,
         track,
@@ -185,13 +238,15 @@ class MusicPackageImporter {
           bitrateKbps: track.bitrateKbps,
           filePath: audioPath,
           coverArtPath: imported.coverPath,
+          audioHash: audioHash,
           manualCategory: track.isCategoryManual ? track.category : null,
           createdAtEpochMs: track.createdAtEpochMs,
         ),
       );
       imported.isInLibrary = true;
-      return imported;
+      return (imported: imported, duplicate: null, audioHash: audioHash);
     } on Object {
+      await _files.deleteIfExists(temporary);
       await _discard(imported);
       rethrow;
     }
@@ -199,19 +254,54 @@ class MusicPackageImporter {
 
   // Escreve num arquivo escondido e só então dá o nome final: um app que morre
   // no meio não deixa um áudio pela metade na pasta de músicas.
-  Future<void> _extractAudio(
+  Future<void> _extractToTemp(
     MusicPackageContents contents,
     PackageTrack track,
-    String audioPath,
+    String temporary,
     DownloadCancelToken cancelToken,
   ) async {
-    final temporary = importTempPathFor(audioPath);
     try {
       await contents.extractTo(
         track.audioEntry,
         temporary,
         cancelToken: cancelToken,
       );
+    } on Object {
+      await _files.deleteIfExists(temporary);
+      rethrow;
+    }
+  }
+
+  Future<String?> _hashTemporaryAudio(
+    String temporary,
+    DownloadCancelToken cancelToken,
+  ) async {
+    final hashes = _hashes;
+    if (hashes == null) return null;
+    return hashes.hashFile(temporary, cancelToken: cancelToken);
+  }
+
+  Future<String?> _findDuplicateTitle(
+    String audioHash,
+    PackageTrack track,
+    Map<String, String> importedByHash,
+    DownloadCancelToken cancelToken,
+  ) async {
+    final inBatch = importedByHash[audioHash];
+    if (inBatch != null) return inBatch;
+    final hashes = _hashes;
+    if (hashes == null) return null;
+    final existing = await hashes.findExistingDuplicate(
+      audioHash,
+      format: track.audioFormat,
+      durationSeconds: track.durationSeconds,
+      cancelToken: cancelToken,
+    );
+    return existing?.title;
+  }
+
+  Future<void> _promoteTempAudio(String temporary, String audioPath) async {
+    try {
       await _files.replace(temporary, audioPath);
     } on Object {
       await _files.deleteIfExists(temporary);
@@ -264,6 +354,11 @@ class MusicPackageImporter {
   }
 
   bool _isSame(MediaItem item, PackageTrack track) {
+    if (track.audioHash != null &&
+        item.audioHash != null &&
+        item.audioHash == track.audioHash) {
+      return true;
+    }
     final sameSource =
         track.sourceUrl.isNotEmpty &&
         item.sourceUrl == track.sourceUrl &&
@@ -281,6 +376,12 @@ class MusicPackageImporter {
     if (token.isCancelled) throw DownloadCancelled(token.reason);
   }
 }
+
+typedef _ImportTrackOutcome = ({
+  _Imported? imported,
+  PackageDuplicateTrack? duplicate,
+  String? audioHash,
+});
 
 final class _Imported {
   _Imported(this.id, this.audioPath);

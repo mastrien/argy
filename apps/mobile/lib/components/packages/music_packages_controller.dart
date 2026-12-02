@@ -238,12 +238,15 @@ class MusicPackagesController extends ChangeNotifier with DisposeSafeNotifier {
     }
     final count = result.importedCount;
     final title = count == 1 ? '1 faixa importada' : '$count faixas importadas';
+    final hasWarnings =
+        result.failures.isNotEmpty || result.skippedDuplicates.isNotEmpty;
     return PackagesOutcome(
-      result.failures.isEmpty
-          ? PackagesOutcomeKind.success
-          : PackagesOutcomeKind.warning,
+      hasWarnings ? PackagesOutcomeKind.warning : PackagesOutcomeKind.success,
       title,
       [
+        for (final duplicate in result.skippedDuplicates)
+          '"${duplicate.title}" ignorada: áudio duplicado de '
+              '"${duplicate.existingTitle}".',
         for (final failure in result.failures)
           '"${failure.title}" não foi importada: ${failure.reason}',
       ],

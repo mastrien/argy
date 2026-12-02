@@ -20,5 +20,12 @@ abstract interface class PlaylistLibraryPort {
 
   Future<void> removeTrackFromPlaylist(String playlistId, String mediaId);
 
+  /// Substitui referências de uma faixa removida pela faixa mantida, preservando
+  /// a posição quando a mantida ainda não está na playlist.
+  Future<void> replaceTrackInPlaylists(
+    String removedMediaId,
+    String keptMediaId,
+  );
+
   Future<List<MediaItem>> listPlaylistTracks(String playlistId);
 }

@@ -1,5 +1,7 @@
 import 'package:argy/components/player/playback_controller.dart';
 import 'package:argy/services/argy_local_services.dart';
+import 'package:argy/services/audio_deduplication_service.dart';
+import 'package:argy/services/audio_hash_catalog.dart';
 import 'package:argy/services/download_job_recorder.dart';
 import 'package:argy/services/download_pipeline.dart';
 import 'package:argy/services/download_queue.dart';
@@ -44,6 +46,11 @@ class TestServices {
       settings: this.settings,
       recorder: recorder,
       retained: retainedSources,
+      hashes: AudioHashCatalog(
+        library: this.library,
+        tools: tools,
+        fileSizeBytes: audioFiles.sizeBytes,
+      ),
       newId: newId,
       clock: clock,
     );
@@ -69,6 +76,7 @@ class TestServices {
   final InMemoryAppSettings settings;
   final InMemoryDownloadJobRepository jobs = InMemoryDownloadJobRepository();
   final InMemoryDownloadWorkspace workspace = InMemoryDownloadWorkspace();
+  final FakeAudioFileStore audioFiles = FakeAudioFileStore();
   final FakeDriveHttp drive = FakeDriveHttp(const []);
   late final FakeMediaTools tools = FakeMediaTools(workspace);
   late final DownloadQueue queue;
@@ -92,10 +100,17 @@ class TestServices {
     metadata: MediaMetadataEditor(
       library: library,
       tools: tools,
-      files: FakeAudioFileStore(),
+      files: audioFiles,
     ),
     stats: InMemoryListeningStats(),
     packages: buildFakeMusicPackageServices(library, settings),
+    deduplication: AudioDeduplicationService(
+      library: library,
+      playlists: library,
+      tools: tools,
+      files: audioFiles,
+      workspace: workspace,
+    ),
   );
 }
 

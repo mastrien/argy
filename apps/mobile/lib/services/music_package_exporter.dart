@@ -103,6 +103,7 @@ class MusicPackageExporter {
       bitrateKbps: item.bitrateKbps,
       audioEntry: audioEntry,
       coverEntry: cover?.entry,
+      audioHash: item.audioHash,
       createdAtEpochMs: item.createdAtEpochMs,
     );
     return (

@@ -1,10 +1,12 @@
 import 'package:argy/domain/media/media_item.dart';
+import 'package:argy/services/audio_hash_catalog.dart';
 import 'package:argy/services/music_package_exporter.dart';
 import 'package:argy/services/music_package_importer.dart';
 import 'package:argy/services/music_package_services.dart';
 import 'package:argy/domain/package/music_package_manifest.dart';
 
 import 'fake_audio_file_store.dart';
+import 'fake_media_tools.dart';
 import 'fake_music_package_ports.dart';
 import 'in_memory_download_workspace.dart';
 import 'in_memory_library_ports.dart';
@@ -34,6 +36,7 @@ class PackageRig {
   final InMemoryAppSettings settings;
   final FakeAudioFileStore files = FakeAudioFileStore();
   final InMemoryDownloadWorkspace workspace = InMemoryDownloadWorkspace();
+  late final FakeMediaTools tools = FakeMediaTools(workspace);
   final FakePackageFilePicker picker = FakePackageFilePicker();
   late final FakeMusicPackageContents contents;
   late final FakeMusicPackageReader reader;
@@ -53,6 +56,11 @@ class PackageRig {
       settings: settings,
       files: files,
       workspace: workspace,
+      hashes: AudioHashCatalog(
+        library: library,
+        tools: tools,
+        fileSizeBytes: files.sizeBytes,
+      ),
       newId: (prefix) => '$prefix-${++_ids}',
     ),
     picker: picker,

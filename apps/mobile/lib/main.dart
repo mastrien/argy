@@ -36,6 +36,8 @@ import 'components/update/update_controller.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
+import 'services/audio_deduplication_service.dart';
+import 'services/audio_hash_catalog.dart';
 import 'services/download_background_session.dart';
 import 'services/download_keep_alive_port.dart';
 import 'services/download_job_recorder.dart';
@@ -112,12 +114,20 @@ Future<void> bootstrapArgyApp(
   final database = await openArgyDatabase(factory, databasePath);
   final settings = SqliteAppSettings(database);
   final media = SqliteMediaLibrary(database);
+  final playlists = SqlitePlaylistLibrary(database);
+  const files = LocalAudioFileStore();
+  final hashes = AudioHashCatalog(
+    library: media,
+    tools: tools,
+    fileSizeBytes: files.sizeBytes,
+  );
   final downloads = _buildDownloadQueue(
     SqliteDownloadJobs(database),
     media,
     settings,
     workspace,
     tools,
+    hashes,
   );
   final appearance = AppearanceController(
     SettingsBackedAppearanceAdapter(
@@ -145,7 +155,7 @@ Future<void> bootstrapArgyApp(
       appearance: appearance,
       services: ArgyLocalServices(
         media: media,
-        playlists: SqlitePlaylistLibrary(database),
+        playlists: playlists,
         settings: settings,
         downloads: downloads,
         updates: updates,
@@ -153,10 +163,17 @@ Future<void> bootstrapArgyApp(
         metadata: MediaMetadataEditor(
           library: media,
           tools: tools,
-          files: const LocalAudioFileStore(),
+          files: files,
         ),
         stats: stats,
-        packages: _buildPackageServices(media, settings, workspace),
+        packages: _buildPackageServices(media, settings, workspace, hashes),
+        deduplication: AudioDeduplicationService(
+          library: media,
+          playlists: playlists,
+          tools: tools,
+          files: files,
+          workspace: workspace,
+        ),
       ),
     ),
   );
@@ -166,6 +183,7 @@ MusicPackageServices _buildPackageServices(
   SqliteMediaLibrary media,
   SqliteAppSettings settings,
   LocalDownloadWorkspace workspace,
+  AudioHashCatalog hashes,
 ) {
   const files = LocalAudioFileStore();
   var sequence = 0;
@@ -181,6 +199,7 @@ MusicPackageServices _buildPackageServices(
       settings: settings,
       files: files,
       workspace: workspace,
+      hashes: hashes,
       newId: (prefix) =>
           '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++sequence}',
     ),
@@ -195,6 +214,7 @@ DownloadQueue _buildDownloadQueue(
   SqliteAppSettings settings,
   LocalDownloadWorkspace workspace,
   MediaToolsPort tools,
+  AudioHashCatalog hashes,
 ) {
   int clock() => DateTime.now().millisecondsSinceEpoch;
   var sequence = 0;
@@ -215,6 +235,7 @@ DownloadQueue _buildDownloadQueue(
     settings: settings,
     recorder: recorder,
     retained: retainedSources,
+    hashes: hashes,
     newId: newId,
     clock: clock,
   );

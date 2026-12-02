@@ -113,6 +113,22 @@ List<String> buildFfmpegFrameCoverArguments(
   coverJpgPath,
 ];
 
+/// Calcula o SHA-256 só do stream de áudio decodificado/copiado, ignorando
+/// cabeçalhos de container, tags (título/autor) e capa anexada.
+List<String> buildFfmpegAudioStreamHashArguments(String audioPath) => [
+  '-v',
+  'error',
+  '-i',
+  audioPath,
+  '-map',
+  '0:a:0',
+  '-c',
+  'copy',
+  '-f',
+  'hash',
+  '-',
+];
+
 // OPUS em Ogg não carrega imagem anexada de forma portável: sem capa no arquivo.
 bool _embedsCover(AudioConversionSpec spec) =>
     spec.coverJpgPath != null && spec.audioFormat != AudioOutputFormat.opus;

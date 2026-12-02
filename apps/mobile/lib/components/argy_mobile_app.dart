@@ -120,6 +120,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
         packages: services.packages,
         library: services.media,
         appSettings: services.settings,
+        deduplication: services.deduplication,
       ),
       MobileNavigationSection.downloads => DownloadsSection(
         queue: services.downloads,

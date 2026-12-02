@@ -18,6 +18,7 @@ final class MediaItem {
     required this.lastPositionSeconds,
     required this.createdAtEpochMs,
     this.coverArtPath,
+    this.audioHash,
   });
 
   final String id;
@@ -32,6 +33,7 @@ final class MediaItem {
   final int bitrateKbps;
   final String filePath;
   final String? coverArtPath;
+  final String? audioHash;
   final int lastPositionSeconds;
   final int createdAtEpochMs;
 }
@@ -50,6 +52,7 @@ final class NewMediaItemRecord {
     required this.createdAtEpochMs,
     this.manualCategory,
     this.coverArtPath,
+    this.audioHash,
   });
 
   final String id;
@@ -62,6 +65,7 @@ final class NewMediaItemRecord {
   final int bitrateKbps;
   final String filePath;
   final String? coverArtPath;
+  final String? audioHash;
   final MediaCategory? manualCategory;
   final int createdAtEpochMs;
 }
