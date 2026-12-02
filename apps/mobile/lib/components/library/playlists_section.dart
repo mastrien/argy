@@ -11,6 +11,7 @@ import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import '../smoothui/smooth_button.dart';
 import 'media_item_tile.dart';
+import 'playlist_delete_confirmation_dialog.dart';
 import 'playlist_track_picker_page.dart';
 import 'playlists_controller.dart';
 
@@ -108,7 +109,7 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
                         trailing: IconButton(
                           tooltip: 'Excluir ${playlist.name}',
                           icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _controller.delete(playlist),
+                          onPressed: () => _confirmAndDelete(playlist),
                         ),
                       ),
                   ],
@@ -233,6 +234,12 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
     );
     if (chosen == null || !mounted) return;
     await _controller.addTracks(playlist.id, chosen);
+  }
+
+  Future<void> _confirmAndDelete(PlaylistSummary playlist) async {
+    final confirmed = await confirmPlaylistDeletion(context, playlist);
+    if (!confirmed || !mounted) return;
+    await _controller.delete(playlist);
   }
 
   Future<void> _promptNewPlaylist() async {
