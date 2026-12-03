@@ -153,12 +153,7 @@ Future<void> bootstrapArgyApp(
   interactionRecorder.attach(playback);
   final stats = SqliteListeningStats(database);
   final listening = ListeningTimeTracker(playback, stats)..start();
-  AppLifecycleListener(
-    onPause: () {
-      unawaited(listening.flush());
-      unawaited(interactionRecorder.pendingWrites);
-    },
-  );
+  AppLifecycleListener(onPause: () => unawaited(listening.flush()));
   await attachMediaSession(playback);
   runApp(
     ArgyMobileApp(

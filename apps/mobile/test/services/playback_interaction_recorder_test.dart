@@ -95,6 +95,7 @@ void main() {
   test('diferencia skip nos primeiros 10% do skip aos 98%', () async {
     await controller.playTracks([library.items[0], library.items[1]]);
     await tickListen(const Duration(seconds: 2), 20);
+    now = now.add(const Duration(seconds: 1));
     await controller.stepNext();
 
     await controller.playTracks([library.items[2], library.items[1]]);
@@ -106,10 +107,12 @@ void main() {
         .where((e) => e.eventType == PlaybackInteractionType.skippedNext)
         .toList();
     expect(skips, hasLength(2));
-    expect((skips[0].positionSeconds, skips[0].listenedMs), (20, 2000));
+    expect((skips[0].positionSeconds, skips[0].listenedMs), (20, 3000));
     expect(skips[0].completionRatio, closeTo(0.10, 0.0001));
+    expect(skips[0].previousMediaId, isNull);
     expect((skips[1].positionSeconds, skips[1].listenedMs), (196, 3000));
     expect(skips[1].completionRatio, closeTo(0.98, 0.0001));
+    expect(skips[1].previousMediaId, 'm2');
   });
 
   test('conclusao natural nao gera skip e registra autoAdvanced', () async {
@@ -118,17 +121,54 @@ void main() {
 
     player.emitCompleted();
     await pumpEventQueue();
+    await tickListen(const Duration(seconds: 2), 199);
+    player.emitCompleted();
+    await pumpEventQueue();
     await recorder.pendingWrites;
 
     expect(store.events.map((e) => (e.eventType, e.mediaId)), [
       (PlaybackInteractionType.userStarted, 'm1'),
       (PlaybackInteractionType.completed, 'm1'),
       (PlaybackInteractionType.autoAdvanced, 'm2'),
+      (PlaybackInteractionType.completed, 'm2'),
     ]);
     expect(store.events[1].completionRatio, 1);
     expect(store.events[1].listenedMs, 4000);
+    expect(store.events[1].previousMediaId, isNull);
     expect(store.events[2].previousMediaId, 'm1');
+    expect(store.events[3].previousMediaId, 'm1');
   });
+
+  test(
+    'trocar ou voltar apos conclusao da ultima faixa nao gera abandono',
+    () async {
+      await controller.playTracks([library.items[0], library.items[1]]);
+      await controller.stepNext();
+      await tickListen(const Duration(seconds: 3), 199);
+      player.emitCompleted();
+      await pumpEventQueue();
+
+      await controller.playTracks([library.items[2], library.items[1]]);
+      await controller.stepNext();
+      await tickListen(const Duration(seconds: 2), 199);
+      player.emitCompleted();
+      await pumpEventQueue();
+      await controller.stepPrevious();
+      await recorder.pendingWrites;
+
+      expect(
+        store.events.map((e) => (e.eventType, e.mediaId, e.previousMediaId)),
+        [
+          (PlaybackInteractionType.userStarted, 'm1', null),
+          (PlaybackInteractionType.skippedNext, 'm1', null),
+          (PlaybackInteractionType.completed, 'm2', 'm1'),
+          (PlaybackInteractionType.userStarted, 'm3', 'm2'),
+          (PlaybackInteractionType.skippedNext, 'm3', 'm2'),
+          (PlaybackInteractionType.completed, 'm2', 'm3'),
+        ],
+      );
+    },
+  );
 
   test('troca direta, voltar, remover da fila e refreshTrack', () async {
     await controller.playTracks(library.items);
@@ -144,14 +184,17 @@ void main() {
     await controller.removeFromQueue(library.items[0]);
     await recorder.pendingWrites;
 
-    expect(store.events.map((e) => (e.eventType, e.mediaId)), [
-      (PlaybackInteractionType.userStarted, 'm1'),
-      (PlaybackInteractionType.switchedTrack, 'm1'),
-      (PlaybackInteractionType.userStarted, 'm2'),
-      (PlaybackInteractionType.skippedPrevious, 'm2'),
-      (PlaybackInteractionType.removedFromQueue, 'm3'),
-      (PlaybackInteractionType.removedFromQueue, 'm1'),
-    ]);
+    expect(
+      store.events.map((e) => (e.eventType, e.mediaId, e.previousMediaId)),
+      [
+        (PlaybackInteractionType.userStarted, 'm1', null),
+        (PlaybackInteractionType.switchedTrack, 'm1', null),
+        (PlaybackInteractionType.userStarted, 'm2', 'm1'),
+        (PlaybackInteractionType.skippedPrevious, 'm2', 'm1'),
+        (PlaybackInteractionType.removedFromQueue, 'm3', 'm1'),
+        (PlaybackInteractionType.removedFromQueue, 'm1', 'm2'),
+      ],
+    );
     // Remover m3 (inativa) e reabrir m1 por edição não zeraram nem sujaram m1.
     expect(store.events[4].listenedMs, 0);
     expect(store.events[5].listenedMs, 1000);

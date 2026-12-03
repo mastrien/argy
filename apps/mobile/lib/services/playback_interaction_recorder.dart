@@ -22,7 +22,8 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
   String? _activeTrackId;
   DateTime? _lastTick;
   int _sessionListenedMs = 0;
-  String? _previousMediaId;
+  String? _sessionPreviousMediaId;
+  String? _lastMediaId;
   Future<void> _lastWrite = Future<void>.value();
 
   Future<void> get pendingWrites => _lastWrite;
@@ -41,8 +42,15 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
   }
 
   @override
-  void beginSession(MediaItem track) {
+  void beginSession(MediaItem track, {String? previousMediaId}) {
+    final candidate = previousMediaId ?? (_activeTrackId ?? _lastMediaId);
+    if (candidate != track.id) {
+      _sessionPreviousMediaId = candidate;
+    } else if (_sessionPreviousMediaId == track.id) {
+      _sessionPreviousMediaId = null;
+    }
     _activeTrackId = track.id;
+    _lastMediaId = track.id;
     _sessionListenedMs = 0;
     _lastTick = null;
   }
@@ -54,9 +62,7 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
     required PlaybackQueue queue,
     String? previousMediaId,
   }) {
-    beginSession(track);
-    final priorId = previousMediaId ?? _previousMediaId;
-    _previousMediaId = track.id;
+    beginSession(track, previousMediaId: previousMediaId);
     _enqueueEvent(
       track: track,
       type: type,
@@ -64,7 +70,7 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
       listenedMs: 0,
       completionRatio: 0,
       queue: queue,
-      previousMediaId: priorId,
+      previousMediaId: _sessionPreviousMediaId,
     );
   }
 
@@ -84,7 +90,7 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
       listenedMs: 0,
       completionRatio: 0,
       queue: queue,
-      previousMediaId: _previousMediaId,
+      previousMediaId: _activeTrackId ?? _lastMediaId,
     );
   }
 
@@ -98,7 +104,10 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
   }) {
     final now = _clock();
     var listenedMs = 0;
-    final previousMediaId = _previousMediaId;
+    final currentContextId = _activeTrackId ?? _lastMediaId;
+    final previousMediaId = resetSession || currentContextId == track.id
+        ? (_sessionPreviousMediaId == track.id ? null : _sessionPreviousMediaId)
+        : currentContextId;
     if (resetSession) {
       if (_activeTrackId == track.id && _lastTick != null) {
         _accumulate(now.difference(_lastTick!));
@@ -107,7 +116,7 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
       _activeTrackId = null;
       _lastTick = null;
       _sessionListenedMs = 0;
-      _previousMediaId = track.id;
+      _lastMediaId = track.id;
     }
     final ratio = resetSession
         ? computePlaybackCompletionRatio(

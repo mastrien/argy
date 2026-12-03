@@ -4,7 +4,7 @@ import '../domain/playback/playback_queue.dart';
 import '../domain/playback/playback_queue_engine.dart';
 
 abstract interface class PlaybackInteractionSink {
-  void beginSession(MediaItem track);
+  void beginSession(MediaItem track, {String? previousMediaId});
 
   void onTrackStarted({
     required MediaItem track,
@@ -31,6 +31,7 @@ abstract interface class PlaybackInteractionSink {
 extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
   void recordSelectionSwitch({
     required MediaItem? previous,
+    required bool previousCompleted,
     required int previousPosition,
     required PlaybackQueue previousQueue,
     required PlaybackQueue nextQueue,
@@ -38,7 +39,10 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
     final sink = this;
     if (sink == null) return;
     final next = nextQueue.currentTrack;
-    if (previous != null && next != null && previous.id != next.id) {
+    if (previous != null &&
+        !previousCompleted &&
+        next != null &&
+        previous.id != next.id) {
       sink.onTrackEnded(
         track: previous,
         type: PlaybackInteractionType.switchedTrack,
@@ -60,13 +64,14 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
     required QueueDirection direction,
     required bool isAutoAdvance,
     required MediaItem? previous,
+    required bool previousCompleted,
     required int previousPosition,
     required PlaybackQueue previousQueue,
     required PlaybackQueue nextQueue,
   }) {
     final sink = this;
     if (sink == null) return;
-    if (!isAutoAdvance && previous != null) {
+    if (!isAutoAdvance && previous != null && !previousCompleted) {
       sink.onTrackEnded(
         track: previous,
         type: direction == QueueDirection.next
@@ -86,28 +91,31 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
         previousMediaId: previous?.id,
       );
     } else {
-      sink.beginSession(next);
+      sink.beginSession(next, previousMediaId: previous?.id);
     }
   }
 
   void recordRemoval({
     required MediaItem track,
+    required bool wasInQueue,
     required bool wasCurrent,
+    required bool currentCompleted,
     required int previousPosition,
     required PlaybackQueue previousQueue,
     required PlaybackQueue nextQueue,
   }) {
     final sink = this;
-    if (sink == null) return;
+    if (sink == null || !wasInQueue) return;
+    final reset = wasCurrent && !currentCompleted;
     sink.onTrackEnded(
       track: track,
       type: PlaybackInteractionType.removedFromQueue,
-      positionSeconds: wasCurrent ? previousPosition : 0,
+      positionSeconds: reset ? previousPosition : 0,
       queue: previousQueue,
-      resetSession: wasCurrent,
+      resetSession: reset,
     );
     if (!wasCurrent) return;
     final next = nextQueue.currentTrack;
-    if (next != null) sink.beginSession(next);
+    if (next != null) sink.beginSession(next, previousMediaId: track.id);
   }
 }

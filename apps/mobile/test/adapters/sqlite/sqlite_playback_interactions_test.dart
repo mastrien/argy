@@ -101,10 +101,11 @@ void main() {
     await store.recordEvent(_event(epochMs: 2000, mediaId: 'm2'));
     await store.recordEvent(_event(epochMs: 3000, mediaId: 'm3'));
 
-    final recent = await store.listEvents(sinceEpochMs: 2000, limit: 1);
+    final since = await store.listEvents(sinceEpochMs: 2000);
+    final limited = await store.listEvents(limit: 1);
 
-    expect(recent, hasLength(1));
-    expect(recent.single.mediaId, 'm3');
+    expect(since.map((e) => e.mediaId), ['m3', 'm2']);
+    expect(limited.map((e) => e.mediaId), ['m3']);
   });
 
   test('sobrevive à exclusão da mídia e migra banco legado', () async {
@@ -125,6 +126,9 @@ void main() {
     );
     await store.recordEvent(_event(epochMs: 5000, mediaId: 'm1'));
     await media.deleteMediaItem('m1');
+
+    expect(await store.countEvents(), 1);
+    expect((await store.listEvents()).single.occurredAtEpochMs, 5000);
 
     await database.execute('DROP TABLE playback_events');
     await initializeArgySqliteSchema(database);
