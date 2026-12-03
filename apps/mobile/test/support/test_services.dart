@@ -8,6 +8,7 @@ import 'package:argy/services/download_queue.dart';
 import 'package:argy/services/download_source_acquirer.dart';
 import 'package:argy/services/google_drive_video_fetcher.dart';
 import 'package:argy/services/media_metadata_editor.dart';
+import 'package:argy/services/playback_interaction_recorder.dart';
 import 'package:argy/services/playback_position_saver.dart';
 import 'package:argy/services/retained_downloads.dart';
 import 'package:argy/services/retained_source_store.dart';
@@ -22,6 +23,7 @@ import 'fake_music_package_ports.dart';
 import 'in_memory_download_job_repository.dart';
 import 'in_memory_download_workspace.dart';
 import 'in_memory_library_ports.dart';
+import 'in_memory_playback_interactions.dart';
 
 /// Serviços de tela com a fila de downloads real sobre portas em memória.
 class TestServices {
@@ -70,6 +72,13 @@ class TestServices {
       newId: newId,
       clock: clock,
     );
+    playback = PlaybackController(
+      player: player,
+      saver: PlaybackPositionSaver(this.library),
+      random: () => 0.5,
+      interactions: interactionRecorder,
+    );
+    interactionRecorder.attach(playback);
   }
 
   final InMemoryMediaLibrary library;
@@ -82,11 +91,11 @@ class TestServices {
   late final DownloadQueue queue;
   final FakeAudioPlayer player = FakeAudioPlayer();
   final UpdateRig update = UpdateRig();
-  late final PlaybackController playback = PlaybackController(
-    player: player,
-    saver: PlaybackPositionSaver(library),
-    random: () => 0.5,
-  );
+  final InMemoryPlaybackInteractions interactions =
+      InMemoryPlaybackInteractions();
+  late final PlaybackInteractionRecorder interactionRecorder =
+      PlaybackInteractionRecorder(interactions);
+  late final PlaybackController playback;
   int _tick = 0;
   int _sequence = 0;
 
@@ -103,6 +112,7 @@ class TestServices {
       files: audioFiles,
     ),
     stats: InMemoryListeningStats(),
+    interactions: interactions,
     packages: buildFakeMusicPackageServices(library, settings),
     deduplication: AudioDeduplicationService(
       library: library,
