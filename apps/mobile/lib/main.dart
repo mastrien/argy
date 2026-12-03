@@ -25,6 +25,7 @@ import 'adapters/sqlite/sqlite_app_settings.dart';
 import 'adapters/sqlite/sqlite_download_jobs.dart';
 import 'adapters/sqlite/sqlite_listening_stats.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
+import 'adapters/sqlite/sqlite_playback_interactions.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
 import 'adapters/update/github_android_manifest_source.dart';
 import 'adapters/update/http_apk_downloader.dart';
@@ -48,6 +49,7 @@ import 'services/music_package_importer.dart';
 import 'services/music_package_services.dart';
 import 'services/download_source_acquirer.dart';
 import 'services/google_drive_video_fetcher.dart';
+import 'services/playback_interaction_recorder.dart';
 import 'services/playback_position_saver.dart';
 import 'services/yt_dlp_update_coordinator.dart';
 import 'services/listening_time_tracker.dart';
@@ -141,13 +143,22 @@ Future<void> bootstrapArgyApp(
   // Vive enquanto o processo viver, como a fila.
   final background = DownloadBackgroundSession(downloads, keepAlive)..start();
   AppLifecycleListener(onResume: background.refresh);
+  final interactions = SqlitePlaybackInteractions(database);
+  final interactionRecorder = PlaybackInteractionRecorder(interactions);
   final playback = PlaybackController(
     player: JustAudioPlayer(),
     saver: PlaybackPositionSaver(media),
+    interactions: interactionRecorder,
   );
+  interactionRecorder.attach(playback);
   final stats = SqliteListeningStats(database);
   final listening = ListeningTimeTracker(playback, stats)..start();
-  AppLifecycleListener(onPause: () => unawaited(listening.flush()));
+  AppLifecycleListener(
+    onPause: () {
+      unawaited(listening.flush());
+      unawaited(interactionRecorder.pendingWrites);
+    },
+  );
   await attachMediaSession(playback);
   runApp(
     ArgyMobileApp(
@@ -166,6 +177,7 @@ Future<void> bootstrapArgyApp(
           files: files,
         ),
         stats: stats,
+        interactions: interactions,
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,
