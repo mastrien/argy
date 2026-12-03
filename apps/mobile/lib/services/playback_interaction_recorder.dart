@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import '../components/player/playback_controller.dart';
 import '../domain/media/media_item.dart';
+import '../domain/media/media_playback_padding.dart';
 import '../domain/playback/playback_interaction_event.dart';
 import '../domain/playback/playback_queue.dart';
 import '../domain/playback/playback_queue_engine.dart';
@@ -122,6 +123,8 @@ class PlaybackInteractionRecorder implements PlaybackInteractionSink {
         ? computePlaybackCompletionRatio(
             positionSeconds: positionSeconds,
             durationSeconds: track.durationSeconds,
+            startSeconds: effectivePlaybackStartSeconds(track),
+            endSeconds: effectivePlaybackEndSeconds(track),
           )
         : 0.0;
     _enqueueEvent(

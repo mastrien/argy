@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/media/media_playback_padding.dart';
 import '../media/media_cover_thumbnail.dart';
 import '../smoothui/smooth_alert.dart';
 import '../smoothui/smooth_button.dart';
@@ -57,8 +58,9 @@ class PlayerSheet extends StatelessWidget {
               _buildTitles(context, track),
               const SizedBox(height: 8),
               SmoothScrubber(
+                minSeconds: effectivePlaybackStartSeconds(track).toDouble(),
                 currentSeconds: controller.positionSeconds.toDouble(),
-                durationSeconds: track.durationSeconds.toDouble(),
+                durationSeconds: effectivePlaybackEndSeconds(track).toDouble(),
                 onSeek: (seconds) => controller.seekTo(seconds.round()),
               ),
               _buildTransport(track),

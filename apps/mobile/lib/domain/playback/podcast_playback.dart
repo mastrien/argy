@@ -1,5 +1,6 @@
 import '../media/media_category.dart';
 import '../media/media_item.dart';
+import '../media/media_playback_padding.dart';
 
 const List<double> podcastPlaybackRates = [1, 1.25, 1.5, 1.75, 2];
 const double musicPlaybackRate = 1;
@@ -11,11 +12,15 @@ bool isSupportedPodcastPlaybackRate(double value) =>
 double playbackRateFor(MediaCategory category, double chosenPodcastRate) =>
     category == MediaCategory.podcast ? chosenPodcastRate : musicPlaybackRate;
 
-/// Música sempre recomeça do zero; podcast retoma, exceto se já terminou.
+/// Música recomeça do início configurado; podcast retoma dentro da janela útil.
 int resolveInitialResumeSeconds(MediaItem item) {
-  if (item.category != MediaCategory.podcast) return 0;
-  final saved = item.lastPositionSeconds < 0 ? 0 : item.lastPositionSeconds;
-  if (item.durationSeconds > 0 && saved >= item.durationSeconds) return 0;
+  final start = effectivePlaybackStartSeconds(item);
+  final end = effectivePlaybackEndSeconds(item);
+  if (item.category != MediaCategory.podcast) return start;
+  final saved = item.lastPositionSeconds < start
+      ? start
+      : item.lastPositionSeconds;
+  if (end > 0 && saved >= end) return start;
   return saved;
 }
 

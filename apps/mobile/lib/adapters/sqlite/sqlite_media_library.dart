@@ -4,6 +4,7 @@ import '../../domain/argy_error.dart';
 import '../../domain/media/audio_output_format.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/media/media_playback_padding.dart';
 import '../../domain/playback/podcast_playback.dart';
 import '../../services/media_library_port.dart';
 import 'sqlite_failure_translation.dart';
@@ -39,6 +40,8 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
         'file_path': record.filePath,
         'cover_art_path': record.coverArtPath,
         'audio_hash': record.audioHash,
+        'playback_start_seconds': record.playbackStartSeconds,
+        'playback_end_seconds': record.playbackEndSeconds,
         'last_position_seconds': 0,
         'created_at_epoch_ms': record.createdAtEpochMs,
       });
@@ -122,10 +125,22 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
     String mediaId, {
     required String title,
     required String author,
+    MediaPlaybackPadding? playbackPadding,
   }) => guardSqliteOperation('Falha ao salvar as informações', () async {
+    final existing = await _requireById(mediaId);
+    final values = <String, Object?>{'title': title, 'author': author};
+    if (playbackPadding != null) {
+      final validated = validateMediaPlaybackPadding(
+        startSeconds: playbackPadding.startSeconds,
+        endSeconds: playbackPadding.endSeconds,
+        durationSeconds: existing.durationSeconds,
+      );
+      values['playback_start_seconds'] = validated.startSeconds;
+      values['playback_end_seconds'] = validated.endSeconds;
+    }
     final affected = await _database.update(
       'media_items',
-      {'title': title, 'author': author},
+      values,
       where: 'id = ?',
       whereArgs: [mediaId],
     );

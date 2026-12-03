@@ -70,7 +70,15 @@ final class PlaybackInteractionEvent {
 double computePlaybackCompletionRatio({
   required int positionSeconds,
   required int durationSeconds,
+  int startSeconds = 0,
+  int? endSeconds,
 }) {
-  if (durationSeconds <= 0 || positionSeconds <= 0) return 0;
-  return (positionSeconds / durationSeconds).clamp(0, 1).toDouble();
+  final windowEnd = (endSeconds != null && endSeconds > startSeconds)
+      ? endSeconds
+      : durationSeconds;
+  final effectiveSpan = windowEnd - startSeconds;
+  if (effectiveSpan <= 0 || positionSeconds <= startSeconds) return 0;
+  return ((positionSeconds - startSeconds) / effectiveSpan)
+      .clamp(0, 1)
+      .toDouble();
 }

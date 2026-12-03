@@ -21,6 +21,9 @@ late PlayerRig _rig;
 Future<void> _openDialog(
   WidgetTester tester, {
   MediaCategory category = MediaCategory.music,
+  int durationSeconds = 240,
+  int playbackStartSeconds = 0,
+  int? playbackEndSeconds,
 }) async {
   _library = InMemoryMediaLibrary([
     sampleMediaItem(
@@ -28,6 +31,9 @@ Future<void> _openDialog(
       title: 'Alegria',
       author: 'Banda Sol',
       category: category,
+      durationSeconds: durationSeconds,
+      playbackStartSeconds: playbackStartSeconds,
+      playbackEndSeconds: playbackEndSeconds,
     ),
   ]);
   final files = FakeAudioFileStore()..files['/music/a.mp3'] = [1];
@@ -161,6 +167,7 @@ void main() {
   ) async {
     await _openDialog(tester);
     _tools.tagRewriteError = StateError('inesperado');
+    await tester.enterText(_field('Título'), 'Outro título');
 
     await _save(tester);
 
@@ -172,6 +179,7 @@ void main() {
     tester,
   ) async {
     await _openDialog(tester);
+    await tester.enterText(_field('Título'), 'Outro título');
     final gate = _tools.tagRewriteGate = Completer<void>();
     await tester.tap(find.text('Salvar'));
     await tester.pump();
@@ -225,4 +233,62 @@ void main() {
       expect(find.text('Salvar').hitTestable(), findsOneWidget);
     });
   }
+
+  testWidgets('salva, preenche, limpa e valida padding sem chamar ffmpeg', (
+    tester,
+  ) async {
+    await _openDialog(
+      tester,
+      durationSeconds: 240,
+      playbackStartSeconds: 10,
+      playbackEndSeconds: 202,
+    );
+    expect(_textOf(tester, 'Início'), '0:10');
+    expect(_textOf(tester, 'Fim'), '3:22');
+
+    await tester.enterText(_field('Início'), '3:30');
+    await tester.enterText(_field('Fim'), '3:00');
+    await _save(tester);
+    expect(find.text('O fim deve ser maior que o início.'), findsOneWidget);
+    expect(
+      (_textOf(tester, 'Início'), _textOf(tester, 'Fim')),
+      ('3:30', '3:00'),
+    );
+
+    await tester.enterText(_field('Início'), '15');
+    await tester.enterText(_field('Fim'), '3:10');
+    await _save(tester);
+    expect(find.byType(MediaMetadataDialog), findsNothing);
+    expect(_tools.tagRewrites, isEmpty);
+    expect(
+      (
+        _library.items.single.playbackStartSeconds,
+        _library.items.single.playbackEndSeconds,
+      ),
+      (15, 190),
+    );
+  });
+
+  testWidgets('limpar campos de padding zera inicio e remove fim', (
+    tester,
+  ) async {
+    await _openDialog(
+      tester,
+      durationSeconds: 240,
+      playbackStartSeconds: 10,
+      playbackEndSeconds: 202,
+    );
+
+    await tester.enterText(_field('Início'), '');
+    await tester.enterText(_field('Fim'), '');
+    await _save(tester);
+
+    expect(
+      (
+        _library.items.single.playbackStartSeconds,
+        _library.items.single.playbackEndSeconds,
+      ),
+      (0, null),
+    );
+  });
 }

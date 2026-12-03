@@ -5,6 +5,7 @@ import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
 import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_item.dart';
+import 'package:argy/domain/media/media_playback_padding.dart';
 import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/domain/media/playlist_summary.dart';
 import 'package:argy/domain/playback/podcast_playback.dart';
@@ -19,6 +20,8 @@ MediaItem sampleMediaItem(
   String author = 'Autor',
   int durationSeconds = 200,
   MediaCategory category = MediaCategory.music,
+  int playbackStartSeconds = 0,
+  int? playbackEndSeconds,
 }) => MediaItem(
   id: id,
   title: title,
@@ -31,28 +34,50 @@ MediaItem sampleMediaItem(
   audioFormat: AudioOutputFormat.mp3,
   bitrateKbps: 320,
   filePath: '/music/$id.mp3',
+  playbackStartSeconds: playbackStartSeconds,
+  playbackEndSeconds: playbackEndSeconds,
   lastPositionSeconds: 0,
   createdAtEpochMs: 1,
 );
 
 extension SampleMediaItemSource on MediaItem {
-  MediaItem copyWithSourceUrl(String sourceUrl) => MediaItem(
-    id: id,
-    title: title,
-    author: author,
-    sourceUrl: sourceUrl,
-    sourceProvider: sourceProvider,
-    durationSeconds: durationSeconds,
-    category: category,
-    isCategoryManual: isCategoryManual,
-    audioFormat: audioFormat,
-    bitrateKbps: bitrateKbps,
-    filePath: filePath,
-    coverArtPath: coverArtPath,
-    lastPositionSeconds: lastPositionSeconds,
-    createdAtEpochMs: createdAtEpochMs,
-  );
+  MediaItem copyWithSourceUrl(String sourceUrl) =>
+      _copyMediaItem(this, sourceUrl: sourceUrl);
 }
+
+MediaItem _copyMediaItem(
+  MediaItem old, {
+  String? title,
+  String? author,
+  String? sourceUrl,
+  MediaCategory? category,
+  bool? isCategoryManual,
+  String? audioHash,
+  int? playbackStartSeconds,
+  int? playbackEndSeconds,
+  bool clearPlaybackEnd = false,
+  int? lastPositionSeconds,
+}) => MediaItem(
+  id: old.id,
+  title: title ?? old.title,
+  author: author ?? old.author,
+  sourceUrl: sourceUrl ?? old.sourceUrl,
+  sourceProvider: old.sourceProvider,
+  durationSeconds: old.durationSeconds,
+  category: category ?? old.category,
+  isCategoryManual: isCategoryManual ?? old.isCategoryManual,
+  audioFormat: old.audioFormat,
+  bitrateKbps: old.bitrateKbps,
+  filePath: old.filePath,
+  coverArtPath: old.coverArtPath,
+  audioHash: audioHash ?? old.audioHash,
+  playbackStartSeconds: playbackStartSeconds ?? old.playbackStartSeconds,
+  playbackEndSeconds: clearPlaybackEnd
+      ? null
+      : (playbackEndSeconds ?? old.playbackEndSeconds),
+  lastPositionSeconds: lastPositionSeconds ?? old.lastPositionSeconds,
+  createdAtEpochMs: old.createdAtEpochMs,
+);
 
 class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   InMemoryMediaLibrary([Iterable<MediaItem> items = const []])
@@ -85,6 +110,8 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       filePath: record.filePath,
       coverArtPath: record.coverArtPath,
       audioHash: record.audioHash,
+      playbackStartSeconds: record.playbackStartSeconds,
+      playbackEndSeconds: record.playbackEndSeconds,
       lastPositionSeconds: 0,
       createdAtEpochMs: record.createdAtEpochMs,
     );
@@ -111,24 +138,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
     _throwIfFailing();
     final index = items.indexWhere((item) => item.id == mediaId);
     if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
-    final old = items[index];
-    return items[index] = MediaItem(
-      id: old.id,
-      title: old.title,
-      author: old.author,
-      sourceUrl: old.sourceUrl,
-      sourceProvider: old.sourceProvider,
-      durationSeconds: old.durationSeconds,
-      category: old.category,
-      isCategoryManual: old.isCategoryManual,
-      audioFormat: old.audioFormat,
-      bitrateKbps: old.bitrateKbps,
-      filePath: old.filePath,
-      coverArtPath: old.coverArtPath,
-      audioHash: audioHash,
-      lastPositionSeconds: old.lastPositionSeconds,
-      createdAtEpochMs: old.createdAtEpochMs,
-    );
+    return items[index] = _copyMediaItem(items[index], audioHash: audioHash);
   }
 
   @override
@@ -151,23 +161,10 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   ) async {
     _throwIfFailing();
     final index = items.indexWhere((item) => item.id == mediaId);
-    final old = items[index];
-    return items[index] = MediaItem(
-      id: old.id,
-      title: old.title,
-      author: old.author,
-      sourceUrl: old.sourceUrl,
-      sourceProvider: old.sourceProvider,
-      durationSeconds: old.durationSeconds,
+    return items[index] = _copyMediaItem(
+      items[index],
       category: category,
       isCategoryManual: true,
-      audioFormat: old.audioFormat,
-      bitrateKbps: old.bitrateKbps,
-      filePath: old.filePath,
-      coverArtPath: old.coverArtPath,
-      audioHash: old.audioHash,
-      lastPositionSeconds: old.lastPositionSeconds,
-      createdAtEpochMs: old.createdAtEpochMs,
     );
   }
 
@@ -176,27 +173,26 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
     String mediaId, {
     required String title,
     required String author,
+    MediaPlaybackPadding? playbackPadding,
   }) async {
     _throwIfFailing();
     final index = items.indexWhere((item) => item.id == mediaId);
     if (index < 0) throw const ArgyNotFoundError('Áudio inexistente.');
     final old = items[index];
-    return items[index] = MediaItem(
-      id: old.id,
+    final validPadding = playbackPadding == null
+        ? null
+        : validateMediaPlaybackPadding(
+            startSeconds: playbackPadding.startSeconds,
+            endSeconds: playbackPadding.endSeconds,
+            durationSeconds: old.durationSeconds,
+          );
+    return items[index] = _copyMediaItem(
+      old,
       title: title,
       author: author,
-      sourceUrl: old.sourceUrl,
-      sourceProvider: old.sourceProvider,
-      durationSeconds: old.durationSeconds,
-      category: old.category,
-      isCategoryManual: old.isCategoryManual,
-      audioFormat: old.audioFormat,
-      bitrateKbps: old.bitrateKbps,
-      filePath: old.filePath,
-      coverArtPath: old.coverArtPath,
-      audioHash: old.audioHash,
-      lastPositionSeconds: old.lastPositionSeconds,
-      createdAtEpochMs: old.createdAtEpochMs,
+      playbackStartSeconds: validPadding?.startSeconds,
+      playbackEndSeconds: validPadding?.endSeconds,
+      clearPlaybackEnd: validPadding != null && validPadding.endSeconds == null,
     );
   }
 
@@ -224,23 +220,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       old.durationSeconds,
     );
     savedPositions.add((mediaId, clamped));
-    return items[index] = MediaItem(
-      id: old.id,
-      title: old.title,
-      author: old.author,
-      sourceUrl: old.sourceUrl,
-      sourceProvider: old.sourceProvider,
-      durationSeconds: old.durationSeconds,
-      category: old.category,
-      isCategoryManual: old.isCategoryManual,
-      audioFormat: old.audioFormat,
-      bitrateKbps: old.bitrateKbps,
-      filePath: old.filePath,
-      coverArtPath: old.coverArtPath,
-      audioHash: old.audioHash,
-      lastPositionSeconds: clamped,
-      createdAtEpochMs: old.createdAtEpochMs,
-    );
+    return items[index] = _copyMediaItem(old, lastPositionSeconds: clamped);
   }
 
   @override
