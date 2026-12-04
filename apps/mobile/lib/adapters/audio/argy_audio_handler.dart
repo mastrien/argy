@@ -101,10 +101,11 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _publishQueue() {
     final tracks = _playback.queue.orderedTracks;
-    // Título e autor entram na chave: editar uma faixa republica a fila.
+    // Título, autor e fim efetivo entram na chave: edições republicam a fila.
     final keys = [
       for (final track in tracks)
-        '${track.id}\n${track.title}\n${track.author}',
+        '${track.id}\n${track.title}\n${track.author}\n'
+            '${effectivePlaybackEndSeconds(track)}',
     ];
     if (_sameKeys(keys, _publishedQueueKeys)) return;
     _publishedQueueKeys = keys;

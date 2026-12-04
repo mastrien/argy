@@ -298,4 +298,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Não foi possível reproduzir'), findsOneWidget);
   });
+
+  testWidgets('scrubber no PlayerSheet respeita padding de início e fim', (
+    tester,
+  ) async {
+    final rig = await _pumpSheet(tester, [
+      sampleMediaItem(
+        'pad',
+        title: 'Com Padding',
+        durationSeconds: 240,
+        playbackStartSeconds: 10,
+        playbackEndSeconds: 202,
+      ),
+    ]);
+
+    expect(find.text('00:10'), findsOneWidget);
+    expect(find.text('03:22'), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect((slider.min, slider.max), (10, 202));
+
+    slider.onChangeEnd!(120);
+    await tester.pumpAndSettle();
+    expect(rig.player.seeks.last, const Duration(seconds: 120));
+  });
 }

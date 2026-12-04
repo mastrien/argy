@@ -1,18 +1,15 @@
 import 'package:argy/adapters/audio/argy_audio_handler.dart';
 import 'package:argy/components/player/playback_controller.dart';
-import 'package:argy/components/smoothui/smooth_scrubber.dart';
 import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/media/media_playback_padding.dart';
 import 'package:argy/domain/playback/playback_interaction_event.dart';
 import 'package:argy/services/playback_interaction_recorder.dart';
 import 'package:argy/services/playback_position_saver.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_audio_player.dart';
 import '../../support/in_memory_library_ports.dart';
 import '../../support/in_memory_playback_interactions.dart';
-import '../../support/pump_with_argy_theme.dart';
 
 void main() {
   late InMemoryMediaLibrary library;
@@ -39,6 +36,7 @@ void main() {
         playbackStartSeconds: 15,
         playbackEndSeconds: 250,
       ),
+      sampleMediaItem('m3', title: 'Terceira', durationSeconds: 190),
     ]);
     player = FakeAudioPlayer();
     store = InMemoryPlaybackInteractions();
@@ -61,14 +59,18 @@ void main() {
   test(
     'inicia no padding inicial e avanca ao atingir o padding final',
     () async {
-      await controller.playTracks([library.items[0], library.items[1]]);
+      await controller.playTracks([
+        library.items[0],
+        library.items[1],
+        library.items[3],
+      ]);
 
       expect(player.startPositions.single, const Duration(seconds: 10));
       expect(controller.positionSeconds, 10);
 
+      // Avanca unicamente pelo padding final; ticks extras nao pulam m2.
       player.emitPosition(202);
       player.emitPosition(203);
-      player.emitCompleted();
       await pumpEventQueue();
       await recorder.pendingWrites;
 
@@ -83,16 +85,48 @@ void main() {
   );
 
   test(
-    'na ultima faixa o padding final pausa e retomar volta ao inicio',
+    'na ultima faixa pausa no fim, ignora ticks extras e retoma no inicio',
     () async {
       await controller.playTracks([library.items[0]]);
 
       player.emitPosition(202);
+      player.emitPosition(205);
+      player.emitCompleted();
       await pumpEventQueue();
+      await recorder.pendingWrites;
 
       expect(controller.isPlaying, isFalse);
       expect(player.playing, isFalse);
       expect(controller.positionSeconds, 202);
+      expect(
+        store.events.where(
+          (e) => e.eventType == PlaybackInteractionType.completed,
+        ),
+        hasLength(1),
+      );
+
+      await controller.togglePlay();
+
+      expect(controller.isPlaying, isTrue);
+      expect(player.seeks.last, const Duration(seconds: 10));
+      expect(controller.positionSeconds, 10);
+    },
+  );
+
+  test(
+    'faixa so com padding inicial retoma nele apos conclusao natural',
+    () async {
+      final onlyStart = sampleMediaItem(
+        's1',
+        durationSeconds: 180,
+        playbackStartSeconds: 10,
+      );
+      await controller.playTracks([onlyStart]);
+
+      player.emitPosition(180);
+      player.emitCompleted();
+      await pumpEventQueue();
+      expect(controller.isPlaying, isFalse);
 
       await controller.togglePlay();
 
@@ -111,39 +145,50 @@ void main() {
     expect(player.seeks.last, const Duration(seconds: 202));
   });
 
-  test('editar so padding aplica ao vivo sem reabrir arquivo', () async {
-    await controller.playTracks([library.items[0]]);
-    expect(player.loadedFiles, hasLength(1));
+  test(
+    'editar so padding aplica ao vivo sem reabrir arquivo nem vazar posicao',
+    () async {
+      final handler = ArgyAudioHandler(controller);
+      addTearDown(handler.dispose);
+      await controller.playTracks([library.items[0]]);
+      expect(player.loadedFiles, hasLength(1));
 
-    final withLaterStart = await library.updateMediaMetadata(
-      'm1',
-      title: 'Com Padding',
-      author: 'Autor',
-      playbackPadding: const MediaPlaybackPadding(
-        startSeconds: 25,
-        endSeconds: 202,
-      ),
-    );
-    await controller.refreshTrack(withLaterStart);
+      final withLaterStart = await library.updateMediaMetadata(
+        'm1',
+        title: 'Com Padding',
+        author: 'Autor',
+        playbackPadding: const MediaPlaybackPadding(
+          startSeconds: 25,
+          endSeconds: 202,
+        ),
+      );
+      await controller.refreshTrack(withLaterStart);
 
-    expect(player.loadedFiles, hasLength(1));
-    expect(player.seeks.last, const Duration(seconds: 25));
+      expect(player.loadedFiles, hasLength(1));
+      expect(player.seeks.last, const Duration(seconds: 25));
 
-    final withEarlierEnd = await library.updateMediaMetadata(
-      'm1',
-      title: 'Com Padding',
-      author: 'Autor',
-      playbackPadding: const MediaPlaybackPadding(
-        startSeconds: 10,
-        endSeconds: 20,
-      ),
-    );
-    await controller.refreshTrack(withEarlierEnd);
-    await pumpEventQueue();
+      final withEarlierEnd = await library.updateMediaMetadata(
+        'm1',
+        title: 'Com Padding',
+        author: 'Autor',
+        playbackPadding: const MediaPlaybackPadding(
+          startSeconds: 10,
+          endSeconds: 20,
+        ),
+      );
+      await controller.refreshTrack(withEarlierEnd);
+      await pumpEventQueue();
 
-    expect(controller.isPlaying, isFalse);
-    expect(player.playing, isFalse);
-  });
+      expect(controller.isPlaying, isFalse);
+      expect(player.playing, isFalse);
+      expect(controller.positionSeconds, 20);
+      expect(
+        handler.playbackState.value.updatePosition,
+        const Duration(seconds: 20),
+      );
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 20));
+    },
+  );
 
   test('podcast respeita padding inicial na retomada e reinicio', () async {
     await library.updatePlaybackPosition('p1', 5);
@@ -169,51 +214,40 @@ void main() {
     expect(skip.completionRatio, closeTo(0.5, 0.0001));
   });
 
-  testWidgets(
-    'SmoothScrubber exibe e limita seek entre minSeconds e duration',
-    (tester) async {
-      final seeks = <double>[];
-      await pumpWithArgyTheme(
-        tester,
-        SmoothScrubber(
-          minSeconds: 10,
-          currentSeconds: 10,
-          durationSeconds: 180,
-          onSeek: seeks.add,
-        ),
-      );
-
-      expect(find.text('00:10'), findsOneWidget);
-      expect(find.text('03:00'), findsOneWidget);
-
-      final slider = tester.widget<Slider>(find.byType(Slider));
-      expect((slider.min, slider.max), (10, 180));
-      slider.onChangeEnd!(120);
-      await tester.pump();
-      expect(seeks.single, 120);
-    },
-  );
-
   test(
-    'ArgyAudioHandler publica duracao efetiva do fim e republica ao mudar',
+    'ArgyAudioHandler republica item e fila quando padding muda ou volta ao padrao',
     () async {
       final handler = ArgyAudioHandler(controller);
       addTearDown(handler.dispose);
-      await controller.playTracks([library.items[0]]);
+      await controller.playTracks([library.items[1]]);
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 180));
+      expect(handler.queue.value.single.duration, const Duration(seconds: 180));
 
-      expect(handler.mediaItem.value!.duration, const Duration(seconds: 202));
-
-      final updated = await library.updateMediaMetadata(
-        'm1',
-        title: 'Com Padding',
+      final trimmed = await library.updateMediaMetadata(
+        'm2',
+        title: 'Segunda',
         author: 'Autor',
         playbackPadding: const MediaPlaybackPadding(
-          startSeconds: 10,
+          startSeconds: 5,
           endSeconds: 150,
         ),
       );
-      await controller.refreshTrack(updated);
+      await controller.refreshTrack(trimmed);
       expect(handler.mediaItem.value!.duration, const Duration(seconds: 150));
+      expect(handler.queue.value.single.duration, const Duration(seconds: 150));
+
+      final cleared = await library.updateMediaMetadata(
+        'm2',
+        title: 'Segunda',
+        author: 'Autor',
+        playbackPadding: const MediaPlaybackPadding(
+          startSeconds: 0,
+          endSeconds: null,
+        ),
+      );
+      await controller.refreshTrack(cleared);
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 180));
+      expect(handler.queue.value.single.duration, const Duration(seconds: 180));
     },
   );
 }
