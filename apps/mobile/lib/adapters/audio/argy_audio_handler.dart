@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 
 import '../../components/player/playback_controller.dart';
 import '../../domain/media/media_item.dart' as argy;
+import '../../domain/media/media_playback_padding.dart';
 
 const int mediaSessionRewindSeconds = -15;
 const int mediaSessionFastForwardSeconds = 30;
@@ -87,9 +88,10 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _publishTrack(argy.MediaItem track) {
     final published = mediaItem.value;
+    final effectiveEnd = Duration(seconds: effectivePlaybackEndSeconds(track));
     final changed =
         _publishedTrackId != track.id ||
-        published?.duration == null ||
+        published?.duration != effectiveEnd ||
         published?.title != track.title ||
         published?.artist != track.author;
     if (!changed) return;
@@ -99,10 +101,11 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _publishQueue() {
     final tracks = _playback.queue.orderedTracks;
-    // Título e autor entram na chave: editar uma faixa republica a fila.
+    // Título, autor e fim efetivo entram na chave: edições republicam a fila.
     final keys = [
       for (final track in tracks)
-        '${track.id}\n${track.title}\n${track.author}',
+        '${track.id}\n${track.title}\n${track.author}\n'
+            '${effectivePlaybackEndSeconds(track)}',
     ];
     if (_sameKeys(keys, _publishedQueueKeys)) return;
     _publishedQueueKeys = keys;
@@ -142,7 +145,7 @@ class ArgyAudioHandler extends BaseAudioHandler with SeekHandler {
       id: track.id,
       title: track.title,
       artist: track.author,
-      duration: Duration(seconds: track.durationSeconds),
+      duration: Duration(seconds: effectivePlaybackEndSeconds(track)),
       artUri: cover == null
           ? null
           : isLocalFile

@@ -144,4 +144,67 @@ void main() {
     await apply();
     expect(tools.tagRewrites, hasLength(2));
   });
+
+  test('alterar so o padding nao chama o ffmpeg e salva no banco', () async {
+    final updated = await editor.apply(
+      item,
+      MediaMetadataEdit(
+        title: item.title,
+        author: item.author,
+        playbackStartSeconds: 10,
+        playbackEndSeconds: 180,
+      ),
+    );
+
+    expect(tools.tagRewrites, isEmpty);
+    expect(files.files[_path], _original);
+    expect(
+      (updated.playbackStartSeconds, updated.playbackEndSeconds),
+      (10, 180),
+    );
+    expect(
+      (
+        library.items.single.playbackStartSeconds,
+        library.items.single.playbackEndSeconds,
+      ),
+      (10, 180),
+    );
+  });
+
+  test('alterar tags junto com padding regrava arquivo e salva tudo', () async {
+    final updated = await editor.apply(
+      item,
+      MediaMetadataEdit(
+        title: 'Novo',
+        author: 'Autor novo',
+        playbackStartSeconds: 12,
+        playbackEndSeconds: 190,
+      ),
+    );
+
+    expect(tools.tagRewrites, hasLength(1));
+    expect((updated.title, updated.author), ('Novo', 'Autor novo'));
+    expect(
+      (updated.playbackStartSeconds, updated.playbackEndSeconds),
+      (12, 190),
+    );
+  });
+
+  test('padding invalido rejeita antes de chamar ffmpeg ou salvar', () async {
+    await expectLater(
+      editor.apply(
+        item,
+        MediaMetadataEdit(
+          title: 'Novo',
+          author: 'Autor novo',
+          playbackStartSeconds: 50,
+          playbackEndSeconds: 30,
+        ),
+      ),
+      throwsA(isA<ArgyInvalidInputError>()),
+    );
+
+    expect(tools.tagRewrites, isEmpty);
+    expect(library.items.single.title, 'Antigo');
+  });
 }

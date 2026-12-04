@@ -1,5 +1,6 @@
 import '../domain/media/media_category.dart';
 import '../domain/media/media_item.dart';
+import '../domain/media/media_playback_padding.dart';
 
 /// Falhas de armazenamento são lançadas como `ArgyPersistenceError`;
 /// registros inexistentes como `ArgyNotFoundError`.
@@ -16,11 +17,13 @@ abstract interface class MediaLibraryPort {
   /// Marca a categoria como manual: reindexações nunca a sobrescrevem.
   Future<MediaItem> updateMediaCategory(String mediaId, MediaCategory category);
 
-  /// Só título e autor; capa, origem e arquivo continuam os mesmos.
+  /// Título, autor e, opcionalmente, padding de reprodução; capa, origem e
+  /// caminho do arquivo continuam os mesmos.
   Future<MediaItem> updateMediaMetadata(
     String mediaId, {
     required String title,
     required String author,
+    MediaPlaybackPadding? playbackPadding,
   });
 
   Future<void> deleteMediaItem(String mediaId);

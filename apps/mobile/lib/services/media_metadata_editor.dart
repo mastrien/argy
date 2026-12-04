@@ -4,6 +4,7 @@ import '../domain/argy_error.dart';
 import '../domain/downloads/media_tool_arguments.dart';
 import '../domain/media/media_item.dart';
 import '../domain/media/media_metadata_edit.dart';
+import '../domain/media/media_playback_padding.dart';
 import 'audio_file_store_port.dart';
 import 'media_library_port.dart';
 import 'media_tools_port.dart';
@@ -28,12 +29,20 @@ class MediaMetadataEditor {
       throw const ArgyInvalidInputError('Esta faixa já está sendo editada.');
     }
     try {
-      await _rewriteFile(item, edit);
+      final padding = validateMediaPlaybackPadding(
+        startSeconds: edit.playbackStartSeconds,
+        endSeconds: edit.playbackEndSeconds,
+        durationSeconds: item.durationSeconds,
+      );
+      if (edit.hasAudioTagChangesFor(item)) {
+        await _rewriteFile(item, edit);
+      }
       // Se o banco falhar aqui, salvar de novo conclui: a escrita é repetível.
       return await _library.updateMediaMetadata(
         item.id,
         title: edit.title,
         author: edit.author,
+        playbackPadding: padding,
       );
     } finally {
       _editing.remove(item.id);

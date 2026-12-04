@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../domain/argy_error.dart';
 import '../../domain/media/media_category.dart';
 import '../../domain/media/media_item.dart';
+import '../../domain/media/media_playback_padding.dart';
 import '../../domain/playback/playback_queue.dart';
 import '../../domain/playback/playback_queue_engine.dart';
 import '../../domain/playback/podcast_playback.dart';
@@ -12,7 +13,6 @@ import '../../services/audio_player_port.dart';
 import '../../services/playback_interaction_sink.dart';
 import '../../services/playback_position_saver.dart';
 import '../shared/dispose_safe_notifier.dart';
-import '../../domain/playback/playback_interaction_event.dart';
 
 class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   PlaybackController({
@@ -47,13 +47,19 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   // Troca de faixa em curso (próxima, anterior, fim da faixa). Reabrir no meio
   // dela a cancelaria; a edição que chega nessa janela espera o fim da troca.
   int _transitionsInProgress = 0;
-  String? _reopenAfterTransitionId;
+  ({String trackId, bool reopenFile})? _pendingRefresh;
 
   // Cada toque em tocar/pausar; uma reabertura não desfaz uma escolha feita
   // enquanto o arquivo recarregava.
   int _playIntentEpoch = 0;
   bool _currentSessionCompleted = false;
   bool get _isLoading => _loadsInProgress > 0;
+  PlaybackSnapshot get _snapshot => (
+    track: currentTrack,
+    completed: _currentSessionCompleted,
+    positionSeconds: _positionSeconds,
+    queue: _queue,
+  );
 
   PlaybackQueue get queue => _queue;
   MediaItem? get currentTrack => _queue.currentTrack;
@@ -85,43 +91,40 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> togglePlay() => _guard(() async {
-    if (currentTrack == null) return;
+    final track = currentTrack;
+    if (track == null) return;
     _playIntentEpoch++;
     if (_isPlaying) {
       await _player.pause();
-      await _flushPosition();
-    } else {
-      await _player.play();
+      return _flushPosition();
     }
+    final wasCompleted = _currentSessionCompleted;
+    _currentSessionCompleted = false;
+    if (wasCompleted ||
+        (hasCustomPlaybackEnd(track) &&
+            _positionSeconds >= effectivePlaybackEndSeconds(track))) {
+      _positionSeconds = effectivePlaybackStartSeconds(track);
+      await _player.seek(Duration(seconds: _positionSeconds));
+    }
+    if (wasCompleted) _interactions?.beginSession(track);
+    await _player.play();
   });
 
-  Future<void> stepNext() => _step(QueueDirection.next, isAutoAdvance: false);
+  Future<void> stepNext() => _step(QueueDirection.next);
 
-  Future<void> stepPrevious() =>
-      _step(QueueDirection.previous, isAutoAdvance: false);
+  Future<void> stepPrevious() => _step(QueueDirection.previous);
 
   Future<void> seekTo(int seconds) => _guard(() async {
     final track = currentTrack;
     if (track == null) return;
-    _positionSeconds = clampPlaybackPositionSeconds(
-      seconds,
-      track.durationSeconds,
-    );
+    _positionSeconds = clampTrackPlaybackPositionSeconds(track, seconds);
     await _player.seek(Duration(seconds: _positionSeconds));
     await _flushPosition();
   });
 
-  Future<void> skipBy(int deltaSeconds) {
-    final track = currentTrack;
-    if (track == null) return Future.value();
-    return seekTo(
-      computeSkippedPositionSeconds(
-        _positionSeconds,
-        deltaSeconds,
-        track.durationSeconds,
-      ),
-    );
-  }
+  Future<void> skipBy(int deltaSeconds) => currentTrack == null
+      ? Future.value()
+      : seekTo(_positionSeconds + deltaSeconds);
 
   Future<void> setShuffle(bool enabled) => _guard(() async {
     _queue = toggleShuffle(_queue, enabled, randomSource: _random);
@@ -154,24 +157,46 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   /// era a faixa atual, o arquivo foi trocado e o player precisa reabri-lo: ele
   /// procuraria posições do arquivo antigo, de outro tamanho de tags.
   Future<void> refreshTrack(MediaItem updated) async {
-    final isCurrent = currentTrack?.id == updated.id;
+    final previous = currentTrack;
+    final isCurrent = previous?.id == updated.id;
+    final tagsChanged =
+        previous != null &&
+        (previous.title != updated.title || previous.author != updated.author);
     _queue = updateTrackInQueue(_queue, updated);
     notifyListeners();
     if (!isCurrent) return;
-    if (_transitionsInProgress == 0) return _reopenCurrentFile(updated);
-    // A carga da troca pode ter começado antes de o arquivo mudar.
-    _reopenAfterTransitionId = updated.id;
+    if (_transitionsInProgress > 0) {
+      _pendingRefresh = (trackId: updated.id, reopenFile: tagsChanged);
+      return;
+    }
+    await (tagsChanged
+        ? _reopenCurrentFile(updated)
+        : _applyLivePadding(updated));
+  }
+
+  Future<void> _applyLivePadding(MediaItem track) async {
+    final adjustment = resolveLivePaddingAdjustment(
+      track: track,
+      currentPositionSeconds: _positionSeconds,
+      isPlaying: _isPlaying,
+    );
+    if (adjustment.action == TrackPaddingAction.none) return;
+    await seekTo(adjustment.positionSeconds);
+    if (adjustment.action == TrackPaddingAction.completeAtEnd) {
+      await _onCompleted(fromEndPadding: true);
+    }
   }
 
   Future<void> _finishTransition() async {
     _transitionsInProgress--;
     if (_transitionsInProgress > 0) return;
-    final pendingId = _reopenAfterTransitionId;
-    _reopenAfterTransitionId = null;
+    final pending = _pendingRefresh;
+    _pendingRefresh = null;
     final track = currentTrack;
-    // Se a troca já deixou a faixa editada para trás, não há o que reabrir.
-    if (pendingId != null && track != null && track.id == pendingId) {
-      await _reopenCurrentFile(track);
+    if (pending != null && track != null && track.id == pending.trackId) {
+      await (pending.reopenFile
+          ? _reopenCurrentFile(track)
+          : _applyLivePadding(track));
     }
   }
 
@@ -179,6 +204,10 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     final wasPlaying = _isPlaying;
     final intent = _playIntentEpoch;
     final generation = ++_generation;
+    _positionSeconds = clampTrackPlaybackPositionSeconds(
+      track,
+      _positionSeconds,
+    );
     _loadsInProgress++;
     try {
       await _player.load(
@@ -194,20 +223,16 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   });
 
   Future<void> removeFromQueue(MediaItem track) async {
+    final before = _snapshot;
     final wasInQueue = _queue.tracks.any((item) => item.id == track.id);
-    final wasCurrent = currentTrack?.id == track.id;
-    final currentCompleted = _currentSessionCompleted;
-    final previousPosition = _positionSeconds;
-    final previousQueue = _queue;
+    final wasCurrent = before.track?.id == track.id;
     if (wasCurrent) await _flushPosition();
     _queue = removeTrackFromQueue(_queue, track.id);
     _interactions.recordRemoval(
       track: track,
       wasInQueue: wasInQueue,
       wasCurrent: wasCurrent,
-      currentCompleted: currentCompleted,
-      previousPosition: previousPosition,
-      previousQueue: previousQueue,
+      before: before,
       nextQueue: _queue,
     );
     if (!wasCurrent) return notifyListeners();
@@ -221,18 +246,9 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _switchQueueSelection(PlaybackQueue nextQueue) async {
-    final previous = currentTrack;
-    final previousCompleted = _currentSessionCompleted;
-    final previousPosition = _positionSeconds;
-    final previousQueue = _queue;
+    final before = _snapshot;
     _queue = nextQueue;
-    _interactions.recordSelectionSwitch(
-      previous: previous,
-      previousCompleted: previousCompleted,
-      previousPosition: previousPosition,
-      previousQueue: previousQueue,
-      nextQueue: _queue,
-    );
+    _interactions.recordSelectionSwitch(before: before, nextQueue: _queue);
     await _loadCurrentAndPlay();
   }
 
@@ -246,7 +262,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
 
   Future<void> _step(
     QueueDirection direction, {
-    required bool isAutoAdvance,
+    bool isAutoAdvance = false,
   }) async {
     final canStep = direction == QueueDirection.next
         ? _queue.canStepForward
@@ -255,20 +271,14 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     _transitionsInProgress++;
     try {
       final generation = ++_generation;
-      final previous = currentTrack;
-      final previousCompleted = _currentSessionCompleted;
-      final previousPosition = _positionSeconds;
-      final previousQueue = _queue;
+      final before = _snapshot;
       await _flushPosition();
       if (generation != _generation) return;
       _queue = stepQueue(_queue, direction);
       _interactions.recordStep(
         direction: direction,
         isAutoAdvance: isAutoAdvance,
-        previous: previous,
-        previousCompleted: previousCompleted,
-        previousPosition: previousPosition,
-        previousQueue: previousQueue,
+        before: before,
         nextQueue: _queue,
       );
       await _loadCurrentAndPlay();
@@ -306,7 +316,18 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   void _onPosition(Duration position) {
     final track = currentTrack;
     if (track == null || _isLoading) return;
-    _positionSeconds = position.inSeconds;
+    final seconds = position.inSeconds;
+    final hasEnd = hasCustomPlaybackEnd(track);
+    final end = effectivePlaybackEndSeconds(track);
+    if (_currentSessionCompleted && hasEnd && seconds >= end) return;
+    if (_isPlaying && hasEnd && seconds >= end) {
+      _currentSessionCompleted = true;
+      _positionSeconds = end;
+      notifyListeners();
+      unawaited(_onCompleted(fromEndPadding: true));
+      return;
+    }
+    _positionSeconds = seconds;
     notifyListeners();
     if (_isPlaying) {
       unawaited(_persist(track, _saver.saveIfDue(track, _positionSeconds)));
@@ -319,28 +340,32 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     notifyListeners();
   }
 
-  Future<void> _onCompleted() async {
+  Future<void> _onCompleted({bool fromEndPadding = false}) async {
     final track = currentTrack;
     if (track == null || _isLoading) return;
+    if (!fromEndPadding && _currentSessionCompleted) return;
+    _currentSessionCompleted = true;
     final generation = ++_generation;
-    final completionPosition = track.durationSeconds > 0
-        ? track.durationSeconds
-        : _positionSeconds;
+    final endSeconds = effectivePlaybackEndSeconds(track);
+    final completionPosition = endSeconds > 0 ? endSeconds : _positionSeconds;
     _transitionsInProgress++;
     try {
       if (track.category == MediaCategory.podcast) {
-        await _persist(track, _saver.saveNow(track, track.durationSeconds));
+        await _persist(track, _saver.saveNow(track, completionPosition));
       }
       if (generation != _generation) return;
-      _currentSessionCompleted = true;
-      _interactions?.onTrackEnded(
+      _interactions.recordCompleted(
         track: track,
-        type: PlaybackInteractionType.completed,
         positionSeconds: completionPosition,
         queue: _queue,
       );
       if (_queue.canStepForward) {
         return await _step(QueueDirection.next, isAutoAdvance: true);
+      }
+      if (fromEndPadding) {
+        try {
+          await _player.pause();
+        } on ArgyError catch (_) {}
       }
       _isPlaying = false;
       notifyListeners();

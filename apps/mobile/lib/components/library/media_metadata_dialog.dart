@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/argy_error.dart';
+import '../../domain/media/media_duration_label.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/media/media_metadata_edit.dart';
+import '../../domain/media/media_playback_padding.dart';
 import '../smoothui/smooth_alert.dart';
+import '../theme/argy_smooth_palette.dart';
 
 /// Limite generoso para uma tag; evita valores que estourariam o comando.
 const int maxMetadataFieldLength = 300;
@@ -32,6 +35,14 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
   late final TextEditingController _author = TextEditingController(
     text: widget.item.author,
   );
+  late final TextEditingController _startPadding = TextEditingController(
+    text: widget.item.playbackStartSeconds > 0
+        ? formatPlaybackPaddingField(widget.item.playbackStartSeconds)
+        : '',
+  );
+  late final TextEditingController _endPadding = TextEditingController(
+    text: formatPlaybackPaddingField(widget.item.playbackEndSeconds),
+  );
   static final List<TextInputFormatter> _lengthLimit = [
     LengthLimitingTextInputFormatter(maxMetadataFieldLength),
   ];
@@ -43,6 +54,8 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
   void dispose() {
     _title.dispose();
     _author.dispose();
+    _startPadding.dispose();
+    _endPadding.dispose();
     super.dispose();
   }
 
@@ -90,6 +103,17 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
             labelText: authorFieldLabel(widget.item.category),
           ),
         ),
+        const SizedBox(height: 12),
+        _buildPaddingRow(),
+        const SizedBox(height: 4),
+        Text(
+          'Corte de reprodução opcional (mm:ss ou segundos). '
+          'Duração: ${formatMediaDurationLabel(widget.item.durationSeconds)}.',
+          style: TextStyle(
+            fontSize: 12,
+            color: ArgySmoothPalette.of(context).mutedForeground,
+          ),
+        ),
         if (_isSaving) ...const [
           SizedBox(height: 12),
           LinearProgressIndicator(),
@@ -106,6 +130,34 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
     );
   }
 
+  Widget _buildPaddingRow() => Row(
+    children: [
+      Expanded(
+        child: TextField(
+          controller: _startPadding,
+          enabled: !_isSaving,
+          keyboardType: TextInputType.datetime,
+          decoration: const InputDecoration(
+            labelText: 'Início',
+            hintText: '0:00',
+          ),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: TextField(
+          controller: _endPadding,
+          enabled: !_isSaving,
+          keyboardType: TextInputType.datetime,
+          decoration: InputDecoration(
+            labelText: 'Fim',
+            hintText: formatMediaDurationLabel(widget.item.durationSeconds),
+          ),
+        ),
+      ),
+    ],
+  );
+
   Future<void> _save() async {
     setState(() {
       _isSaving = true;
@@ -113,7 +165,17 @@ class _MediaMetadataDialogState extends State<MediaMetadataDialog> {
     });
     String? failure;
     try {
-      final edit = MediaMetadataEdit(title: _title.text, author: _author.text);
+      final padding = validateMediaPlaybackPadding(
+        startSeconds: parsePlaybackTimestampSeconds(_startPadding.text) ?? 0,
+        endSeconds: parsePlaybackTimestampSeconds(_endPadding.text),
+        durationSeconds: widget.item.durationSeconds,
+      );
+      final edit = MediaMetadataEdit(
+        title: _title.text,
+        author: _author.text,
+        playbackStartSeconds: padding.startSeconds,
+        playbackEndSeconds: padding.endSeconds,
+      );
       await widget.onSave(edit);
     } on ArgyError catch (error) {
       failure = error.message;

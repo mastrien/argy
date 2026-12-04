@@ -28,26 +28,31 @@ abstract interface class PlaybackInteractionSink {
   });
 }
 
+typedef PlaybackSnapshot = ({
+  MediaItem? track,
+  bool completed,
+  int positionSeconds,
+  PlaybackQueue queue,
+});
+
 extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
   void recordSelectionSwitch({
-    required MediaItem? previous,
-    required bool previousCompleted,
-    required int previousPosition,
-    required PlaybackQueue previousQueue,
+    required PlaybackSnapshot before,
     required PlaybackQueue nextQueue,
   }) {
     final sink = this;
     if (sink == null) return;
+    final previous = before.track;
     final next = nextQueue.currentTrack;
     if (previous != null &&
-        !previousCompleted &&
+        !before.completed &&
         next != null &&
         previous.id != next.id) {
       sink.onTrackEnded(
         track: previous,
         type: PlaybackInteractionType.switchedTrack,
-        positionSeconds: previousPosition,
-        queue: previousQueue,
+        positionSeconds: before.positionSeconds,
+        queue: before.queue,
       );
     }
     if (next != null) {
@@ -63,22 +68,20 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
   void recordStep({
     required QueueDirection direction,
     required bool isAutoAdvance,
-    required MediaItem? previous,
-    required bool previousCompleted,
-    required int previousPosition,
-    required PlaybackQueue previousQueue,
+    required PlaybackSnapshot before,
     required PlaybackQueue nextQueue,
   }) {
     final sink = this;
     if (sink == null) return;
-    if (!isAutoAdvance && previous != null && !previousCompleted) {
+    final previous = before.track;
+    if (!isAutoAdvance && previous != null && !before.completed) {
       sink.onTrackEnded(
         track: previous,
         type: direction == QueueDirection.next
             ? PlaybackInteractionType.skippedNext
             : PlaybackInteractionType.skippedPrevious,
-        positionSeconds: previousPosition,
-        queue: previousQueue,
+        positionSeconds: before.positionSeconds,
+        queue: before.queue,
       );
     }
     final next = nextQueue.currentTrack;
@@ -99,23 +102,32 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
     required MediaItem track,
     required bool wasInQueue,
     required bool wasCurrent,
-    required bool currentCompleted,
-    required int previousPosition,
-    required PlaybackQueue previousQueue,
+    required PlaybackSnapshot before,
     required PlaybackQueue nextQueue,
   }) {
     final sink = this;
     if (sink == null || !wasInQueue) return;
-    final reset = wasCurrent && !currentCompleted;
+    final reset = wasCurrent && !before.completed;
     sink.onTrackEnded(
       track: track,
       type: PlaybackInteractionType.removedFromQueue,
-      positionSeconds: reset ? previousPosition : 0,
-      queue: previousQueue,
+      positionSeconds: reset ? before.positionSeconds : 0,
+      queue: before.queue,
       resetSession: reset,
     );
     if (!wasCurrent) return;
     final next = nextQueue.currentTrack;
     if (next != null) sink.beginSession(next, previousMediaId: track.id);
   }
+
+  void recordCompleted({
+    required MediaItem track,
+    required int positionSeconds,
+    required PlaybackQueue queue,
+  }) => this?.onTrackEnded(
+    track: track,
+    type: PlaybackInteractionType.completed,
+    positionSeconds: positionSeconds,
+    queue: queue,
+  );
 }

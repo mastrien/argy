@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS media_items (
   file_path TEXT NOT NULL,
   cover_art_path TEXT,
   audio_hash TEXT,
+  playback_start_seconds INTEGER NOT NULL DEFAULT 0,
+  playback_end_seconds INTEGER,
   last_position_seconds INTEGER NOT NULL DEFAULT 0,
   created_at_epoch_ms INTEGER NOT NULL
 )''',
@@ -136,6 +138,7 @@ Future<void> initializeArgySqliteSchema(DatabaseExecutor db) async {
   }
   await _ensureAccentColorColumn(db);
   await _ensureAudioHashColumn(db);
+  await _ensurePlaybackPaddingColumns(db);
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_media_items_audio_hash '
     'ON media_items (audio_hash)',
@@ -161,4 +164,20 @@ Future<void> _ensureAudioHashColumn(DatabaseExecutor db) async {
   final columns = await db.rawQuery('PRAGMA table_info(media_items)');
   if (columns.any((column) => column['name'] == 'audio_hash')) return;
   await db.execute('ALTER TABLE media_items ADD COLUMN audio_hash TEXT');
+}
+
+Future<void> _ensurePlaybackPaddingColumns(DatabaseExecutor db) async {
+  final columns = await db.rawQuery('PRAGMA table_info(media_items)');
+  final names = {for (final column in columns) column['name']};
+  if (!names.contains('playback_start_seconds')) {
+    await db.execute(
+      'ALTER TABLE media_items '
+      'ADD COLUMN playback_start_seconds INTEGER NOT NULL DEFAULT 0',
+    );
+  }
+  if (!names.contains('playback_end_seconds')) {
+    await db.execute(
+      'ALTER TABLE media_items ADD COLUMN playback_end_seconds INTEGER',
+    );
+  }
 }

@@ -39,6 +39,34 @@ pub fn ensure_media_items_audio_hash_column(conn: &Connection) -> ArgyResult<()>
     Ok(())
 }
 
+pub fn ensure_media_items_playback_padding_columns(conn: &Connection) -> ArgyResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(media_items)")?;
+    let mut rows = stmt.query([])?;
+    let mut has_start = false;
+    let mut has_end = false;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "playback_start_seconds" {
+            has_start = true;
+        } else if name == "playback_end_seconds" {
+            has_end = true;
+        }
+    }
+    if !has_start {
+        conn.execute(
+            "ALTER TABLE media_items ADD COLUMN playback_start_seconds INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    if !has_end {
+        conn.execute(
+            "ALTER TABLE media_items ADD COLUMN playback_end_seconds INTEGER",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
 pub fn initialize_sqlite_schema(
     conn: &Connection,
     default_output_directory: &str,
@@ -61,6 +89,8 @@ pub fn initialize_sqlite_schema(
             file_path TEXT NOT NULL,
             cover_art_path TEXT,
             audio_hash TEXT,
+            playback_start_seconds INTEGER NOT NULL DEFAULT 0,
+            playback_end_seconds INTEGER,
             last_position_seconds INTEGER NOT NULL DEFAULT 0,
             created_at_epoch_ms INTEGER NOT NULL
         );
@@ -128,6 +158,7 @@ pub fn initialize_sqlite_schema(
 
     ensure_app_settings_accent_color_column(conn)?;
     ensure_media_items_audio_hash_column(conn)?;
+    ensure_media_items_playback_padding_columns(conn)?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_media_items_audio_hash ON media_items (audio_hash)",
         [],
@@ -231,5 +262,52 @@ mod tests {
             )
             .expect("query audio hash index");
         assert_eq!(index_exists, 1);
+    }
+
+    #[test]
+    fn migrates_legacy_media_items_table_to_include_playback_padding_columns() {
+        let conn = Connection::open_in_memory().expect("open sqlite");
+        conn.execute_batch(
+            "CREATE TABLE media_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                source_provider TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                is_category_manual INTEGER NOT NULL DEFAULT 0,
+                audio_format TEXT NOT NULL,
+                bitrate_kbps INTEGER NOT NULL,
+                file_path TEXT NOT NULL,
+                cover_art_path TEXT,
+                audio_hash TEXT,
+                last_position_seconds INTEGER NOT NULL DEFAULT 0,
+                created_at_epoch_ms INTEGER NOT NULL
+            );
+            INSERT INTO media_items (
+                id, title, author, source_url, source_provider,
+                duration_seconds, category, is_category_manual,
+                audio_format, bitrate_kbps, file_path, cover_art_path,
+                audio_hash, last_position_seconds, created_at_epoch_ms
+            ) VALUES (
+                'm1', 'Faixa', 'Autor', 'https://youtu.be/1', 'youtube',
+                180, 'music', 0, 'mp3', 320, 'D:/m1.mp3', NULL, NULL, 0, 1
+            );",
+        )
+        .expect("seed legacy media_items");
+
+        initialize_sqlite_schema(&conn, "C:/Default").expect("migrate schema");
+        initialize_sqlite_schema(&conn, "C:/Default").expect("idempotent re-run");
+
+        let (start, end): (i64, Option<i64>) = conn
+            .query_row(
+                "SELECT playback_start_seconds, playback_end_seconds FROM media_items WHERE id = 'm1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("query migrated padding columns");
+        assert_eq!(start, 0);
+        assert_eq!(end, None);
     }
 }

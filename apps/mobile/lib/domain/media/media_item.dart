@@ -19,6 +19,8 @@ final class MediaItem {
     required this.createdAtEpochMs,
     this.coverArtPath,
     this.audioHash,
+    this.playbackStartSeconds = 0,
+    this.playbackEndSeconds,
   });
 
   final String id;
@@ -34,6 +36,8 @@ final class MediaItem {
   final String filePath;
   final String? coverArtPath;
   final String? audioHash;
+  final int playbackStartSeconds;
+  final int? playbackEndSeconds;
   final int lastPositionSeconds;
   final int createdAtEpochMs;
 }
@@ -53,6 +57,8 @@ final class NewMediaItemRecord {
     this.manualCategory,
     this.coverArtPath,
     this.audioHash,
+    this.playbackStartSeconds = 0,
+    this.playbackEndSeconds,
   });
 
   final String id;
@@ -66,6 +72,8 @@ final class NewMediaItemRecord {
   final String filePath;
   final String? coverArtPath;
   final String? audioHash;
+  final int playbackStartSeconds;
+  final int? playbackEndSeconds;
   final MediaCategory? manualCategory;
   final int createdAtEpochMs;
 }
