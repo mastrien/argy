@@ -1,7 +1,7 @@
 import 'argy_error.dart';
 
 // Espelha `version` do pubspec.yaml (sem o build number); um teste impede divergência.
-const String argyMobileAppVersion = '0.4.0';
+const String argyMobileAppVersion = '0.5.0';
 
 final class MobileRuntimeHealth {
   const MobileRuntimeHealth._({
