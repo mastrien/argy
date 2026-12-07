@@ -19,5 +19,7 @@ abstract interface class AudioPlayerPort {
   /// Emite quando a faixa carregada termina.
   Stream<void> get completedStream;
 
+  bool get isPlaying;
+
   Future<void> dispose();
 }

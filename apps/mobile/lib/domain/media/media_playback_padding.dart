@@ -141,3 +141,16 @@ resolveLivePaddingAdjustment({
     positionSeconds: currentPositionSeconds,
   );
 }
+
+bool shouldRestartTrackOnResume({
+  required MediaItem track,
+  required int positionSeconds,
+  required bool wasCompleted,
+}) =>
+    wasCompleted ||
+    (hasCustomPlaybackEnd(track) &&
+        positionSeconds >= effectivePlaybackEndSeconds(track));
+
+bool didTrackTagsChange(MediaItem? before, MediaItem after) =>
+    before != null &&
+    (before.title != after.title || before.author != after.author);

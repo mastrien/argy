@@ -5,10 +5,18 @@ import 'package:just_audio/just_audio.dart';
 import '../../domain/argy_error.dart';
 import '../../services/audio_player_port.dart';
 
+bool isEffectiveAudioPlaying(PlayerState state) =>
+    state.playing &&
+    state.processingState != ProcessingState.completed &&
+    state.processingState != ProcessingState.idle;
+
 final class JustAudioPlayer implements AudioPlayerPort {
   JustAudioPlayer([AudioPlayer? player]) : _player = player ?? AudioPlayer();
 
   final AudioPlayer _player;
+
+  @override
+  bool get isPlaying => isEffectiveAudioPlaying(_player.playerState);
 
   @override
   Future<void> load(String filePath, {required Duration startAt}) async {
@@ -34,7 +42,17 @@ final class JustAudioPlayer implements AudioPlayerPort {
   }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() async {
+    try {
+      await _player.pause();
+    } on PlayerException catch (error) {
+      throw ArgyPlaybackError(
+        'Não foi possível pausar o áudio: ${error.message ?? error.code}',
+      );
+    } on PlayerInterruptedException {
+      throw const ArgyPlaybackError('A pausa do áudio foi interrompida.');
+    }
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
@@ -46,7 +64,8 @@ final class JustAudioPlayer implements AudioPlayerPort {
   Stream<Duration> get positionStream => _player.positionStream;
 
   @override
-  Stream<bool> get playingStream => _player.playingStream;
+  Stream<bool> get playingStream =>
+      _player.playerStateStream.map(isEffectiveAudioPlaying).distinct();
 
   @override
   Stream<void> get completedStream => _player.processingStateStream.where(
