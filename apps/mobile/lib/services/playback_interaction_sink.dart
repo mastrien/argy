@@ -130,4 +130,16 @@ extension PlaybackInteractionTransitions on PlaybackInteractionSink? {
     positionSeconds: positionSeconds,
     queue: queue,
   );
+
+  void recordQueued({
+    required MediaItem track,
+    required QueuePlacement placement,
+    required PlaybackQueue queue,
+    required bool startSession,
+  }) {
+    final sink = this;
+    if (sink == null) return;
+    sink.onTrackQueued(track: track, placement: placement, queue: queue);
+    if (startSession) sink.beginSession(track);
+  }
 }

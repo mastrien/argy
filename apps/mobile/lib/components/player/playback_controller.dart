@@ -10,6 +10,7 @@ import '../../domain/playback/playback_queue.dart';
 import '../../domain/playback/playback_queue_engine.dart';
 import '../../domain/playback/podcast_playback.dart';
 import '../../services/audio_player_port.dart';
+import '../../services/playback_audio_session.dart';
 import '../../services/playback_interaction_sink.dart';
 import '../../services/playback_position_saver.dart';
 import '../shared/dispose_safe_notifier.dart';
@@ -32,6 +33,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   final PlaybackPositionSaver _saver;
   final RandomSource? _random;
   final PlaybackInteractionSink? _interactions;
+  late final PlaybackAudioSession _session = PlaybackAudioSession(_player);
   late final List<StreamSubscription<Object?>> _subscriptions;
 
   PlaybackQueue _queue = const PlaybackQueue();
@@ -40,20 +42,13 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   double _podcastRate = 1;
   String? _errorMessage;
 
-  // Cada troca de faixa invalida continuações e eventos da faixa anterior.
-  int _generation = 0;
-  int _loadsInProgress = 0;
-
   // Troca de faixa em curso (próxima, anterior, fim da faixa). Reabrir no meio
   // dela a cancelaria; a edição que chega nessa janela espera o fim da troca.
   int _transitionsInProgress = 0;
   ({String trackId, bool reopenFile})? _pendingRefresh;
 
-  // Cada toque em tocar/pausar; uma reabertura não desfaz uma escolha feita
-  // enquanto o arquivo recarregava.
-  int _playIntentEpoch = 0;
   bool _currentSessionCompleted = false;
-  bool get _isLoading => _loadsInProgress > 0;
+  bool get _isLoading => _session.isLoading;
   PlaybackSnapshot get _snapshot => (
     track: currentTrack,
     completed: _currentSessionCompleted,
@@ -93,21 +88,25 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   Future<void> togglePlay() => _guard(() async {
     final track = currentTrack;
     if (track == null) return;
-    _playIntentEpoch++;
-    if (_isPlaying) {
+    _session.nextPlayIntent();
+    if (_isPlaying || _session.isPlayerPlaying) {
       await _player.pause();
+      _onPlaying(_session.isPlayerPlaying);
       return _flushPosition();
     }
     final wasCompleted = _currentSessionCompleted;
     _currentSessionCompleted = false;
-    if (wasCompleted ||
-        (hasCustomPlaybackEnd(track) &&
-            _positionSeconds >= effectivePlaybackEndSeconds(track))) {
+    if (shouldRestartTrackOnResume(
+      track: track,
+      positionSeconds: _positionSeconds,
+      wasCompleted: wasCompleted,
+    )) {
       _positionSeconds = effectivePlaybackStartSeconds(track);
       await _player.seek(Duration(seconds: _positionSeconds));
     }
     if (wasCompleted) _interactions?.beginSession(track);
     await _player.play();
+    _onPlaying(_session.isPlayerPlaying);
   });
 
   Future<void> stepNext() => _step(QueueDirection.next);
@@ -141,15 +140,13 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   Future<void> enqueue(MediaItem track, QueuePlacement placement) async {
     final wasEmpty = _queue.isEmpty;
     _queue = enqueueTrack(_queue, track, placement);
-    _interactions?.onTrackQueued(
+    _interactions.recordQueued(
       track: track,
       placement: placement,
       queue: _queue,
+      startSession: wasEmpty,
     );
-    if (wasEmpty) {
-      _interactions?.beginSession(track);
-      return _loadCurrentAndPlay();
-    }
+    if (wasEmpty) return _loadCurrentAndPlay();
     notifyListeners();
   }
 
@@ -159,9 +156,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   Future<void> refreshTrack(MediaItem updated) async {
     final previous = currentTrack;
     final isCurrent = previous?.id == updated.id;
-    final tagsChanged =
-        previous != null &&
-        (previous.title != updated.title || previous.author != updated.author);
+    final tagsChanged = didTrackTagsChange(previous, updated);
     _queue = updateTrackInQueue(_queue, updated);
     notifyListeners();
     if (!isCurrent) return;
@@ -201,25 +196,18 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _reopenCurrentFile(MediaItem track) => _guard(() async {
-    final wasPlaying = _isPlaying;
-    final intent = _playIntentEpoch;
-    final generation = ++_generation;
     _positionSeconds = clampTrackPlaybackPositionSeconds(
       track,
       _positionSeconds,
     );
-    _loadsInProgress++;
-    try {
-      await _player.load(
-        track.filePath,
-        startAt: Duration(seconds: _positionSeconds),
-      );
-    } finally {
-      _loadsInProgress--;
-    }
-    if (generation != _generation) return;
-    await _player.setSpeed(currentRate);
-    if (wasPlaying && intent == _playIntentEpoch) await _player.play();
+    final started = await _session.loadAndStart(
+      track,
+      startAtSeconds: _positionSeconds,
+      rate: currentRate,
+      shouldPlay: _isPlaying,
+      guardPlayIntent: true,
+    );
+    if (started) _onPlaying(_session.isPlayerPlaying);
   });
 
   Future<void> removeFromQueue(MediaItem track) async {
@@ -270,10 +258,10 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     if (!canStep) return;
     _transitionsInProgress++;
     try {
-      final generation = ++_generation;
+      final generation = _session.nextGeneration();
       final before = _snapshot;
       await _flushPosition();
-      if (generation != _generation) return;
+      if (generation != _session.generation) return;
       _queue = stepQueue(_queue, direction);
       _interactions.recordStep(
         direction: direction,
@@ -288,34 +276,35 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   }
 
   Future<void> _loadCurrentAndPlay() => _guard(() async {
-    final generation = ++_generation;
     final track = currentTrack;
     if (track == null) return _stopPlayback();
     _currentSessionCompleted = false;
     final resume = resolveInitialResumeSeconds(track);
     _positionSeconds = resume;
     _saver.beginTrack(track, resume);
-    _loadsInProgress++;
-    try {
-      await _player.load(track.filePath, startAt: Duration(seconds: resume));
-    } finally {
-      _loadsInProgress--;
-    }
-    if (generation != _generation) return;
-    await _player.setSpeed(currentRate);
-    await _player.play();
+    final started = await _session.loadAndStart(
+      track,
+      startAtSeconds: resume,
+      rate: currentRate,
+    );
+    if (started) _onPlaying(_session.isPlayerPlaying);
   });
 
   void _stopPlayback() {
+    final shouldPause = _isPlaying || _session.isPlayerPlaying;
     _isPlaying = false;
     _currentSessionCompleted = false;
     _positionSeconds = 0;
     notifyListeners();
+    if (shouldPause) unawaited(_session.pauseIgnoringError());
   }
 
   void _onPosition(Duration position) {
     final track = currentTrack;
     if (track == null || _isLoading) return;
+    if (!_currentSessionCompleted && _session.isPlayerPlaying != _isPlaying) {
+      _onPlaying(_session.isPlayerPlaying);
+    }
     final seconds = position.inSeconds;
     final hasEnd = hasCustomPlaybackEnd(track);
     final end = effectivePlaybackEndSeconds(track);
@@ -345,7 +334,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
     if (track == null || _isLoading) return;
     if (!fromEndPadding && _currentSessionCompleted) return;
     _currentSessionCompleted = true;
-    final generation = ++_generation;
+    final generation = _session.nextGeneration();
     final endSeconds = effectivePlaybackEndSeconds(track);
     final completionPosition = endSeconds > 0 ? endSeconds : _positionSeconds;
     _transitionsInProgress++;
@@ -353,7 +342,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
       if (track.category == MediaCategory.podcast) {
         await _persist(track, _saver.saveNow(track, completionPosition));
       }
-      if (generation != _generation) return;
+      if (generation != _session.generation) return;
       _interactions.recordCompleted(
         track: track,
         positionSeconds: completionPosition,
@@ -362,11 +351,7 @@ class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
       if (_queue.canStepForward) {
         return await _step(QueueDirection.next, isAutoAdvance: true);
       }
-      if (fromEndPadding) {
-        try {
-          await _player.pause();
-        } on ArgyError catch (_) {}
-      }
+      await _session.pauseIgnoringError();
       _isPlaying = false;
       notifyListeners();
     } finally {

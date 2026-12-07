@@ -15,7 +15,11 @@ class FakeAudioPlayer implements AudioPlayerPort {
   bool playing = false;
   int playCalls = 0;
   bool failsOnLoad = false;
+  bool distinctPlayingStream = false;
   Completer<void>? loadGate;
+
+  @override
+  bool get isPlaying => playing;
 
   @override
   Future<void> load(String filePath, {required Duration startAt}) async {
@@ -23,20 +27,25 @@ class FakeAudioPlayer implements AudioPlayerPort {
     loadedFiles.add(filePath);
     startPositions.add(startAt);
     await loadGate?.future;
+    if (failsOnLoad) throw const ArgyPlaybackError('carga interrompida');
   }
 
   @override
   Future<void> play() async {
     playCalls++;
+    final changed = !playing;
     playing = true;
-    _playing.add(true);
+    if (!distinctPlayingStream || changed) _playing.add(true);
   }
 
   @override
   Future<void> pause() async {
+    final changed = playing;
     playing = false;
-    _playing.add(false);
+    if (!distinctPlayingStream || changed) _playing.add(false);
   }
+
+  void setPlayingSilently(bool value) => playing = value;
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);
