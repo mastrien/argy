@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/media/media_item.dart';
 import '../../domain/media/playlist_summary.dart';
+import '../../domain/playback/playback_queue_engine.dart';
 import '../../services/media_library_port.dart';
 import '../../services/playlist_library_port.dart';
 import '../media/media_cover_thumbnail.dart';
@@ -213,9 +214,32 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
         playlistId: playlist.id,
         playlistName: playlist.name,
       ),
-      actions: const [MediaItemAction.removeFromPlaylist],
-      onAction: (_) => _controller.removeTrack(track),
+      actions: const [
+        MediaItemAction.playNext,
+        MediaItemAction.addToQueue,
+        MediaItemAction.removeFromPlaylist,
+      ],
+      onAction: (action) => _handleTrackAction(track, action),
     );
+  }
+
+  Future<void> _handleTrackAction(
+    MediaItem track,
+    MediaItemAction action,
+  ) async {
+    switch (action) {
+      case MediaItemAction.playNext:
+        await widget.playback.enqueue(track, QueuePlacement.next);
+      case MediaItemAction.addToQueue:
+        await widget.playback.enqueue(track, QueuePlacement.end);
+      case MediaItemAction.removeFromPlaylist:
+        await _controller.removeTrack(track);
+      case MediaItemAction.editDetails:
+      case MediaItemAction.reclassify:
+      case MediaItemAction.addToPlaylist:
+      case MediaItemAction.delete:
+        break;
+    }
   }
 
   Future<void> _pickTracks(PlaylistSummary playlist) async {
