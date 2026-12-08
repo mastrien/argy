@@ -33,26 +33,50 @@ class MediaItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ArgySmoothPalette.of(context);
-    return ListTile(
-      onTap: onTap,
-      leading: MediaCoverThumbnail(
-        title: item.title,
-        category: item.category,
-        coverArtPath: item.coverArtPath,
-      ),
-      title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${item.author} - ${formatMediaDurationLabel(item.durationSeconds)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: palette.mutedForeground),
-      ),
-      trailing: PopupMenuButton<MediaItemAction>(
-        tooltip: 'Ações de ${item.title}',
-        onSelected: onAction,
-        itemBuilder: (context) => [
-          for (final action in actions)
-            PopupMenuItem(value: action, child: Text(_label(action))),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListTile(
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: 16,
+                end: 8,
+              ),
+              onTap: onTap,
+              leading: MediaCoverThumbnail(
+                title: item.title,
+                category: item.category,
+                coverArtPath: item.coverArtPath,
+              ),
+              title: Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                '${item.author} - ${formatMediaDurationLabel(item.durationSeconds)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: palette.mutedForeground),
+              ),
+            ),
+          ),
+          // Preenche toda a borda direita e os cantos do item para evitar que um toque perto de "Mais opções" dispare o play da faixa.
+          PopupMenuButton<MediaItemAction>(
+            tooltip: 'Ações de ${item.title}',
+            onSelected: onAction,
+            itemBuilder: (context) => [
+              for (final action in actions)
+                PopupMenuItem(value: action, child: Text(_label(action))),
+            ],
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 16, end: 20),
+              child: Center(
+                child: Icon(Icons.more_vert, color: palette.mutedForeground),
+              ),
+            ),
+          ),
         ],
       ),
     );
