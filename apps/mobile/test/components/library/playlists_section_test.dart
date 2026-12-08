@@ -234,4 +234,83 @@ void main() {
       );
     },
   );
+
+  testWidgets('tocar em seguida dentro da playlist coloca logo apos a atual', (
+    tester,
+  ) async {
+    final library = InMemoryMediaLibrary([
+      sampleMediaItem('a', title: 'Alegria'),
+      sampleMediaItem('b', title: 'Brisa'),
+      sampleMediaItem('c', title: 'Canto'),
+    ]);
+    await library.createPlaylist('p', 'Favoritas', 1);
+    await library.addTracksToPlaylist('p', ['a', 'b', 'c']);
+    await pumpWithArgyTheme(
+      tester,
+      PlaylistsSection(
+        playlists: library,
+        library: library,
+        playback: _playback(library),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Favoritas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alegria'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ações de Canto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tocar em seguida'));
+    await tester.pumpAndSettle();
+
+    final controller = _rig!.controller;
+    expect(controller.currentTrack!.id, 'a');
+    expect(controller.queue.orderedTracks.map((t) => t.id), ['a', 'c', 'b']);
+  });
+
+  testWidgets(
+    'tocar em seguida com fila vazia inicia e adicionar ao fim enfileira no fim',
+    (tester) async {
+      final library = InMemoryMediaLibrary([
+        sampleMediaItem('a', title: 'Alegria'),
+        sampleMediaItem('b', title: 'Brisa'),
+        sampleMediaItem('c', title: 'Canto'),
+      ]);
+      await library.createPlaylist('p', 'Favoritas', 1);
+      await library.addTracksToPlaylist('p', ['a', 'b', 'c']);
+      await pumpWithArgyTheme(
+        tester,
+        PlaylistsSection(
+          playlists: library,
+          library: library,
+          playback: _playback(library),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Favoritas'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ações de Brisa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tocar em seguida'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ações de Alegria'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tocar em seguida'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ações de Canto'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adicionar ao fim da fila'));
+      await tester.pumpAndSettle();
+
+      final controller = _rig!.controller;
+      expect(controller.currentTrack!.id, 'b');
+      expect(controller.queue.orderedTracks.map((t) => t.id), ['b', 'a', 'c']);
+    },
+  );
 }
