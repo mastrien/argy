@@ -271,12 +271,15 @@ void main() {
   });
 
   testWidgets(
-    'tocar em seguida com fila vazia inicia e adicionar ao fim enfileira',
+    'tocar em seguida com fila vazia inicia e adicionar ao fim enfileira no fim',
     (tester) async {
-      final library = await _pumpPlaylists(tester);
+      final library = InMemoryMediaLibrary([
+        sampleMediaItem('a', title: 'Alegria'),
+        sampleMediaItem('b', title: 'Brisa'),
+        sampleMediaItem('c', title: 'Canto'),
+      ]);
       await library.createPlaylist('p', 'Favoritas', 1);
-      await library.addTracksToPlaylist('p', ['a', 'b']);
-      await tester.pumpWidget(const SizedBox());
+      await library.addTracksToPlaylist('p', ['a', 'b', 'c']);
       await pumpWithArgyTheme(
         tester,
         PlaylistsSection(
@@ -297,12 +300,17 @@ void main() {
 
       await tester.tap(find.byTooltip('Ações de Alegria'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Tocar em seguida'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Ações de Canto'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Adicionar ao fim da fila'));
       await tester.pumpAndSettle();
 
       final controller = _rig!.controller;
       expect(controller.currentTrack!.id, 'b');
-      expect(controller.queue.orderedTracks.map((t) => t.id), ['b', 'a']);
+      expect(controller.queue.orderedTracks.map((t) => t.id), ['b', 'a', 'c']);
     },
   );
 }
