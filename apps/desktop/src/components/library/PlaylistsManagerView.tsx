@@ -10,6 +10,7 @@ import type {
 } from "@/domain/mediaCategorization";
 import { mergeClassNames } from "@/lib/mergeClassNames";
 import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
+import { PlaylistDeleteConfirmationDialog } from "./PlaylistDeleteConfirmationDialog";
 
 export interface PlaylistsManagerViewProps {
   playlists: readonly PlaylistSummary[];
@@ -40,6 +41,8 @@ export function PlaylistsManagerView({
   onPlayPlaylist,
 }: PlaylistsManagerViewProps) {
   const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [pendingDeletionId, setPendingDeletionId] = useState<string | null>(null);
+  const pendingDeletion = playlists.find((pl) => pl.id === pendingDeletionId);
   const canCreate = newPlaylistName.trim().length > 0;
   const activePlaylist = playlists.find((pl) => pl.id === selectedPlaylistId);
 
@@ -123,7 +126,7 @@ export function PlaylistsManagerView({
                   </button>
                   <SmoothButton
                     aria-label={`Excluir playlist ${playlist.name}`}
-                    onClick={() => onDeletePlaylist(playlist.id)}
+                    onClick={() => setPendingDeletionId(playlist.id)}
                     size="icon-sm"
                     variant="ghost"
                   >
@@ -209,6 +212,18 @@ export function PlaylistsManagerView({
           </div>
         </div>
       )}
+
+      {pendingDeletion ? (
+        <PlaylistDeleteConfirmationDialog
+          key={pendingDeletion.id}
+          onCancel={() => setPendingDeletionId(null)}
+          onConfirm={() => {
+            setPendingDeletionId(null);
+            onDeletePlaylist(pendingDeletion.id);
+          }}
+          playlist={pendingDeletion}
+        />
+      ) : null}
     </section>
   );
 }
