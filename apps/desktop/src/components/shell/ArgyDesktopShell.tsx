@@ -182,6 +182,7 @@ export function ArgyDesktopShell({
             <PlaylistsManagerView
               errorMessage={ctrl.libraryError}
               libraryItems={ctrl.libraryItems}
+              onEnqueueTrack={playback.enqueueMediaItem}
               onAddTracks={async (plId, mediaIds) => {
                 await port.addItemsToMusicPlaylist(plId, mediaIds);
                 await ctrl.runLibraryMutation(
