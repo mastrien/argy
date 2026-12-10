@@ -8,6 +8,7 @@ import type {
   DesktopAppSettings,
   LibraryMediaItem,
   MediaCategory,
+  MediaMetadataInput,
   PlaylistSummary,
 } from "@/domain/mediaCategorization";
 import type {
@@ -68,6 +69,17 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
     return invoke<LibraryMediaItem>("set_library_item_category", {
       mediaId,
       category,
+    });
+  }
+
+  async updateLibraryItemMetadata(
+    mediaId: string,
+    input: MediaMetadataInput,
+  ): Promise<LibraryMediaItem> {
+    return invoke<LibraryMediaItem>("update_library_item_metadata", {
+      mediaId,
+      title: input.title,
+      author: input.author,
     });
   }
 

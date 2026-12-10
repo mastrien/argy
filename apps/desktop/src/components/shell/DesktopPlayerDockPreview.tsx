@@ -79,6 +79,8 @@ export function DesktopPlayerDockPreview({
   const trackCategory = track?.category;
   const currentSeconds = track?.currentSeconds ?? 0;
   const isPlaying = track?.isPlaying ?? false;
+  // Editar as tags regrava o arquivo: o elemento é recriado para recarregá-lo.
+  const audioRevision = JSON.stringify([playableSrc, track?.title, track?.author]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -86,7 +88,7 @@ export function DesktopPlayerDockPreview({
       return;
     }
     audio.playbackRate = trackCategory === "podcast" ? currentRate : 1;
-  }, [currentRate, trackCategory, playableSrc, mediaId]);
+  }, [currentRate, trackCategory, playableSrc, mediaId, audioRevision]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -113,12 +115,13 @@ export function DesktopPlayerDockPreview({
     } else {
       audio.pause();
     }
-  }, [hasTrack, playableSrc, isPlaying, mediaId, onAudioError]);
+  }, [hasTrack, playableSrc, isPlaying, mediaId, onAudioError, audioRevision]);
 
   return (
     <footer className="shrink-0 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
       {playableSrc ? (
         <audio
+          key={audioRevision}
           onEnded={() => onAudioEnded?.()}
           onError={() =>
             onAudioError?.("Falha ao carregar o arquivo de áudio no player local.")

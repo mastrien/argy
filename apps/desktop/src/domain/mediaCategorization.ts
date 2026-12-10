@@ -54,6 +54,13 @@ export const SUPPORTED_AUDIO_BITRATES: readonly AudioBitrateKbps[] = [
   320,
 ];
 
+export const MAX_METADATA_FIELD_CHARS = 300;
+
+export interface MediaMetadataInput {
+  title: string;
+  author: string;
+}
+
 export interface LibraryMediaItem {
   id: string;
   title: string;

@@ -8,6 +8,7 @@ import {
   filterLibraryMediaItems,
   type LibraryMediaItem,
   type MediaCategory,
+  type MediaMetadataInput,
   type PlaylistSummary,
 } from "@/domain/mediaCategorization";
 import type {
@@ -81,6 +82,19 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
       isCategoryManual: true,
     };
     this.items[index] = updated;
+    return updated;
+  }
+
+  async updateLibraryItemMetadata(
+    mediaId: string,
+    input: MediaMetadataInput,
+  ): Promise<LibraryMediaItem> {
+    const item = this.items.find((entry) => entry.id === mediaId);
+    if (!item) {
+      throw new Error("Áudio não encontrado.");
+    }
+    const updated = { ...item, title: input.title.trim(), author: input.author.trim() };
+    this.items = this.items.map((entry) => (entry.id === mediaId ? updated : entry));
     return updated;
   }
 

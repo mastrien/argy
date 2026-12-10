@@ -70,4 +70,26 @@ describe("LibraryMediaListView", () => {
     );
     expect(onDeleteItem).toHaveBeenCalledWith("p1");
   });
+
+  it("opens the editor and forwards the new metadata", () => {
+    const onSaveMetadata = vi.fn(() => Promise.resolve());
+    render(
+      <LibraryMediaListView
+        items={ITEMS}
+        onChangeCategory={vi.fn()}
+        onDeleteItem={vi.fn()}
+        onPlayItem={vi.fn()}
+        onSaveMetadata={onSaveMetadata}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar Solaris Beat" }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Solaris II" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(onSaveMetadata).toHaveBeenCalledWith("m1", {
+      title: "Solaris II",
+      author: "Lo-Fi Lab",
+    });
+  });
 });

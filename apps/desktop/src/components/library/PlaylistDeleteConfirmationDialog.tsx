@@ -1,11 +1,8 @@
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import {
-  type MouseEvent,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+  keepCurrentFocus,
+  useModalDialogKeyboard,
+} from "@/components/shared/useModalDialogKeyboard";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import type { PlaylistSummary } from "@/domain/mediaCategorization";
 
@@ -25,54 +22,6 @@ function describePlaylistTrackCount(trackCount: number): string {
   return trackCount === 1 ? "1 faixa" : `${trackCount} faixas`;
 }
 
-function keepFocusInside(event: KeyboardEvent, dialog: HTMLElement) {
-  const buttons = dialog.querySelectorAll("button");
-  const first = buttons[0];
-  const last = buttons[buttons.length - 1];
-  const edge = event.shiftKey ? first : last;
-  if (dialog.contains(document.activeElement) && document.activeElement !== edge) {
-    return;
-  }
-  event.preventDefault();
-  (event.shiftKey ? last : first)?.focus();
-}
-
-function useModalKeyboard(
-  dialogRef: RefObject<HTMLDivElement | null>,
-  onCancel: () => void,
-) {
-  // Declarado antes do foco inicial para lembrar quem abriu o diálogo.
-  useEffect(() => {
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement) {
-        opener.focus();
-      }
-    };
-  }, []);
-
-  // No document: o foco pode estar fora do diálogo e o teclado ainda vale.
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onCancel();
-      } else if (event.key === "Tab" && dialogRef.current) {
-        keepFocusInside(event, dialogRef.current);
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [dialogRef, onCancel]);
-}
-
-// Impede que o mousedown mova o foco: no texto, no fundo ou no 2º clique.
-function keepCurrentFocus(event: MouseEvent<HTMLElement>) {
-  const onButton = (event.target as Element).closest("button") !== null;
-  if (!onButton || event.detail > 1) {
-    event.preventDefault();
-  }
-}
-
 export function PlaylistDeleteConfirmationDialog({
   playlist,
   initialStep = "ask",
@@ -85,7 +34,7 @@ export function PlaylistDeleteConfirmationDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-  useModalKeyboard(dialogRef, onCancel);
+  useModalDialogKeyboard(dialogRef, onCancel);
 
   // Foco sempre volta para "Cancelar": Enter repetido não pode excluir.
   useEffect(() => {

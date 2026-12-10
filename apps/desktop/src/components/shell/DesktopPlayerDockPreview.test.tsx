@@ -129,4 +129,28 @@ describe("DesktopPlayerDockPreview", () => {
     expect(audio.currentTime).toBe(420);
     expect(onAudioLoadedMetadata).toHaveBeenCalledTimes(1);
   });
+
+  it("reloads the audio element only when the file tags change", () => {
+    const track = {
+      mediaId: "m1",
+      title: "Antes",
+      author: "Autor",
+      category: "music" as const,
+      playableSrc: "asset://song.mp3",
+      currentSeconds: 10,
+      durationSeconds: 200,
+      isPlaying: false,
+    };
+    const dock = (next: typeof track) => (
+      <DesktopPlayerDockPreview onSeek={vi.fn()} onTogglePlay={vi.fn()} track={next} />
+    );
+    const { container, rerender } = render(dock(track));
+    const first = container.querySelector("audio");
+
+    rerender(dock({ ...track, currentSeconds: 11 }));
+    expect(container.querySelector("audio")).toBe(first);
+
+    rerender(dock({ ...track, title: "Depois" }));
+    expect(container.querySelector("audio")).not.toBe(first);
+  });
 });
