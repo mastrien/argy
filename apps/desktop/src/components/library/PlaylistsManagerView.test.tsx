@@ -59,4 +59,35 @@ describe("PlaylistsManagerView", () => {
     );
     expect(onRemoveTrack).toHaveBeenCalledWith("pl-1", "m1");
   });
+
+  it("deletes a playlist only after the double confirmation", () => {
+    const onDeletePlaylist = vi.fn();
+
+    render(
+      <PlaylistsManagerView
+        onCreatePlaylist={vi.fn()}
+        onDeletePlaylist={onDeletePlaylist}
+        onPlayTrack={vi.fn()}
+        onRemoveTrack={vi.fn()}
+        onSelectPlaylist={vi.fn()}
+        playlists={PLAYLISTS}
+        selectedPlaylistId="pl-1"
+        selectedTracks={TRACKS}
+      />,
+    );
+    const trash = screen.getByRole("button", { name: "Excluir playlist Favoritas" });
+
+    trash.focus();
+    fireEvent.click(trash);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(trash).toHaveFocus();
+
+    fireEvent.click(trash);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(onDeletePlaylist).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir playlist" }));
+    expect(onDeletePlaylist).toHaveBeenCalledWith("pl-1");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
 });
