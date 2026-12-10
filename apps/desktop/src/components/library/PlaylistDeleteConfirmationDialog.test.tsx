@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { PlaylistDeleteConfirmationDialog } from "./PlaylistDeleteConfirmationDialog";
 
@@ -64,6 +65,43 @@ describe("PlaylistDeleteConfirmationDialog", () => {
     expect(proceed).toHaveFocus();
     fireEvent.keyDown(proceed, { key: "Tab" });
     expect(cancel).toHaveFocus();
+  });
+
+  it("does not let Enter confirm after a double click on continue", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+
+    await user.dblClick(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps keyboard control after clicking the text", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderDialog();
+
+    await user.click(screen.getByText(/Deseja excluir/));
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    (document.activeElement as HTMLElement).blur();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels on a single backdrop click only", () => {
+    const { onCancel } = renderDialog();
+    const backdrop = screen.getByRole("alertdialog").parentElement as HTMLElement;
+
+    fireEvent.click(backdrop, { detail: 2 });
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.click(backdrop, { detail: 1 });
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it.each([

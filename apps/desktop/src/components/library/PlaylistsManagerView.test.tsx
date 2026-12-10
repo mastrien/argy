@@ -77,9 +77,11 @@ describe("PlaylistsManagerView", () => {
     );
     const trash = screen.getByRole("button", { name: "Excluir playlist Favoritas" });
 
+    trash.focus();
     fireEvent.click(trash);
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(trash).toHaveFocus();
 
     fireEvent.click(trash);
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
