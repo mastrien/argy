@@ -16,6 +16,7 @@ import {
   togglePlaybackShuffle,
   updateTrackInPlaybackQueue,
 } from "./playbackQueueEngine";
+import { buildPickerSampleTrack } from "@/components/library/pickerSampleTracks";
 
 function makeTrack(
   id: string,
@@ -122,5 +123,19 @@ describe("playbackQueueEngine", () => {
 
     queue = removeTrackFromPlaybackQueue(queue, "m2");
     expect(getCurrentQueuedTrack(queue)?.id).toBe("m3");
+  });
+
+  it.each([
+    ["m1", ["m2", "m1", "m3", "m4"]],
+    ["m4", ["m1", "m2", "m4", "m3"]],
+  ])("moves the queued track %s right after the current one", (movedId, expected) => {
+    const tracks = ["m1", "m2", "m3", "m4"].map((id) => buildPickerSampleTrack(id, id));
+    const queue = startPlaybackQueue({ tracks, startTrackId: "m2" });
+    const moved = tracks.find((track) => track.id === movedId)!;
+
+    const next = enqueueTrackNextOrEnd(queue, moved, "next");
+
+    expect(getOrderedQueueTracks(next).map((track) => track.id)).toEqual(expected);
+    expect(getCurrentQueuedTrack(next)?.id).toBe("m2");
   });
 });

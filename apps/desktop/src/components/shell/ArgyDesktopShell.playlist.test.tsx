@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { buildPickerSampleTrack } from "@/components/library/pickerSampleTracks";
@@ -53,12 +53,18 @@ describe("ArgyDesktopShell bulk playlist add", () => {
     await click("Treino 3");
     await click("Adicionar Alfa à fila");
     await click("Adicionar Beta à fila");
-    await click("Tocar Gama em seguida");
+    await click("Adicionar Gama à fila");
     await click("Abrir fila de reprodução");
 
     const queue = await screen.findByRole("region", { name: "Fila de reprodução" });
-    const order = ["Alfa", "Gama", "Beta"].map((title) => queue.textContent!.indexOf(title));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThanOrEqual(0);
+    const queuedOrder = () =>
+      within(queue)
+        .getAllByRole("button", { name: /^Remover .* da fila$/ })
+        .map((button) => button.getAttribute("aria-label")!.split(" ")[1]);
+    expect(queuedOrder()).toEqual(["Alfa", "Beta", "Gama"]);
+
+    await click("Tocar Gama em seguida");
+
+    expect(queuedOrder()).toEqual(["Alfa", "Gama", "Beta"]);
   });
 });
