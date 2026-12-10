@@ -67,6 +67,8 @@ describe("TransparentDownloadsView", () => {
         onChangeCategoryOverride={vi.fn()}
         onChangeFormat={vi.fn()}
         onLoadJobEvents={onLoadJobEvents}
+        onRetryJob={vi.fn()}
+        onDiscardTempVideo={vi.fn()}
         selectedBitrate={320}
         selectedFormat="mp3"
       />,
@@ -104,11 +106,49 @@ describe("TransparentDownloadsView", () => {
         onChangeCategoryOverride={vi.fn()}
         onChangeFormat={vi.fn()}
         onLoadJobEvents={vi.fn()}
+        onRetryJob={vi.fn()}
+        onDiscardTempVideo={vi.fn()}
         selectedBitrate={320}
         selectedFormat="flac"
       />,
     );
 
     expect(screen.getByLabelText("Bitrate do próximo download")).toBeDisabled();
+  });
+
+  it("offers retry and discard only for a failed job that kept the video", () => {
+    const onRetryJob = vi.fn();
+    const onDiscardTempVideo = vi.fn();
+    const failed: DownloadJobRecord = {
+      ...JOBS[0]!,
+      id: "dl-kept",
+      stage: "failed",
+      tempVideoDeleted: false,
+      resultMediaId: null,
+    };
+    render(
+      <TransparentDownloadsView
+        eventsByJobId={{}}
+        jobs={[
+          failed,
+          { ...failed, id: "dl-gone", tempVideoDeleted: true },
+          { ...failed, id: "dl-running", stage: "converting_audio" },
+        ]}
+        onChangeBitrate={vi.fn()}
+        onChangeCategoryOverride={vi.fn()}
+        onChangeFormat={vi.fn()}
+        onDiscardTempVideo={onDiscardTempVideo}
+        onLoadJobEvents={vi.fn()}
+        onRetryJob={onRetryJob}
+        selectedBitrate={320}
+        selectedFormat="mp3"
+      />,
+    );
+
+    expect(screen.getByText("Vídeo mantido para nova tentativa")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apagar vídeo" }));
+    expect(onRetryJob).toHaveBeenCalledWith("dl-kept");
+    expect(onDiscardTempVideo).toHaveBeenCalledWith("dl-kept");
   });
 });

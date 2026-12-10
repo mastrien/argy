@@ -199,6 +199,33 @@ export function useArgyDesktopController(
     }
   }
 
+  async function runDownloadAction(
+    action: () => Promise<void>,
+    fallbackMessage: string,
+  ) {
+    setLibraryError(null);
+    try {
+      await action();
+      await refreshAllState();
+    } catch (error) {
+      setLibraryError(error instanceof Error ? error.message : fallbackMessage);
+    }
+  }
+
+  function handleRetryDownload(jobId: string) {
+    void runDownloadAction(
+      () => port.retryDownloadJob(jobId),
+      "Erro ao tentar novamente.",
+    );
+  }
+
+  function handleDiscardTempVideo(jobId: string) {
+    void runDownloadAction(
+      () => port.discardDownloadTempVideo(jobId),
+      "Erro ao apagar o vídeo temporário.",
+    );
+  }
+
   async function handleLoadJobEvents(jobId: string) {
     try {
       const events = await port.listDownloadJobEvents(jobId);
@@ -235,8 +262,10 @@ export function useArgyDesktopController(
     downloadEventsByJobId,
     downloadFormat,
     downloadJobs,
+    handleDiscardTempVideo,
     handleEnqueueDownload,
     handleLoadJobEvents,
+    handleRetryDownload,
     handleSaveSettings,
     handleSelectPlaylist,
     handleSelectSection,

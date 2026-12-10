@@ -13,6 +13,9 @@ use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{
     validate_audio_bitrate_kbps, AudioOutputFormat, MediaSourceProvider, NewMediaItemRecord,
 };
+use crate::retained_downloads::{
+    recall_retained_source, remember_retained_source, RETAINED_VIDEO_NOTE,
+};
 use crate::sidecar_runner::{MediaToolsDriver, YoutubeProbedEntry};
 
 static DOWNLOAD_JOB_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -78,6 +81,14 @@ fn persist_cover_art(
     let dest = covers_root.join(format!("{media_id}.{ext}"));
     std::fs::copy(src_cover, &dest)?;
     Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
+// Uma tentativa que falhou não deixa áudio ou capa fora da biblioteca.
+fn remove_unindexed_output(output_path: &Path, cover_path: Option<&str>) {
+    let _ = std::fs::remove_file(output_path);
+    if let Some(cover) = cover_path {
+        let _ = std::fs::remove_file(cover);
+    }
 }
 
 pub async fn enqueue_download_jobs(
@@ -174,13 +185,19 @@ pub async fn process_download_job(
     )
     .await;
 
-    if had_temp_video || staging_dir.exists() {
+    // Só um vídeo baixado por inteiro (marcado) sobrevive à falha.
+    let is_retained = result.is_err() && recall_retained_source(&staging_dir).is_some();
+    if !is_retained && (had_temp_video || staging_dir.exists()) {
         cleanup_staging_and_record(&db, &job.id, &staging_dir, had_temp_video);
     }
 
     if let Err(err) = result {
         let now = now_epoch_ms();
-        let msg = err.to_string();
+        let msg = if is_retained {
+            format!("{err} {RETAINED_VIDEO_NOTE}")
+        } else {
+            err.to_string()
+        };
         let _ = db.mark_download_failed(&job.id, &msg, now);
         let _ = db.append_download_event(&job.id, DownloadJobStage::Failed, &msg, now);
     }
@@ -213,18 +230,31 @@ async fn execute_job_pipeline(
         now,
     )?;
 
-    let SourceStageResult::Acquired(mut source) = acquire_source_temp_video(
-        db,
-        driver,
-        http_client,
-        staging_dir,
-        job,
-        drive_base_url_override,
-        had_temp_video,
-    )
-    .await?
-    else {
-        return Ok(());
+    let mut source = match recall_retained_source(staging_dir) {
+        Some(retained) => {
+            *had_temp_video = true;
+            retained
+        }
+        None => {
+            let SourceStageResult::Acquired(acquired) = acquire_source_temp_video(
+                db,
+                driver,
+                http_client,
+                staging_dir,
+                job,
+                drive_base_url_override,
+                had_temp_video,
+            )
+            .await?
+            else {
+                return Ok(());
+            };
+            // Sem a marca o download segue, só não poderá ser reaproveitado.
+            if let Err(err) = remember_retained_source(staging_dir, &acquired) {
+                eprintln!("Vídeo não marcado para nova tentativa: {err}");
+            }
+            acquired
+        }
     };
 
     if source.cover_path.is_none() {
@@ -267,6 +297,7 @@ async fn execute_job_pipeline(
     let persistent_cover = persist_cover_art(source.cover_path.as_deref(), covers_root, &media_id)?;
 
     let driver_bg = Arc::clone(driver);
+    let cover_copy = persistent_cover.clone();
     let spec = AudioConversionSpec {
         input_video_path: source.temp_video_path,
         output_audio_path: output_path.clone(),
@@ -276,11 +307,16 @@ async fn execute_job_pipeline(
         audio_format: job.audio_format,
         bitrate_kbps: job.bitrate_kbps,
     };
-    tokio::task::spawn_blocking(move || driver_bg.convert_video_to_audio(&spec))
+    let converted = tokio::task::spawn_blocking(move || driver_bg.convert_video_to_audio(&spec))
         .await
-        .map_err(|err| ArgyError::Internal(format!("Falha ao converter áudio: {err}")))??;
+        .map_err(|err| ArgyError::Internal(format!("Falha ao converter áudio: {err}")))
+        .and_then(|result| result);
+    if let Err(err) = converted {
+        remove_unindexed_output(&output_path, cover_copy.as_deref());
+        return Err(err);
+    }
 
-    db.insert_media_item(NewMediaItemRecord {
+    let inserted = db.insert_media_item(NewMediaItemRecord {
         id: media_id.clone(),
         title: source.title.clone(),
         author: source.author.clone(),
@@ -293,7 +329,12 @@ async fn execute_job_pipeline(
         file_path: output_path.to_string_lossy().into_owned(),
         cover_art_path: persistent_cover,
         created_at_epoch_ms: now_epoch_ms(),
-    })?;
+    });
+    if let Err(err) = inserted {
+        remove_unindexed_output(&output_path, cover_copy.as_deref());
+        return Err(err);
+    }
+    db.link_download_result_media(&job.id, &media_id, now_epoch_ms())?;
 
     cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
     *had_temp_video = false;

@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
+
 use crate::download_domain::{extract_google_drive_file_id, DownloadJobRecord, DownloadJobStage};
 use crate::error::{ArgyError, ArgyResult};
 use crate::google_drive_probe::{fetch_validated_google_drive_temp_video, GoogleDriveFetchOutcome};
@@ -9,6 +11,7 @@ use crate::library_repository::LibraryDatabase;
 use crate::media_domain::MediaSourceProvider;
 use crate::sidecar_runner::MediaToolsDriver;
 
+#[derive(Debug, Serialize, Deserialize)]
 pub struct AcquiredTempSource {
     pub temp_video_path: PathBuf,
     pub cover_path: Option<PathBuf>,

@@ -41,5 +41,7 @@ export interface DesktopLibraryPort {
   listMusicPlaylistItems(playlistId: string): Promise<LibraryMediaItem[]>;
   enqueueMediaDownload(input: EnqueueDownloadInput): Promise<DownloadJobRecord[]>;
   listDownloadJobs(): Promise<DownloadJobRecord[]>;
+  retryDownloadJob(jobId: string): Promise<void>;
+  discardDownloadTempVideo(jobId: string): Promise<void>;
   listDownloadJobEvents(jobId: string): Promise<DownloadJobAuditEvent[]>;
 }

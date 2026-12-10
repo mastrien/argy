@@ -40,6 +40,10 @@ impl LibraryDatabase {
         })
     }
 
+    pub fn get_download_job(&self, job_id: &str) -> ArgyResult<DownloadJobRecord> {
+        self.with_connection(|conn| query_download_job_by_id(conn, job_id))
+    }
+
     pub fn append_download_event(
         &self,
         job_id: &str,

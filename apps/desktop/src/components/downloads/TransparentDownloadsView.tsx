@@ -1,4 +1,12 @@
-import { ChevronDown, ChevronUp, HardDrive, History, Trash2, Youtube } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  HardDrive,
+  History,
+  RotateCcw,
+  Trash2,
+  Youtube,
+} from "lucide-react";
 import { useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothAnimatedStepper } from "@/components/smoothui/SmoothAnimatedStepper";
@@ -11,6 +19,7 @@ import {
   type DownloadJobRecord,
   type DownloadJobStage,
   formatBytesCompact,
+  hasRetainedTempVideo,
   isActiveDownloadStage,
 } from "@/domain/downloadJobModel";
 import {
@@ -31,6 +40,8 @@ export interface TransparentDownloadsViewProps {
   onChangeBitrate: (bitrate: AudioBitrateKbps) => void;
   onChangeCategoryOverride: (category?: MediaCategory) => void;
   onLoadJobEvents: (jobId: string) => void;
+  onRetryJob: (jobId: string) => void;
+  onDiscardTempVideo: (jobId: string) => void;
 }
 
 const STAGE_BADGE: Record<
@@ -57,6 +68,8 @@ export function TransparentDownloadsView({
   onChangeBitrate,
   onChangeCategoryOverride,
   onLoadJobEvents,
+  onRetryJob,
+  onDiscardTempVideo,
 }: TransparentDownloadsViewProps) {
   const [expandedJobIds, setExpandedJobIds] = useState<Record<string, boolean>>({});
   const isFlac = selectedFormat === "flac";
@@ -196,11 +209,36 @@ export function TransparentDownloadsView({
                   <span className="font-medium text-foreground">
                     {job.tempVideoDeleted
                       ? "Exclusão do temporário confirmada"
-                      : job.tempVideoPath
-                        ? "Temporário ativo no disco"
+                      : hasRetainedTempVideo(job)
+                        ? "Vídeo mantido para nova tentativa"
+                        : job.tempVideoPath
+                          ? "Temporário ativo no disco"
                         : "Sem resíduos"}
                   </span>
                 </div>
+
+                {hasRetainedTempVideo(job) ? (
+                  <div className="flex flex-wrap gap-2">
+                    <SmoothButton
+                      color="accent"
+                      onClick={() => onRetryJob(job.id)}
+                      prefix={<RotateCcw />}
+                      size="xs"
+                      variant="candy"
+                    >
+                      Tentar novamente
+                    </SmoothButton>
+                    <SmoothButton
+                      color="destructive"
+                      onClick={() => onDiscardTempVideo(job.id)}
+                      prefix={<Trash2 />}
+                      size="xs"
+                      variant="soft"
+                    >
+                      Apagar vídeo
+                    </SmoothButton>
+                  </div>
+                ) : null}
 
                 <SmoothProgressBar
                   indeterminate={job.stage === "validating_source"}

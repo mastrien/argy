@@ -225,6 +225,8 @@ export function ArgyDesktopShell({
                 onChangeBitrate={ctrl.setDownloadBitrate}
                 onChangeCategoryOverride={ctrl.setDownloadCategoryOverride}
                 onChangeFormat={ctrl.setDownloadFormat}
+                onDiscardTempVideo={ctrl.handleDiscardTempVideo}
+                onRetryJob={ctrl.handleRetryDownload}
                 onLoadJobEvents={(jobId) => void ctrl.handleLoadJobEvents(jobId)}
                 selectedBitrate={ctrl.downloadBitrate}
                 selectedCategoryOverride={ctrl.downloadCategoryOverride}

@@ -143,6 +143,14 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
     return invoke<DownloadJobRecord[]>("list_download_jobs");
   }
 
+  async retryDownloadJob(jobId: string): Promise<void> {
+    await invoke("retry_media_download", { jobId });
+  }
+
+  async discardDownloadTempVideo(jobId: string): Promise<void> {
+    await invoke("discard_download_temp_video", { jobId });
+  }
+
   async listDownloadJobEvents(
     jobId: string,
   ): Promise<DownloadJobAuditEvent[]> {

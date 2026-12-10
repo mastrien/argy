@@ -214,6 +214,14 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     return this.downloadQueue.listJobs();
   }
 
+  async retryDownloadJob(jobId: string): Promise<void> {
+    this.downloadQueue.retry(jobId);
+  }
+
+  async discardDownloadTempVideo(jobId: string): Promise<void> {
+    this.downloadQueue.discardTempVideo(jobId);
+  }
+
   async listDownloadJobEvents(
     jobId: string,
   ): Promise<DownloadJobAuditEvent[]> {
