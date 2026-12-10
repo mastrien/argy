@@ -6,16 +6,17 @@ use crate::download_domain::{
     detect_download_source_provider, extract_google_drive_file_id, DownloadJobRecord,
     DownloadJobStage, EnqueueDownloadRequest,
 };
-use crate::download_source_stage::{acquire_source_temp_video, now_epoch_ms, SourceStageResult};
+use crate::download_source_stage::{
+    acquire_source_temp_video, inspect_drive_video, mark_retained_source, now_epoch_ms,
+    SourceStageResult,
+};
 use crate::error::{ArgyError, ArgyResult};
 use crate::ffmpeg_args_builder::AudioConversionSpec;
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{
     validate_audio_bitrate_kbps, AudioOutputFormat, MediaSourceProvider, NewMediaItemRecord,
 };
-use crate::retained_downloads::{
-    recall_retained_source, remember_retained_source, remove_staging, RETAINED_VIDEO_NOTE,
-};
+use crate::retained_downloads::{recall_retained_source, remove_staging, RETAINED_VIDEO_NOTE};
 use crate::sidecar_runner::{MediaToolsDriver, YoutubeProbedEntry};
 
 static DOWNLOAD_JOB_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -51,17 +52,19 @@ fn cleanup_staging_and_record(
     had_temp: bool,
 ) {
     // Só confirma a exclusão que de fato aconteceu.
-    let is_removed = remove_staging(staging_dir).is_ok();
-    if had_temp && is_removed {
-        let now = now_epoch_ms();
-        let _ = db.record_temp_video_deleted(job_id, now);
-        let _ = db.append_download_event(
-            job_id,
-            DownloadJobStage::CleaningTempVideo,
-            "Vídeo temporário apagado do disco com confirmação.",
-            now,
-        );
+    let removal = remove_staging(staging_dir);
+    if !had_temp {
+        return;
     }
+    let now = now_epoch_ms();
+    let message = match removal {
+        Ok(()) => {
+            let _ = db.record_temp_video_deleted(job_id, now);
+            "Vídeo temporário apagado do disco com confirmação.".to_string()
+        }
+        Err(err) => format!("Falha ao apagar o vídeo temporário: {err}"),
+    };
+    let _ = db.append_download_event(job_id, DownloadJobStage::CleaningTempVideo, &message, now);
 }
 
 fn persist_cover_art(
@@ -231,13 +234,20 @@ async fn execute_job_pipeline(
         now,
     )?;
 
-    let mut source = match recall_retained_source(staging_dir) {
+    let stage = match recall_retained_source(staging_dir) {
         Some(retained) => {
             *had_temp_video = true;
-            retained
+            // Duração zero no Drive: a inspeção ainda não aconteceu.
+            if job.source_provider == MediaSourceProvider::GoogleDrive
+                && retained.duration_seconds == 0
+            {
+                inspect_drive_video(db, driver, job, retained).await?
+            } else {
+                SourceStageResult::Acquired(retained)
+            }
         }
         None => {
-            let SourceStageResult::Acquired(acquired) = acquire_source_temp_video(
+            acquire_source_temp_video(
                 db,
                 driver,
                 http_client,
@@ -247,16 +257,12 @@ async fn execute_job_pipeline(
                 had_temp_video,
             )
             .await?
-            else {
-                return Ok(());
-            };
-            // Sem a marca o download segue, só não poderá ser reaproveitado.
-            if let Err(err) = remember_retained_source(staging_dir, &acquired) {
-                eprintln!("Vídeo não marcado para nova tentativa: {err}");
-            }
-            acquired
         }
     };
+    let SourceStageResult::Acquired(mut source) = stage else {
+        return Ok(());
+    };
+    mark_retained_source(staging_dir, &source);
 
     if source.cover_path.is_none() {
         let extracted = staging_dir.join("cover.jpg");
@@ -319,9 +325,7 @@ async fn execute_job_pipeline(
 
     // Vinculado antes de indexar: se o app fechar no meio, o job é concluído
     // na abertura em vez de gerar outra mídia numa nova tentativa.
-    db.link_download_result_media(&job.id, &media_id, now_epoch_ms())?;
-
-    let inserted = db.insert_media_item(NewMediaItemRecord {
+    let record = NewMediaItemRecord {
         id: media_id.clone(),
         title: source.title.clone(),
         author: source.author.clone(),
@@ -334,8 +338,11 @@ async fn execute_job_pipeline(
         file_path: output_path.to_string_lossy().into_owned(),
         cover_art_path: persistent_cover,
         created_at_epoch_ms: now_epoch_ms(),
-    });
-    if let Err(err) = inserted {
+    };
+    let indexed = db
+        .link_download_result_media(&job.id, &media_id, now_epoch_ms())
+        .and_then(|()| db.insert_media_item(record));
+    if let Err(err) = indexed {
         remove_unindexed_output(&output_path, cover_copy.as_deref());
         return Err(err);
     }

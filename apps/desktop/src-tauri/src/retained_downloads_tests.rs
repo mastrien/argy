@@ -11,24 +11,24 @@ use crate::retained_downloads::{
 };
 use crate::sidecar_runner::MediaToolsDriver;
 
-struct Fixture {
-    root: PathBuf,
-    db: Arc<LibraryDatabase>,
+pub(crate) struct Fixture {
+    pub(crate) root: PathBuf,
+    pub(crate) db: Arc<LibraryDatabase>,
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("argy_retained_{name}"));
         let _ = std::fs::remove_dir_all(&root);
         let db = Arc::new(LibraryDatabase::open_in_memory(&root.join("out")).expect("db"));
         Self { root, db }
     }
 
-    fn staging(&self) -> PathBuf {
+    pub(crate) fn staging(&self) -> PathBuf {
         self.root.join("staging")
     }
 
-    async fn enqueue(&self) -> DownloadJobRecord {
+    pub(crate) async fn enqueue(&self) -> DownloadJobRecord {
         let driver: Arc<dyn MediaToolsDriver> = Arc::new(FakeToolsDriver {
             fail_convert: false,
         });
@@ -57,17 +57,17 @@ impl Fixture {
         .await;
     }
 
-    async fn failed_job(&self) -> DownloadJobRecord {
+    pub(crate) async fn failed_job(&self) -> DownloadJobRecord {
         let job = self.enqueue().await;
         self.run(job.clone(), true).await;
         self.job(&job.id)
     }
 
-    fn job(&self, id: &str) -> DownloadJobRecord {
+    pub(crate) fn job(&self, id: &str) -> DownloadJobRecord {
         self.db.get_download_job(id).expect("job")
     }
 
-    fn media_count(&self) -> usize {
+    pub(crate) fn media_count(&self) -> usize {
         self.db
             .list_media_items(MediaLibraryFilter::default())
             .expect("items")
@@ -81,7 +81,7 @@ impl Drop for Fixture {
     }
 }
 
-fn video_path(job: &DownloadJobRecord) -> &Path {
+pub(crate) fn video_path(job: &DownloadJobRecord) -> &Path {
     Path::new(job.temp_video_path.as_deref().expect("temp video path"))
 }
 
@@ -186,6 +186,12 @@ async fn startup_completes_a_job_already_indexed() {
 
     assert_eq!(fx.job(&job.id).stage, DownloadJobStage::Completed);
     assert_eq!(fx.media_count(), 1);
+    let events = fx.db.list_download_job_events(&job.id).expect("events");
+    let completed = events
+        .iter()
+        .filter(|ev| ev.stage == DownloadJobStage::Completed)
+        .count();
+    assert_eq!(completed, 2, "conclusão pela abertura também é registrada");
 }
 
 /// Um arquivo no lugar da pasta faz `remove_dir_all` falhar em qualquer SO.

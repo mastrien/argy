@@ -89,7 +89,7 @@ export function TransparentDownloadsView({
       {errorMessage ? (
         <SmoothAlert
           description={errorMessage}
-          title="Erro nos downloads"
+          title="Algo deu errado"
           variant="destructive"
         />
       ) : null}

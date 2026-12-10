@@ -16,6 +16,8 @@ mod playback_repository;
 mod playlist_repository;
 mod retained_downloads;
 #[cfg(test)]
+mod retained_downloads_fault_tests;
+#[cfg(test)]
 mod retained_downloads_tests;
 mod runtime_health;
 mod sidecar_runner;
