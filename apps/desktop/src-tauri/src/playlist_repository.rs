@@ -1,8 +1,36 @@
+use std::collections::HashMap;
+
 use rusqlite::params;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::{map_media_row, LibraryDatabase};
-use crate::media_domain::{MediaItem, PlaylistSummary};
+use crate::media_domain::{MediaCategory, MediaItem, PlaylistCoverTile, PlaylistSummary};
+
+const MOSAIC_TILE_LIMIT: usize = 4;
+
+fn query_preview_covers(
+    conn: &rusqlite::Connection,
+) -> ArgyResult<HashMap<String, Vec<PlaylistCoverTile>>> {
+    let mut stmt = conn.prepare(
+        "SELECT pt.playlist_id, m.cover_art_path, m.category
+         FROM playlist_tracks pt
+         INNER JOIN media_items m ON m.id = pt.media_id
+         ORDER BY pt.playlist_id, pt.position ASC",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut covers: HashMap<String, Vec<PlaylistCoverTile>> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let tiles = covers.entry(row.get(0)?).or_default();
+        if tiles.len() < MOSAIC_TILE_LIMIT {
+            let category: String = row.get(2)?;
+            tiles.push(PlaylistCoverTile {
+                cover_art_path: row.get(1)?,
+                category: MediaCategory::parse_db_value(&category)?,
+            });
+        }
+    }
+    Ok(covers)
+}
 
 impl LibraryDatabase {
     pub fn create_playlist(
@@ -28,6 +56,7 @@ impl LibraryDatabase {
                 name: trimmed_name.to_string(),
                 track_count: 0,
                 created_at_epoch_ms,
+                preview_covers: Vec::new(),
             })
         })
     }
@@ -48,12 +77,16 @@ impl LibraryDatabase {
                     name: row.get(1)?,
                     track_count: u64::try_from(count_raw.max(0)).unwrap_or(0),
                     created_at_epoch_ms: row.get(3)?,
+                    preview_covers: Vec::new(),
                 })
             })?;
 
+            let mut covers = query_preview_covers(conn)?;
             let mut playlists = Vec::new();
             for row in rows {
-                playlists.push(row?);
+                let mut playlist = row?;
+                playlist.preview_covers = covers.remove(&playlist.id).unwrap_or_default();
+                playlists.push(playlist);
             }
             Ok(playlists)
         })
@@ -250,5 +283,48 @@ mod tests {
         db.add_tracks_to_playlist("pl-1", &ids(&["a", "b", "b"]))
             .expect("repeated");
         assert_eq!(tracks(), ids(&["c", "a", "b"]));
+    }
+
+    #[test]
+    fn summarizes_the_first_four_covers_in_playlist_order() {
+        let db = LibraryDatabase::open_in_memory(Path::new("out")).expect("db");
+        db.create_playlist("pl-1", "Capas", 1).expect("playlist");
+        db.create_playlist("pl-2", "Vazia", 2).expect("playlist");
+        let ids: Vec<String> = ["e", "d", "c", "b", "a"].map(String::from).to_vec();
+        for id in &ids {
+            db.insert_media_item(crate::media_domain::NewMediaItemRecord {
+                id: id.clone(),
+                title: id.clone(),
+                author: "x".into(),
+                source_url: "https://youtu.be/x".into(),
+                source_provider: crate::media_domain::MediaSourceProvider::Youtube,
+                duration_seconds: 10,
+                manual_category: None,
+                audio_format: crate::media_domain::AudioOutputFormat::Mp3,
+                bitrate_kbps: 320,
+                file_path: format!("{id}.mp3"),
+                cover_art_path: (id != "d").then(|| format!("{id}.jpg")),
+                created_at_epoch_ms: 1,
+            })
+            .expect("media");
+        }
+        db.add_tracks_to_playlist("pl-1", &ids).expect("tracks");
+
+        let playlists = db.list_playlists().expect("list");
+        let covers = |id: &str| {
+            let playlist = playlists.iter().find(|p| p.id == id).expect("playlist");
+            playlist
+                .preview_covers
+                .iter()
+                .map(|tile| tile.cover_art_path.clone())
+                .collect::<Vec<_>>()
+        };
+
+        let some = |name: &str| Some(name.to_string());
+        assert_eq!(
+            covers("pl-1"),
+            vec![some("e.jpg"), None, some("c.jpg"), some("b.jpg")]
+        );
+        assert!(covers("pl-2").is_empty());
     }
 }

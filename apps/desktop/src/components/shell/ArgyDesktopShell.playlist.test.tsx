@@ -27,6 +27,12 @@ describe("ArgyDesktopShell bulk playlist add", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("button", { name: "Tocar Beta" })).toBeInTheDocument();
     await expect(port.listMusicPlaylistItems(playlist.id)).resolves.toHaveLength(2);
+    // O resumo atualizado traz as duas capas para o mosaico.
+    const [summary] = await port.listMusicPlaylists();
+    expect(summary?.previewCovers).toHaveLength(2);
+    for (const mosaic of screen.getAllByTestId("playlist-cover-mosaic")) {
+      expect(mosaic.children).toHaveLength(4);
+    }
   });
 
   it("queues a playlist track right after the current one, or at the end", async () => {

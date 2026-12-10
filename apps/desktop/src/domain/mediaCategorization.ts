@@ -78,7 +78,14 @@ export interface LibraryMediaItem {
   createdAtEpochMs: number;
 }
 
+export interface PlaylistCoverTile {
+  coverArtPath: string | null;
+  category: MediaCategory;
+}
+
 export interface PlaylistSummary {
+  /** Capas das 4 primeiras faixas, para o mosaico. */
+  previewCovers?: readonly PlaylistCoverTile[];
   id: string;
   name: string;
   trackCount: number;

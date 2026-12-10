@@ -3,7 +3,16 @@ import type { LibraryMediaItem, PlaylistSummary } from "@/domain/mediaCategoriza
 import { PlaylistsManagerView } from "./PlaylistsManagerView";
 
 const SAMPLE_PLAYLISTS: readonly PlaylistSummary[] = [
-  { id: "pl-1", name: "Foco Noturno", trackCount: 2, createdAtEpochMs: 100 },
+  {
+    id: "pl-1",
+    name: "Foco Noturno",
+    trackCount: 2,
+    createdAtEpochMs: 100,
+    previewCovers: [
+      { coverArtPath: null, category: "music" },
+      { coverArtPath: null, category: "podcast" },
+    ],
+  },
   { id: "pl-2", name: "Corrida", trackCount: 0, createdAtEpochMs: 90 },
 ];
 

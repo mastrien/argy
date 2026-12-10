@@ -1,6 +1,5 @@
 import {
   ListEnd,
-  ListMusic,
   ListPlus,
   ListStart,
   Play,
@@ -18,6 +17,7 @@ import type {
 } from "@/domain/mediaCategorization";
 import { mergeClassNames } from "@/lib/mergeClassNames";
 import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
+import { PlaylistCoverMosaic } from "./PlaylistCoverMosaic";
 import { PlaylistDeleteConfirmationDialog } from "./PlaylistDeleteConfirmationDialog";
 import { PlaylistTrackPickerDialog } from "./PlaylistTrackPickerDialog";
 
@@ -133,7 +133,7 @@ export function PlaylistsManagerView({
                     type="button"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <ListMusic className="size-4 shrink-0" />
+                      <PlaylistCoverMosaic covers={playlist.previewCovers} size="sm" />
                       <span className="truncate">{playlist.name}</span>
                     </span>
                     <SmoothBadge size="sm" variant="outline">
@@ -155,6 +155,9 @@ export function PlaylistsManagerView({
 
           <div className="rounded-2xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
+              {activePlaylist ? (
+                <PlaylistCoverMosaic covers={activePlaylist.previewCovers} />
+              ) : null}
               <h2 className="text-sm font-semibold text-foreground">
                 {activePlaylist ? activePlaylist.name : "Selecione uma playlist"}
               </h2>
