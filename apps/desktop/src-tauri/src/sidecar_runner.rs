@@ -8,6 +8,7 @@ use crate::ffmpeg_args_builder::{
     build_ffmpeg_audio_conversion_args, build_ffmpeg_frame_cover_args, build_ffprobe_inspect_args,
     build_yt_dlp_playlist_probe_args, build_yt_dlp_temp_video_download_args, AudioConversionSpec,
 };
+use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YoutubeProbedEntry {
@@ -263,6 +264,12 @@ impl MediaToolsDriver for SidecarCommandDriver {
         )?;
         Ok(())
     }
+}
+
+pub fn rewrite_audio_tags(spec: &AudioTagRewriteSpec) -> ArgyResult<()> {
+    let ffmpeg = resolve_executable("ffmpeg")?;
+    run_checked(&ffmpeg, &build_ffmpeg_retag_args(spec), "ffmpeg tags")?;
+    Ok(())
 }
 
 pub(crate) fn detect_staging_video_and_cover(

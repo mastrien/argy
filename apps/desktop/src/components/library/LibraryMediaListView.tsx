@@ -3,6 +3,7 @@ import {
   HardDrive,
   ListPlus,
   Mic,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -19,9 +20,11 @@ import {
   filterLibraryMediaItems,
   type LibraryMediaItem,
   type MediaCategory,
+  type MediaMetadataInput,
   type PlaylistSummary,
 } from "@/domain/mediaCategorization";
 import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
+import { MediaMetadataDialog } from "./MediaMetadataDialog";
 
 export interface LibraryMediaListViewProps {
   items: readonly LibraryMediaItem[];
@@ -34,6 +37,7 @@ export interface LibraryMediaListViewProps {
   onChangeCategory: (mediaId: string, nextCategory: MediaCategory) => void;
   onDeleteItem: (mediaId: string) => void;
   onAddToPlaylist?: (playlistId: string, mediaId: string) => void;
+  onSaveMetadata?: (mediaId: string, input: MediaMetadataInput) => Promise<void>;
 }
 
 export function LibraryMediaListView({
@@ -47,12 +51,16 @@ export function LibraryMediaListView({
   onChangeCategory,
   onDeleteItem,
   onAddToPlaylist,
+  onSaveMetadata,
 }: LibraryMediaListViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [tabCategory, setTabCategory] = useState<"all" | MediaCategory>("all");
   const [selectedPlaylistByMedia, setSelectedPlaylistByMedia] = useState<
     Record<string, string>
   >({});
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.id === editingId);
 
   const effectiveCategory = lockedCategory ?? tabCategory;
   const filteredItems = filterLibraryMediaItems(items, {
@@ -252,6 +260,17 @@ export function LibraryMediaListView({
                     </div>
                   ) : null}
 
+                  {onSaveMetadata ? (
+                    <SmoothButton
+                      aria-label={`Editar ${item.title}`}
+                      onClick={() => setEditingId(item.id)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <Pencil />
+                    </SmoothButton>
+                  ) : null}
+
                   <SmoothButton
                     aria-label={`Remover ${item.title}`}
                     onClick={() => onDeleteItem(item.id)}
@@ -266,6 +285,15 @@ export function LibraryMediaListView({
           })}
         </ul>
       )}
+
+      {editingItem && onSaveMetadata ? (
+        <MediaMetadataDialog
+          item={editingItem}
+          key={editingItem.id}
+          onClose={() => setEditingId(null)}
+          onSave={(input) => onSaveMetadata(editingItem.id, input)}
+        />
+      ) : null}
     </section>
   );
 }

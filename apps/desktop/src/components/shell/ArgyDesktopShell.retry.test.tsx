@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { ThemeModeProvider } from "@/components/theme/ThemeModeProvider";
 import type { DownloadJobRecord } from "@/domain/downloadJobModel";
+import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 import { ArgyDesktopShell } from "./ArgyDesktopShell";
 
 const RETAINED_JOB: DownloadJobRecord = {
@@ -33,6 +34,42 @@ function renderShell(port: InMemoryDesktopLibraryAdapter) {
     </ThemeModeProvider>,
   );
 }
+
+describe("ArgyDesktopShell metadata editing", () => {
+  it("updates the listed item with what the library port returns", async () => {
+    const item: LibraryMediaItem = {
+      id: "m1",
+      title: "Antes",
+      author: "Banda",
+      sourceUrl: "https://youtu.be/m1",
+      sourceProvider: "youtube",
+      durationSeconds: 180,
+      category: "music",
+      isCategoryManual: false,
+      audioFormat: "mp3",
+      bitrateKbps: 320,
+      filePath: "C:/Argy/m1.mp3",
+      coverArtPath: null,
+      lastPositionSeconds: 0,
+      createdAtEpochMs: 100,
+    };
+    const port = new InMemoryDesktopLibraryAdapter({ initialItems: [item] });
+    vi.spyOn(port, "updateLibraryItemMetadata").mockResolvedValue({
+      ...item,
+      title: "Título do banco",
+    });
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="music" libraryPort={port} />
+      </ThemeModeProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Antes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(await screen.findByText("Título do banco")).toBeInTheDocument();
+  });
+});
 
 describe("ArgyDesktopShell retained download actions", () => {
   it("retries and discards through the library port", async () => {

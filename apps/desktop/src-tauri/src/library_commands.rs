@@ -11,6 +11,8 @@ use crate::media_domain::{
     DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter, PlaylistSummary,
     UpdateAppSettingsInput,
 };
+use crate::media_metadata::{edit_media_metadata, MetadataEditLocks};
+use crate::sidecar_runner::rewrite_audio_tags;
 
 static PLAYLIST_ID_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
@@ -37,6 +39,24 @@ pub fn set_library_item_category(
     category: MediaCategory,
 ) -> ArgyResult<MediaItem> {
     db.update_media_category(&media_id, category)
+}
+
+// Assíncrono: regravar um áudio longo não pode travar a janela.
+#[tauri::command]
+pub async fn update_library_item_metadata(
+    db: State<'_, Arc<LibraryDatabase>>,
+    locks: State<'_, Arc<MetadataEditLocks>>,
+    media_id: String,
+    title: String,
+    author: String,
+) -> ArgyResult<MediaItem> {
+    let db = Arc::clone(&db);
+    let locks = Arc::clone(&locks);
+    tokio::task::spawn_blocking(move || {
+        edit_media_metadata(&db, &locks, &media_id, &title, &author, rewrite_audio_tags)
+    })
+    .await
+    .map_err(|err| ArgyError::Internal(format!("Falha ao editar a faixa: {err}")))?
 }
 
 #[tauri::command]

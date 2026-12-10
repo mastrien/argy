@@ -156,6 +156,11 @@ export function ArgyDesktopShell({
                   return undefined;
                 }, "Erro ao atualizar categoria.")
               }
+              onSaveMetadata={async (mId, input) => {
+                ctrl.updateLibraryItemInPlace(
+                  await port.updateLibraryItemMetadata(mId, input),
+                );
+              }}
               onDeleteItem={(mId) =>
                 void ctrl.runLibraryMutation(async () => {
                   await port.deleteLibraryItem(mId);

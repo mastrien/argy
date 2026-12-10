@@ -73,6 +73,7 @@ const meta: Meta<typeof LibraryMediaListView> = {
     onChangeCategory: () => undefined,
     onDeleteItem: () => undefined,
     onAddToPlaylist: () => undefined,
+    onSaveMetadata: () => Promise.resolve(),
   },
 };
 

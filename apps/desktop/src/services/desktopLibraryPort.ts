@@ -7,6 +7,7 @@ import type {
   DesktopAppSettings,
   LibraryMediaItem,
   MediaCategory,
+  MediaMetadataInput,
   PlaylistSummary,
 } from "@/domain/mediaCategorization";
 
@@ -20,6 +21,10 @@ export interface DesktopLibraryPort {
   setLibraryItemCategory(
     mediaId: string,
     category: MediaCategory,
+  ): Promise<LibraryMediaItem>;
+  updateLibraryItemMetadata(
+    mediaId: string,
+    input: MediaMetadataInput,
   ): Promise<LibraryMediaItem>;
   saveMediaPlaybackPosition(
     mediaId: string,

@@ -12,6 +12,9 @@ mod google_drive_probe;
 mod library_commands;
 mod library_repository;
 mod media_domain;
+mod media_metadata;
+#[cfg(test)]
+mod media_metadata_tests;
 mod playback_repository;
 mod playlist_repository;
 mod retained_downloads;
@@ -96,6 +99,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 Err(err) => eprintln!("Trava de instância indisponível: {err}"),
             }
             app.manage(database);
+            app.manage(Arc::new(media_metadata::MetadataEditLocks::default()));
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,
                 covers_root,
@@ -108,6 +112,7 @@ pub fn run() -> Result<(), tauri::Error> {
             library_commands::list_library_items,
             library_commands::set_library_item_category,
             library_commands::delete_library_item,
+            library_commands::update_library_item_metadata,
             library_commands::get_desktop_settings,
             library_commands::save_desktop_settings,
             library_commands::save_media_playback_position,

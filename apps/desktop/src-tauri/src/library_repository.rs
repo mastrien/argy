@@ -138,6 +138,10 @@ impl LibraryDatabase {
         })
     }
 
+    pub fn get_media_item(&self, media_id: &str) -> ArgyResult<MediaItem> {
+        self.with_connection(|conn| query_media_item_by_id(conn, media_id))
+    }
+
     pub fn delete_media_item(&self, media_id: &str) -> ArgyResult<()> {
         self.with_connection(|conn| {
             let affected =
