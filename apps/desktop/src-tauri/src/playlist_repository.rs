@@ -73,8 +73,18 @@ impl LibraryDatabase {
     }
 
     pub fn add_track_to_playlist(&self, playlist_id: &str, media_id: &str) -> ArgyResult<()> {
+        self.add_tracks_to_playlist(playlist_id, &[media_id.to_string()])
+    }
+
+    /// Entram na ordem recebida, todas ou nenhuma; repetidas são ignoradas.
+    pub fn add_tracks_to_playlist(
+        &self,
+        playlist_id: &str,
+        media_ids: &[String],
+    ) -> ArgyResult<()> {
         self.with_connection(|conn| {
-            let playlist_exists: bool = conn.query_row(
+            let transaction = conn.unchecked_transaction()?;
+            let playlist_exists: bool = transaction.query_row(
                 "SELECT EXISTS(SELECT 1 FROM playlists WHERE id = ?1)",
                 params![playlist_id],
                 |row| row.get(0),
@@ -84,29 +94,25 @@ impl LibraryDatabase {
                     "Playlist '{playlist_id}' não encontrada."
                 )));
             }
-
-            let media_exists: bool = conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM media_items WHERE id = ?1)",
-                params![media_id],
-                |row| row.get(0),
-            )?;
-            if !media_exists {
-                return Err(ArgyError::NotFound(format!(
-                    "Áudio '{media_id}' não encontrado."
-                )));
+            for media_id in media_ids {
+                let media_exists: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM media_items WHERE id = ?1)",
+                    params![media_id],
+                    |row| row.get(0),
+                )?;
+                if !media_exists {
+                    return Err(ArgyError::NotFound(format!(
+                        "Áudio '{media_id}' não encontrado."
+                    )));
+                }
+                transaction.execute(
+                    "INSERT OR IGNORE INTO playlist_tracks (playlist_id, media_id, position)
+                     SELECT ?1, ?2, COALESCE(MAX(position) + 1, 0)
+                     FROM playlist_tracks WHERE playlist_id = ?1",
+                    params![playlist_id, media_id],
+                )?;
             }
-
-            let next_position: i64 = conn.query_row(
-                "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1",
-                params![playlist_id],
-                |row| row.get(0),
-            )?;
-
-            conn.execute(
-                "INSERT OR IGNORE INTO playlist_tracks (playlist_id, media_id, position)
-                 VALUES (?1, ?2, ?3)",
-                params![playlist_id, media_id, next_position],
-            )?;
+            transaction.commit()?;
             Ok(())
         })
     }
@@ -202,5 +208,47 @@ mod tests {
 
         let summaries = db.list_playlists().expect("list summaries");
         assert_eq!(summaries[0].track_count, 1);
+    }
+
+    #[test]
+    fn adds_a_batch_in_order_or_nothing_at_all() {
+        let db = LibraryDatabase::open_in_memory(Path::new("out")).expect("db");
+        db.create_playlist("pl-1", "Lote", 1).expect("playlist");
+        for id in ["a", "b", "c"] {
+            db.insert_media_item(crate::media_domain::NewMediaItemRecord {
+                id: id.into(),
+                title: id.into(),
+                author: "x".into(),
+                source_url: "https://youtu.be/x".into(),
+                source_provider: crate::media_domain::MediaSourceProvider::Youtube,
+                duration_seconds: 10,
+                manual_category: None,
+                audio_format: crate::media_domain::AudioOutputFormat::Mp3,
+                bitrate_kbps: 320,
+                file_path: format!("{id}.mp3"),
+                cover_art_path: None,
+                created_at_epoch_ms: 1,
+            })
+            .expect("media");
+        }
+        let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let tracks = || {
+            db.list_playlist_tracks("pl-1")
+                .expect("tracks")
+                .into_iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>()
+        };
+
+        db.add_tracks_to_playlist("pl-1", &ids(&["c", "a"]))
+            .expect("batch");
+        assert!(db
+            .add_tracks_to_playlist("pl-1", &ids(&["b", "missing"]))
+            .is_err());
+        assert_eq!(tracks(), ids(&["c", "a"]));
+
+        db.add_tracks_to_playlist("pl-1", &ids(&["a", "b", "b"]))
+            .expect("repeated");
+        assert_eq!(tracks(), ids(&["c", "a", "b"]));
     }
 }

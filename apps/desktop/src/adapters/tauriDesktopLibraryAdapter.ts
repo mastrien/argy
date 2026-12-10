@@ -128,6 +128,13 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
     await invoke("add_item_to_music_playlist", { playlistId, mediaId });
   }
 
+  async addItemsToMusicPlaylist(
+    playlistId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    await invoke("add_items_to_music_playlist", { playlistId, mediaIds });
+  }
+
   async removeItemFromMusicPlaylist(
     playlistId: string,
     mediaId: string,

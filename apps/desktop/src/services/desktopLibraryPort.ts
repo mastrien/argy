@@ -39,6 +39,10 @@ export interface DesktopLibraryPort {
   listMusicPlaylists(): Promise<PlaylistSummary[]>;
   deleteMusicPlaylist(playlistId: string): Promise<void>;
   addItemToMusicPlaylist(playlistId: string, mediaId: string): Promise<void>;
+  addItemsToMusicPlaylist(
+    playlistId: string,
+    mediaIds: readonly string[],
+  ): Promise<void>;
   removeItemFromMusicPlaylist(
     playlistId: string,
     mediaId: string,

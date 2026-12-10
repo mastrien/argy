@@ -1,6 +1,6 @@
 import { type MouseEvent, type RefObject, useEffect } from "react";
 
-const FOCUSABLE = "button:not(:disabled), input:not(:disabled)";
+const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disabled)";
 
 function keepFocusInside(event: KeyboardEvent, dialog: HTMLElement) {
   const focusable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);

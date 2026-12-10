@@ -1,4 +1,4 @@
-import { ListMusic, Play, Plus, Trash2 } from "lucide-react";
+import { ListMusic, ListPlus, Play, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
@@ -11,6 +11,7 @@ import type {
 import { mergeClassNames } from "@/lib/mergeClassNames";
 import { MediaCoverThumbnail } from "./MediaCoverThumbnail";
 import { PlaylistDeleteConfirmationDialog } from "./PlaylistDeleteConfirmationDialog";
+import { PlaylistTrackPickerDialog } from "./PlaylistTrackPickerDialog";
 
 export interface PlaylistsManagerViewProps {
   playlists: readonly PlaylistSummary[];
@@ -26,6 +27,8 @@ export interface PlaylistsManagerViewProps {
     playlist: PlaylistSummary,
     tracks: readonly LibraryMediaItem[],
   ) => void;
+  libraryItems?: readonly LibraryMediaItem[];
+  onAddTracks?: (playlistId: string, mediaIds: readonly string[]) => Promise<void>;
 }
 
 export function PlaylistsManagerView({
@@ -39,10 +42,13 @@ export function PlaylistsManagerView({
   onRemoveTrack,
   onPlayTrack,
   onPlayPlaylist,
+  libraryItems = [],
+  onAddTracks,
 }: PlaylistsManagerViewProps) {
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [pendingDeletionId, setPendingDeletionId] = useState<string | null>(null);
   const pendingDeletion = playlists.find((pl) => pl.id === pendingDeletionId);
+  const [isPickingTracks, setIsPickingTracks] = useState(false);
   const canCreate = newPlaylistName.trim().length > 0;
   const activePlaylist = playlists.find((pl) => pl.id === selectedPlaylistId);
 
@@ -142,6 +148,17 @@ export function PlaylistsManagerView({
               <h2 className="text-sm font-semibold text-foreground">
                 {activePlaylist ? activePlaylist.name : "Selecione uma playlist"}
               </h2>
+              {activePlaylist && onAddTracks ? (
+                <SmoothButton
+                  className="ml-auto"
+                  onClick={() => setIsPickingTracks(true)}
+                  prefix={<ListPlus />}
+                  size="xs"
+                  variant="outline"
+                >
+                  Adicionar músicas
+                </SmoothButton>
+              ) : null}
               {activePlaylist && selectedTracks.length > 0 && onPlayPlaylist ? (
                 <SmoothButton
                   color="accent"
@@ -212,6 +229,17 @@ export function PlaylistsManagerView({
           </div>
         </div>
       )}
+
+      {isPickingTracks && activePlaylist && onAddTracks ? (
+        <PlaylistTrackPickerDialog
+          items={libraryItems}
+          key={activePlaylist.id}
+          onAdd={(mediaIds) => onAddTracks(activePlaylist.id, mediaIds)}
+          onClose={() => setIsPickingTracks(false)}
+          playlistName={activePlaylist.name}
+          trackIdsInPlaylist={selectedTracks.map((track) => track.id)}
+        />
+      ) : null}
 
       {pendingDeletion ? (
         <PlaylistDeleteConfirmationDialog
