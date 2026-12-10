@@ -80,13 +80,18 @@ pub fn run() -> Result<(), tauri::Error> {
                     }
                 }
             }
-            if let Some(lock) = retained_downloads::acquire_instance_lock(&app_data_dir) {
+            let instance_lock = retained_downloads::hold_instance_lock(&app_data_dir, || {
                 if let Err(err) =
                     retained_downloads::settle_downloads_at_startup(&database, &staging_root)
                 {
                     eprintln!("Downloads interrompidos não foram acertados: {err}");
                 }
-                app.manage(lock);
+            });
+            match instance_lock {
+                Ok(lock) => {
+                    app.manage(lock);
+                }
+                Err(err) => eprintln!("Trava de instância indisponível: {err}"),
             }
             app.manage(database);
             app.manage(download_commands::DownloadRuntimePaths {

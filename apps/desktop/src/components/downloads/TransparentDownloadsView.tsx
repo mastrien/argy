@@ -36,6 +36,7 @@ export interface TransparentDownloadsViewProps {
   selectedFormat: AudioOutputFormat;
   selectedBitrate: AudioBitrateKbps;
   selectedCategoryOverride?: MediaCategory;
+  errorMessage?: string | null;
   onChangeFormat: (format: AudioOutputFormat) => void;
   onChangeBitrate: (bitrate: AudioBitrateKbps) => void;
   onChangeCategoryOverride: (category?: MediaCategory) => void;
@@ -64,6 +65,7 @@ export function TransparentDownloadsView({
   selectedFormat,
   selectedBitrate,
   selectedCategoryOverride,
+  errorMessage = null,
   onChangeFormat,
   onChangeBitrate,
   onChangeCategoryOverride,
@@ -84,6 +86,14 @@ export function TransparentDownloadsView({
 
   return (
     <section className="flex flex-col gap-4">
+      {errorMessage ? (
+        <SmoothAlert
+          description={errorMessage}
+          title="Erro nos downloads"
+          variant="destructive"
+        />
+      ) : null}
+
       <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-foreground">
           Formato de saída

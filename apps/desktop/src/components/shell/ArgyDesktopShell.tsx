@@ -220,6 +220,7 @@ export function ArgyDesktopShell({
               />
             ) : (
               <TransparentDownloadsView
+                errorMessage={ctrl.libraryError}
                 eventsByJobId={ctrl.downloadEventsByJobId}
                 jobs={ctrl.downloadJobs}
                 onChangeBitrate={ctrl.setDownloadBitrate}

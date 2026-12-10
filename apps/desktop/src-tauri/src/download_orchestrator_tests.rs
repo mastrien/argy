@@ -72,13 +72,14 @@ impl MediaToolsDriver for FakeToolsDriver {
     }
 
     fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()> {
-        if self.fail_convert {
-            return Err(ArgyError::Internal("ffmpeg exit 1".into()));
-        }
         if let Some(parent) = spec.output_audio_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        // Como o ffmpeg real, a falha pode deixar um arquivo parcial.
         std::fs::write(&spec.output_audio_path, b"audio-bytes")?;
+        if self.fail_convert {
+            return Err(ArgyError::Internal("ffmpeg exit 1".into()));
+        }
         Ok(())
     }
 }

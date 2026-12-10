@@ -204,11 +204,18 @@ export function useArgyDesktopController(
     fallbackMessage: string,
   ) {
     setLibraryError(null);
+    let failure: string | null = null;
     try {
       await action();
-      await refreshAllState();
     } catch (error) {
-      setLibraryError(error instanceof Error ? error.message : fallbackMessage);
+      // Erros de comandos Tauri chegam como texto, não como Error.
+      failure =
+        error instanceof Error ? error.message : typeof error === "string" ? error : fallbackMessage;
+    }
+    // O refresh limpa o erro: a mensagem é gravada depois dele.
+    await refreshAllState();
+    if (failure) {
+      setLibraryError(failure);
     }
   }
 

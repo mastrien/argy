@@ -147,6 +147,14 @@ export const FailedKeepingTempVideo: Story = {
   },
 };
 
+export const ActionError: Story = {
+  args: {
+    jobs: [],
+    eventsByJobId: {},
+    errorMessage: "Não foi possível apagar o vídeo temporário: arquivo em uso.",
+  },
+};
+
 export const FailedConversionTempCleaned: Story = {
   args: {
     jobs: [

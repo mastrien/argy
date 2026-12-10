@@ -42,7 +42,7 @@ fn has_video_file(job: &DownloadJobRecord) -> bool {
         .is_some_and(|path| has_content(Path::new(path)))
 }
 
-fn remove_staging(staging_dir: &Path) -> std::io::Result<()> {
+pub fn remove_staging(staging_dir: &Path) -> std::io::Result<()> {
     match std::fs::remove_dir_all(staging_dir) {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
         _ => Ok(()),
@@ -68,6 +68,22 @@ fn confirm_video_deleted(db: &LibraryDatabase, job_id: &str) -> ArgyResult<()> {
     Ok(())
 }
 
+// Apagar pode falhar (arquivo em uso): o registro diz isso e o job segue.
+fn delete_and_record(db: &LibraryDatabase, staging_dir: &Path, job_id: &str) -> ArgyResult<()> {
+    match remove_staging(staging_dir) {
+        Ok(()) => confirm_video_deleted(db, job_id),
+        Err(err) => {
+            db.append_download_event(
+                job_id,
+                DownloadJobStage::CleaningTempVideo,
+                &format!("Falha ao apagar o vídeo temporário: {err}"),
+                now_epoch_ms(),
+            )?;
+            Ok(())
+        }
+    }
+}
+
 /// Devolve o job à fila, ou `None` se não há o que repetir.
 pub fn reopen_retained_job(
     db: &LibraryDatabase,
@@ -78,6 +94,19 @@ pub fn reopen_retained_job(
     if !db.claim_retained_job_for_retry(job_id, now_epoch_ms())? {
         return Ok(None);
     }
+    // Depois da troca nada pode deixar o job parado na fila sem executor.
+    let prepared = prepare_retry(db, &staging_root.join(job_id), job_id);
+    if let Err(err) = &prepared {
+        fail_job(db, job_id, &err.to_string())?;
+    }
+    prepared
+}
+
+fn prepare_retry(
+    db: &LibraryDatabase,
+    staging_dir: &Path,
+    job_id: &str,
+) -> ArgyResult<Option<DownloadJobRecord>> {
     db.append_download_event(
         job_id,
         DownloadJobStage::Queued,
@@ -85,16 +114,17 @@ pub fn reopen_retained_job(
         now_epoch_ms(),
     )?;
     let job = db.get_download_job(job_id)?;
-    let staging_dir = staging_root.join(job_id);
-    if recall_retained_source(&staging_dir).is_some() {
+    if complete_if_indexed(db, staging_dir, &job)? {
+        return Ok(None);
+    }
+    if recall_retained_source(staging_dir).is_some() {
         return Ok(Some(job));
     }
     // Sem os dados mas com o vídeo no disco, quem decide apagar é o usuário.
     if has_video_file(&job) {
         fail_job(db, job_id, UNREADABLE_VIDEO_MESSAGE)?;
     } else {
-        remove_staging(&staging_dir)?;
-        confirm_video_deleted(db, job_id)?;
+        delete_and_record(db, staging_dir, job_id)?;
         fail_job(db, job_id, MISSING_VIDEO_MESSAGE)?;
     }
     Ok(None)
@@ -115,13 +145,17 @@ pub fn discard_retained_video(
     confirm_video_deleted(db, job_id)
 }
 
-/// Trava mantida enquanto o app vive. `None` quando outra instância já a tem:
-/// os jobs "em andamento" são dela e não podem ser acertados.
-pub fn acquire_instance_lock(app_data_dir: &Path) -> Option<File> {
-    std::fs::create_dir_all(app_data_dir).ok()?;
-    let file = File::create(app_data_dir.join(INSTANCE_LOCK_NAME)).ok()?;
-    file.try_lock().ok()?;
-    Some(file)
+/// Toda instância mantém a trava compartilhada enquanto vive; só quem a
+/// consegue exclusiva (nenhuma outra aberta) executa `settle`.
+pub fn hold_instance_lock(app_data_dir: &Path, settle: impl FnOnce()) -> ArgyResult<File> {
+    std::fs::create_dir_all(app_data_dir)?;
+    let file = File::create(app_data_dir.join(INSTANCE_LOCK_NAME))?;
+    if file.try_lock().is_ok() {
+        settle();
+        file.unlock()?;
+    }
+    file.lock_shared()?;
+    Ok(file)
 }
 
 /// Roda na abertura, quando nenhum job está em execução.
@@ -143,10 +177,12 @@ fn settle_job(db: &LibraryDatabase, staging_dir: &Path, job: &DownloadJobRecord)
         job.stage,
         DownloadJobStage::Completed | DownloadJobStage::Cancelled | DownloadJobStage::Failed
     );
+    // `temp_video_path` só é gravado com o download completo: mesmo sem a
+    // marca o vídeo fica, e quem decide apagar é o usuário.
     let is_retained = if is_finished {
         job.stage == DownloadJobStage::Failed && !job.temp_video_deleted && has_video_file(job)
     } else {
-        recall_retained_source(staging_dir).is_some()
+        has_video_file(job) || recall_retained_source(staging_dir).is_some()
     };
     if !is_retained {
         remove_leftover(db, staging_dir, job)?;
@@ -181,6 +217,12 @@ fn complete_if_indexed(
     };
     remove_leftover(db, staging_dir, job)?;
     db.mark_download_completed(&job.id, &item.title, &item.author, media_id, now_epoch_ms())?;
+    db.append_download_event(
+        &job.id,
+        DownloadJobStage::Completed,
+        "Áudio indexado na biblioteca SQLite.",
+        now_epoch_ms(),
+    )?;
     Ok(true)
 }
 
@@ -193,9 +235,10 @@ fn remove_leftover(
     if !is_unconfirmed && !staging_dir.exists() {
         return Ok(());
     }
-    remove_staging(staging_dir)?;
     if is_unconfirmed {
-        confirm_video_deleted(db, &job.id)?;
+        return delete_and_record(db, staging_dir, &job.id);
     }
+    // Sem vídeo registrado não há o que confirmar nem o que avisar.
+    let _ = remove_staging(staging_dir);
     Ok(())
 }

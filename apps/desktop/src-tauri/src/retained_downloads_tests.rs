@@ -7,7 +7,7 @@ use crate::download_orchestrator_tests::FakeToolsDriver;
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::MediaLibraryFilter;
 use crate::retained_downloads::{
-    acquire_instance_lock, discard_retained_video, reopen_retained_job, settle_downloads_at_startup,
+    discard_retained_video, hold_instance_lock, reopen_retained_job, settle_downloads_at_startup,
 };
 use crate::sidecar_runner::MediaToolsDriver;
 
@@ -188,12 +188,107 @@ async fn startup_completes_a_job_already_indexed() {
     assert_eq!(fx.media_count(), 1);
 }
 
+/// Um arquivo no lugar da pasta faz `remove_dir_all` falhar em qualquer SO.
+fn make_staging_undeletable(fx: &Fixture, job_id: &str) {
+    let path = fx.staging().join(job_id);
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(fx.staging()).expect("staging root");
+    std::fs::write(&path, b"x").expect("blocker");
+}
+
+#[tokio::test]
+async fn startup_keeps_the_video_of_an_already_failed_job() {
+    let fx = Fixture::new("reopen_app");
+    let failed = fx.failed_job().await;
+
+    settle_downloads_at_startup(&fx.db, &fx.staging()).expect("settle");
+
+    let job = fx.job(&failed.id);
+    assert!(!job.temp_video_deleted && video_path(&job).exists());
+    assert_eq!(job.status_message, failed.status_message);
+}
+
+#[tokio::test]
+async fn startup_keeps_a_complete_video_without_its_manifest() {
+    let fx = Fixture::new("no_manifest");
+    let failed = fx.failed_job().await;
+    std::fs::remove_file(fx.staging().join(&failed.id).join("retained_source.json"))
+        .expect("remove manifest");
+    fx.db
+        .update_download_stage(
+            &failed.id,
+            DownloadJobStage::DownloadingTempVideo,
+            25,
+            "x",
+            1,
+        )
+        .expect("simulate crash");
+
+    settle_downloads_at_startup(&fx.db, &fx.staging()).expect("settle");
+
+    let job = fx.job(&failed.id);
+    assert_eq!(job.stage, DownloadJobStage::Failed);
+    assert!(!job.temp_video_deleted && video_path(&job).exists());
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_be_deleted_never_leaves_a_job_active() {
+    let fx = Fixture::new("undeletable");
+    let interrupted = fx.failed_job().await;
+    fx.db
+        .update_download_stage(
+            &interrupted.id,
+            DownloadJobStage::ConvertingAudio,
+            70,
+            "x",
+            1,
+        )
+        .expect("simulate crash");
+    make_staging_undeletable(&fx, &interrupted.id);
+    let vanished = fx.failed_job().await;
+    make_staging_undeletable(&fx, &vanished.id);
+
+    settle_downloads_at_startup(&fx.db, &fx.staging()).expect("settle");
+    let reopened = reopen_retained_job(&fx.db, &fx.staging(), &vanished.id).expect("reopen");
+
+    assert!(reopened.is_none());
+    for id in [&interrupted.id, &vanished.id] {
+        let job = fx.job(id);
+        assert_eq!(job.stage, DownloadJobStage::Failed);
+        assert!(!job.temp_video_deleted, "exclusão não pode ser confirmada");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_discard_keeps_the_video_offered() {
+    let fx = Fixture::new("discard_fail");
+    let failed = fx.failed_job().await;
+    make_staging_undeletable(&fx, &failed.id);
+
+    assert!(discard_retained_video(&fx.db, &fx.staging(), &failed.id).is_err());
+
+    assert!(!fx.job(&failed.id).temp_video_deleted);
+}
+
+#[tokio::test]
+async fn failed_conversion_leaves_no_partial_audio() {
+    let fx = Fixture::new("partial");
+    fx.failed_job().await;
+
+    assert_eq!(count_files(&fx.root.join("out")), 0);
+}
+
 #[test]
-fn only_one_instance_holds_the_lock() {
+fn only_an_instance_that_is_alone_settles() {
     let fx = Fixture::new("lock");
-    let first = acquire_instance_lock(&fx.root);
-    assert!(first.is_some());
-    assert!(acquire_instance_lock(&fx.root).is_none());
+    let mut settled = 0;
+    let first = hold_instance_lock(&fx.root, || settled += 1).expect("first");
+    let second = hold_instance_lock(&fx.root, || settled += 1).expect("second");
     drop(first);
-    assert!(acquire_instance_lock(&fx.root).is_some());
+    // A segunda continua aberta: uma terceira não pode mexer nos jobs dela.
+    let third = hold_instance_lock(&fx.root, || settled += 1).expect("third");
+    assert_eq!(settled, 1);
+    drop((second, third));
+    hold_instance_lock(&fx.root, || settled += 1).expect("alone");
+    assert_eq!(settled, 2);
 }

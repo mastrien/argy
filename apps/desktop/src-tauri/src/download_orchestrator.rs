@@ -14,7 +14,7 @@ use crate::media_domain::{
     validate_audio_bitrate_kbps, AudioOutputFormat, MediaSourceProvider, NewMediaItemRecord,
 };
 use crate::retained_downloads::{
-    recall_retained_source, remember_retained_source, RETAINED_VIDEO_NOTE,
+    recall_retained_source, remember_retained_source, remove_staging, RETAINED_VIDEO_NOTE,
 };
 use crate::sidecar_runner::{MediaToolsDriver, YoutubeProbedEntry};
 
@@ -50,8 +50,9 @@ fn cleanup_staging_and_record(
     staging_dir: &Path,
     had_temp: bool,
 ) {
-    let _ = std::fs::remove_dir_all(staging_dir);
-    if had_temp {
+    // Só confirma a exclusão que de fato aconteceu.
+    let is_removed = remove_staging(staging_dir).is_ok();
+    if had_temp && is_removed {
         let now = now_epoch_ms();
         let _ = db.record_temp_video_deleted(job_id, now);
         let _ = db.append_download_event(
@@ -316,6 +317,10 @@ async fn execute_job_pipeline(
         return Err(err);
     }
 
+    // Vinculado antes de indexar: se o app fechar no meio, o job é concluído
+    // na abertura em vez de gerar outra mídia numa nova tentativa.
+    db.link_download_result_media(&job.id, &media_id, now_epoch_ms())?;
+
     let inserted = db.insert_media_item(NewMediaItemRecord {
         id: media_id.clone(),
         title: source.title.clone(),
@@ -334,7 +339,6 @@ async fn execute_job_pipeline(
         remove_unindexed_output(&output_path, cover_copy.as_deref());
         return Err(err);
     }
-    db.link_download_result_media(&job.id, &media_id, now_epoch_ms())?;
 
     cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
     *had_temp_video = false;
