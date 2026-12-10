@@ -130,6 +130,15 @@ pub fn add_item_to_music_playlist(
 }
 
 #[tauri::command]
+pub fn add_items_to_music_playlist(
+    db: State<'_, Arc<LibraryDatabase>>,
+    playlist_id: String,
+    media_ids: Vec<String>,
+) -> ArgyResult<()> {
+    db.add_tracks_to_playlist(&playlist_id, &media_ids)
+}
+
+#[tauri::command]
 pub fn remove_item_from_music_playlist(
     db: State<'_, Arc<LibraryDatabase>>,
     playlist_id: String,

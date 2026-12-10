@@ -193,6 +193,15 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     }
   }
 
+  async addItemsToMusicPlaylist(
+    playlistId: string,
+    mediaIds: readonly string[],
+  ): Promise<void> {
+    for (const mediaId of mediaIds) {
+      await this.addItemToMusicPlaylist(playlistId, mediaId);
+    }
+  }
+
   async removeItemFromMusicPlaylist(
     playlistId: string,
     mediaId: string,

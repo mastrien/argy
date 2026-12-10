@@ -181,6 +181,14 @@ export function ArgyDesktopShell({
           {ctrl.activeSection === "playlists" ? (
             <PlaylistsManagerView
               errorMessage={ctrl.libraryError}
+              libraryItems={ctrl.libraryItems}
+              onAddTracks={async (plId, mediaIds) => {
+                await port.addItemsToMusicPlaylist(plId, mediaIds);
+                await ctrl.runLibraryMutation(
+                  async () => plId,
+                  "Erro ao atualizar a playlist.",
+                );
+              }}
               onCreatePlaylist={(name) =>
                 void ctrl.runLibraryMutation(async () => {
                   const created = await port.createMusicPlaylist(name);

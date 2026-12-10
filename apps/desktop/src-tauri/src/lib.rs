@@ -120,6 +120,7 @@ pub fn run() -> Result<(), tauri::Error> {
             library_commands::list_music_playlists,
             library_commands::delete_music_playlist,
             library_commands::add_item_to_music_playlist,
+            library_commands::add_items_to_music_playlist,
             library_commands::remove_item_from_music_playlist,
             library_commands::list_music_playlist_items,
             download_commands::enqueue_media_download,
