@@ -36,6 +36,12 @@ export const UnsupportedUrlDetected: Story = {
   },
 };
 
+export const ClipboardUnavailable: Story = {
+  args: {
+    initialClipboardError: true,
+  },
+};
+
 export const SubmittingState: Story = {
   args: {
     initialUrl: "https://www.youtube.com/playlist?list=PLArgyDemo",

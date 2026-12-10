@@ -1,4 +1,11 @@
-import { Download, HardDrive, Link2, Youtube } from "lucide-react";
+import {
+  ClipboardPaste,
+  Download,
+  Eraser,
+  HardDrive,
+  Link2,
+  Youtube,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
@@ -11,6 +18,13 @@ export interface DesktopQuickCaptureBarProps {
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
   isSubmitting?: boolean;
   initialUrl?: string;
+  initialClipboardError?: boolean;
+  readClipboardText?: () => Promise<string>;
+}
+
+// No WebView2 a primeira leitura pede permissão ao usuário; pode ser negada.
+function readSystemClipboardText(): Promise<string> {
+  return navigator.clipboard.readText();
 }
 
 function SourceKindBadge({ sourceKind }: { sourceKind: UrlSourceKind }) {
@@ -42,12 +56,33 @@ export function DesktopQuickCaptureBar({
   onSubmitUrl,
   isSubmitting = false,
   initialUrl = "",
+  initialClipboardError = false,
+  readClipboardText = readSystemClipboardText,
 }: DesktopQuickCaptureBarProps) {
   const [urlInput, setUrlInput] = useState(initialUrl);
   const detectedKind = detectUrlSourceKind(urlInput);
   const canSubmit =
     !isSubmitting &&
     (detectedKind === "youtube" || detectedKind === "google-drive");
+
+  const [hasClipboardError, setHasClipboardError] = useState(initialClipboardError);
+
+  function changeUrl(nextUrl: string) {
+    setUrlInput(nextUrl);
+    setHasClipboardError(false);
+  }
+
+  async function handlePaste() {
+    try {
+      const pasted = (await readClipboardText()).trim();
+      // Área de transferência vazia não apaga o que já foi digitado.
+      if (pasted) {
+        changeUrl(pasted);
+      }
+    } catch {
+      setHasClipboardError(true);
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,13 +105,33 @@ export function DesktopQuickCaptureBar({
         <input
           aria-label="URL do YouTube ou Google Drive"
           className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-          onChange={(event) => setUrlInput(event.target.value)}
+          onChange={(event) => changeUrl(event.target.value)}
           placeholder="Cole um link do YouTube (vídeo/playlist) ou vídeo público do Google Drive..."
           type="url"
           value={urlInput}
         />
         <SourceKindBadge sourceKind={detectedKind} />
       </div>
+
+      <SmoothButton
+        disabled={isSubmitting}
+        onClick={() => void handlePaste()}
+        prefix={<ClipboardPaste />}
+        size="sm"
+        variant="outline"
+      >
+        Colar
+      </SmoothButton>
+
+      <SmoothButton
+        disabled={isSubmitting || urlInput === ""}
+        onClick={() => changeUrl("")}
+        prefix={<Eraser />}
+        size="sm"
+        variant="outline"
+      >
+        Limpar
+      </SmoothButton>
 
       <SmoothButton
         color="accent"
@@ -89,6 +144,12 @@ export function DesktopQuickCaptureBar({
       >
         Adicionar download
       </SmoothButton>
+
+      {hasClipboardError ? (
+        <p className="w-full text-xs text-destructive-ink" role="alert">
+          Não foi possível ler a área de transferência. Cole com Ctrl+V no campo.
+        </p>
+      ) : null}
     </form>
   );
 }
