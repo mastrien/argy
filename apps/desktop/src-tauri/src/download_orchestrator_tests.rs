@@ -14,8 +14,8 @@ use crate::sidecar_runner::{
     DownloadedTempVideo, MediaToolsDriver, ProbedLocalVideo, YoutubeProbedEntry,
 };
 
-struct FakeToolsDriver {
-    fail_convert: bool,
+pub(crate) struct FakeToolsDriver {
+    pub(crate) fail_convert: bool,
 }
 
 impl MediaToolsDriver for FakeToolsDriver {
@@ -72,13 +72,14 @@ impl MediaToolsDriver for FakeToolsDriver {
     }
 
     fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()> {
-        if self.fail_convert {
-            return Err(ArgyError::Internal("ffmpeg exit 1".into()));
-        }
         if let Some(parent) = spec.output_audio_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        // Como o ffmpeg real, a falha pode deixar um arquivo parcial.
         std::fs::write(&spec.output_audio_path, b"audio-bytes")?;
+        if self.fail_convert {
+            return Err(ArgyError::Internal("ffmpeg exit 1".into()));
+        }
         Ok(())
     }
 }
@@ -159,7 +160,7 @@ async fn processes_youtube_playlist_cleans_temp_videos_and_persists_covers() {
 }
 
 #[tokio::test]
-async fn cancels_non_video_drive_link_and_cleans_temp_on_conversion_failure() {
+async fn cancels_non_video_drive_link_and_keeps_temp_on_conversion_failure() {
     let temp_root = std::env::temp_dir().join("argy_orch_drive_fail");
     let _ = std::fs::remove_dir_all(&temp_root);
     let db = Arc::new(LibraryDatabase::open_in_memory(&temp_root.join("out")).expect("db"));
@@ -221,7 +222,7 @@ async fn cancels_non_video_drive_link_and_cleans_temp_on_conversion_failure() {
         .any(|j| j.stage == DownloadJobStage::Cancelled && j.cancellation_reason.is_some()));
     assert!(jobs
         .iter()
-        .any(|j| j.stage == DownloadJobStage::Failed && j.temp_video_deleted));
+        .any(|j| j.stage == DownloadJobStage::Failed && !j.temp_video_deleted));
     assert!(db
         .list_media_items(MediaLibraryFilter::default())
         .expect("items")

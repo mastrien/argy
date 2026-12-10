@@ -1,7 +1,8 @@
-import type {
-  DownloadJobAuditEvent,
-  DownloadJobRecord,
-  EnqueueDownloadInput,
+import {
+  type DownloadJobAuditEvent,
+  type DownloadJobRecord,
+  type EnqueueDownloadInput,
+  hasRetainedTempVideo,
 } from "@/domain/downloadJobModel";
 import { detectUrlSourceKind } from "@/domain/formatDurationTimestamp";
 import {
@@ -122,6 +123,26 @@ export class InMemoryDownloadQueueState {
     this.pushEvent(jobId, "cleaning_temp_video", "Vídeo temporário apagado do disco.", now + 3);
     this.pushEvent(jobId, "completed", "Áudio indexado na biblioteca SQLite.", now + 4);
     return [completed];
+  }
+
+  // Simula uma nova tentativa bem-sucedida; não cria a mídia na biblioteca.
+  retry(jobId: string): void {
+    this.updateRetained(jobId, {
+      stage: "completed",
+      progressPercent: 100,
+      tempVideoDeleted: true,
+      statusMessage: "Áudio salvo e vídeo temporário removido.",
+    });
+  }
+
+  discardTempVideo(jobId: string): void {
+    this.updateRetained(jobId, { tempVideoDeleted: true });
+  }
+
+  private updateRetained(jobId: string, changes: Partial<DownloadJobRecord>) {
+    this.jobs = this.jobs.map((job) =>
+      job.id === jobId && hasRetainedTempVideo(job) ? { ...job, ...changes } : job,
+    );
   }
 
   listJobs(): DownloadJobRecord[] {

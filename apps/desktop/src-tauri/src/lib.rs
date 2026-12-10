@@ -4,6 +4,7 @@ mod download_orchestrator;
 #[cfg(test)]
 mod download_orchestrator_tests;
 mod download_repository;
+mod download_retention_repository;
 mod download_source_stage;
 mod error;
 mod ffmpeg_args_builder;
@@ -13,6 +14,11 @@ mod library_repository;
 mod media_domain;
 mod playback_repository;
 mod playlist_repository;
+mod retained_downloads;
+#[cfg(test)]
+mod retained_downloads_fault_tests;
+#[cfg(test)]
+mod retained_downloads_tests;
 mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
@@ -76,6 +82,19 @@ pub fn run() -> Result<(), tauri::Error> {
                     }
                 }
             }
+            let instance_lock = retained_downloads::hold_instance_lock(&app_data_dir, || {
+                if let Err(err) =
+                    retained_downloads::settle_downloads_at_startup(&database, &staging_root)
+                {
+                    eprintln!("Downloads interrompidos não foram acertados: {err}");
+                }
+            });
+            match instance_lock {
+                Ok(lock) => {
+                    app.manage(lock);
+                }
+                Err(err) => eprintln!("Trava de instância indisponível: {err}"),
+            }
             app.manage(database);
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,
@@ -101,6 +120,8 @@ pub fn run() -> Result<(), tauri::Error> {
             download_commands::enqueue_media_download,
             download_commands::list_download_jobs,
             download_commands::list_download_job_events,
+            download_commands::retry_media_download,
+            download_commands::discard_download_temp_video,
         ])
         .run(tauri::generate_context!())
 }

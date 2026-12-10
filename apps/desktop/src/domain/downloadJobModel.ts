@@ -62,6 +62,10 @@ export function isActiveDownloadStage(stage: DownloadJobStage): boolean {
   );
 }
 
+export function hasRetainedTempVideo(job: DownloadJobRecord): boolean {
+  return job.stage === "failed" && Boolean(job.tempVideoPath) && !job.tempVideoDeleted;
+}
+
 export function countActiveDownloadJobs(
   jobs: readonly DownloadJobRecord[],
 ): number {

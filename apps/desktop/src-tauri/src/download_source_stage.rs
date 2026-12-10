@@ -2,13 +2,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
+
 use crate::download_domain::{extract_google_drive_file_id, DownloadJobRecord, DownloadJobStage};
 use crate::error::{ArgyError, ArgyResult};
 use crate::google_drive_probe::{fetch_validated_google_drive_temp_video, GoogleDriveFetchOutcome};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::MediaSourceProvider;
+use crate::retained_downloads::remember_retained_source;
 use crate::sidecar_runner::MediaToolsDriver;
 
+#[derive(Debug, Serialize, Deserialize)]
 pub struct AcquiredTempSource {
     pub temp_video_path: PathBuf,
     pub cover_path: Option<PathBuf>,
@@ -154,32 +158,45 @@ async fn acquire_drive_temp_video(
                 &msg,
                 now_epoch_ms(),
             )?;
-            let driver_bg = Arc::clone(driver);
-            let target_bg = temp_target.clone();
-            let probed =
-                tokio::task::spawn_blocking(move || driver_bg.probe_local_video(&target_bg))
-                    .await
-                    .map_err(|err| ArgyError::Internal(format!("Falha no ffprobe: {err}")))??;
-            if !probed.has_video_stream {
-                let reason =
-                    "Download cancelado: o arquivo baixado do Drive não possui trilha de vídeo."
-                        .to_string();
-                db.mark_download_cancelled(&job.id, &reason, now_epoch_ms())?;
-                db.append_download_event(
-                    &job.id,
-                    DownloadJobStage::Cancelled,
-                    &reason,
-                    now_epoch_ms(),
-                )?;
-                return Ok(SourceStageResult::Cancelled);
-            }
-            Ok(SourceStageResult::Acquired(AcquiredTempSource {
+            let source = AcquiredTempSource {
                 temp_video_path: temp_target,
                 cover_path: None,
                 title: file_name.unwrap_or_else(|| job.title.clone()),
                 author: "Google Drive".to_string(),
-                duration_seconds: probed.duration_seconds,
-            }))
+                duration_seconds: 0,
+            };
+            // Marcado antes da inspeção: se o ffprobe falhar, o vídeo continua útil.
+            mark_retained_source(staging_dir, &source);
+            inspect_drive_video(db, driver, job, source).await
         }
     }
+}
+
+/// Sem a marca o download segue, só não poderá ser reaproveitado.
+pub fn mark_retained_source(staging_dir: &Path, source: &AcquiredTempSource) {
+    if let Err(err) = remember_retained_source(staging_dir, source) {
+        eprintln!("Vídeo não marcado para nova tentativa: {err}");
+    }
+}
+
+/// Confirma a trilha de vídeo e mede a duração, que decide a categoria.
+pub async fn inspect_drive_video(
+    db: &LibraryDatabase,
+    driver: &Arc<dyn MediaToolsDriver>,
+    job: &DownloadJobRecord,
+    mut source: AcquiredTempSource,
+) -> ArgyResult<SourceStageResult> {
+    let driver_bg = Arc::clone(driver);
+    let target_bg = source.temp_video_path.clone();
+    let probed = tokio::task::spawn_blocking(move || driver_bg.probe_local_video(&target_bg))
+        .await
+        .map_err(|err| ArgyError::Internal(format!("Falha no ffprobe: {err}")))??;
+    if !probed.has_video_stream {
+        let reason = "Download cancelado: o arquivo baixado do Drive não possui trilha de vídeo.";
+        db.mark_download_cancelled(&job.id, reason, now_epoch_ms())?;
+        db.append_download_event(&job.id, DownloadJobStage::Cancelled, reason, now_epoch_ms())?;
+        return Ok(SourceStageResult::Cancelled);
+    }
+    source.duration_seconds = probed.duration_seconds;
+    Ok(SourceStageResult::Acquired(source))
 }

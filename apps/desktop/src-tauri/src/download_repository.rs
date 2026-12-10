@@ -40,6 +40,10 @@ impl LibraryDatabase {
         })
     }
 
+    pub fn get_download_job(&self, job_id: &str) -> ArgyResult<DownloadJobRecord> {
+        self.with_connection(|conn| query_download_job_by_id(conn, job_id))
+    }
+
     pub fn append_download_event(
         &self,
         job_id: &str,
@@ -123,7 +127,11 @@ impl LibraryDatabase {
             conn.execute(
                 "UPDATE download_jobs
                  SET stage = 'completed', progress_percent = 100, title = ?1, author = ?2,
-                     result_media_id = ?3, status_message = 'Áudio salvo e vídeo temporário removido.',
+                     result_media_id = ?3,
+                     status_message = CASE
+                         WHEN temp_video_path IS NOT NULL AND temp_video_deleted = 0
+                         THEN 'Áudio salvo; o vídeo temporário não pôde ser apagado.'
+                         ELSE 'Áudio salvo e vídeo temporário removido.' END,
                      updated_at_epoch_ms = ?4
                  WHERE id = ?5",
                 params![title, author, media_id, now_ms, job_id],

@@ -84,6 +84,8 @@ const meta: Meta<typeof TransparentDownloadsView> = {
     onChangeBitrate: () => undefined,
     onChangeCategoryOverride: () => undefined,
     onLoadJobEvents: () => undefined,
+    onRetryJob: () => undefined,
+    onDiscardTempVideo: () => undefined,
   },
 };
 
@@ -127,6 +129,29 @@ export const ValidatingSourceLoading: Story = {
       },
     ],
     eventsByJobId: {},
+  },
+};
+
+export const FailedKeepingTempVideo: Story = {
+  args: {
+    jobs: [
+      {
+        ...SAMPLE_JOBS[0]!,
+        id: "dl-retained",
+        stage: "failed",
+        progressPercent: 70,
+        statusMessage: "ffmpeg falhou ao codificar faixa. O vídeo baixado foi mantido.",
+      },
+    ],
+    eventsByJobId: {},
+  },
+};
+
+export const ActionError: Story = {
+  args: {
+    jobs: [],
+    eventsByJobId: {},
+    errorMessage: "Não foi possível apagar o vídeo temporário: arquivo em uso.",
   },
 };
 
