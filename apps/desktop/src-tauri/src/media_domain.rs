@@ -153,6 +153,15 @@ pub struct PlaylistSummary {
     pub name: String,
     pub track_count: u64,
     pub created_at_epoch_ms: i64,
+    /// Capas das primeiras faixas, para o mosaico.
+    pub preview_covers: Vec<PlaylistCoverTile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistCoverTile {
+    pub cover_art_path: Option<String>,
+    pub category: MediaCategory,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -170,6 +170,11 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
       name: pl.name,
       trackCount: pl.trackIds.length,
       createdAtEpochMs: pl.createdAtEpochMs,
+      previewCovers: pl.trackIds
+        .map((trackId) => this.items.find((item) => item.id === trackId))
+        .filter((item): item is LibraryMediaItem => item !== undefined)
+        .slice(0, 4)
+        .map((item) => ({ coverArtPath: item.coverArtPath, category: item.category })),
     }));
   }
 
