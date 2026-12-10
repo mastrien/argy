@@ -65,6 +65,14 @@ describe("MediaMetadataDialog", () => {
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
   });
 
+  it("lets double clicks select text inside the fields", () => {
+    renderDialog();
+    const field = screen.getByLabelText("Título");
+
+    expect(fireEvent.mouseDown(field, { detail: 2 })).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("dialog"), { detail: 1 })).toBe(false);
+  });
+
   it("cancels with Escape and refuses a blank title", () => {
     const { onClose, onSave } = renderDialog();
 

@@ -53,6 +53,7 @@ fn clean_metadata_field(raw: &str) -> String {
 }
 
 /// Copia áudio e capa sem recodificar, trocando só título e autor.
+// Só áudio e capa: capítulos de M4A viram uma faixa de dados que o muxer recusa.
 pub fn build_ffmpeg_retag_args(spec: &AudioTagRewriteSpec) -> Vec<String> {
     let input = spec.input_audio_path.to_string_lossy().into_owned();
     let mut args: Vec<String> = [
@@ -60,7 +61,9 @@ pub fn build_ffmpeg_retag_args(spec: &AudioTagRewriteSpec) -> Vec<String> {
         "-i",
         &input,
         "-map",
-        "0",
+        "0:a",
+        "-map",
+        "0:v?",
         "-map_metadata",
         "0",
         "-c",

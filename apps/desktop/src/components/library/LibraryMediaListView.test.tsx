@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 import { LibraryMediaListView } from "./LibraryMediaListView";
@@ -71,7 +71,7 @@ describe("LibraryMediaListView", () => {
     expect(onDeleteItem).toHaveBeenCalledWith("p1");
   });
 
-  it("opens the editor and forwards the new metadata", () => {
+  it("opens the editor and forwards the new metadata", async () => {
     const onSaveMetadata = vi.fn(() => Promise.resolve());
     render(
       <LibraryMediaListView
@@ -91,5 +91,6 @@ describe("LibraryMediaListView", () => {
       title: "Solaris II",
       author: "Lo-Fi Lab",
     });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

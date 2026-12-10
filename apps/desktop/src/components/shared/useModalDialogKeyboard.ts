@@ -47,7 +47,12 @@ export function useModalDialogKeyboard(
 
 // Impede que o mousedown mova o foco: no texto, no fundo ou no 2º clique.
 export function keepCurrentFocus(event: MouseEvent<HTMLElement>) {
-  const onControl = (event.target as Element).closest("button, input, label") !== null;
+  const target = event.target as Element;
+  // Nos campos o duplo e o triplo clique precisam selecionar o texto.
+  if (target.closest("input") !== null) {
+    return;
+  }
+  const onControl = target.closest("button, label") !== null;
   if (!onControl || event.detail > 1) {
     event.preventDefault();
   }

@@ -157,6 +157,9 @@ fn retag_arguments_copy_streams_and_tag_both_levels() {
     let opus = build_ffmpeg_retag_args(&spec(AudioOutputFormat::Opus));
 
     assert!(mp3.windows(2).any(|pair| pair == ["-c", "copy"]));
+    assert!(mp3
+        .windows(4)
+        .any(|args| args == ["-map", "0:a", "-map", "0:v?"]));
     assert!(mp3.windows(2).any(|pair| pair == ["-id3v2_version", "3"]));
     assert!(opus
         .windows(2)
