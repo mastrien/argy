@@ -11,6 +11,7 @@ describe("ArgyDesktopShell bulk playlist add", () => {
       initialItems: [buildPickerSampleTrack("m1", "Alfa"), buildPickerSampleTrack("m2", "Beta")],
     });
     const playlist = await port.createMusicPlaylist("Treino");
+    await port.addItemToMusicPlaylist(playlist.id, "m1");
     render(
       <ThemeModeProvider>
         <ArgyDesktopShell initialSection="playlists" libraryPort={port} />
@@ -19,8 +20,9 @@ describe("ArgyDesktopShell bulk playlist add", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /^Treino/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Adicionar músicas" }));
+    expect(screen.getByRole("checkbox", { name: /Alfa/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Selecionar visíveis" }));
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar (2)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar (1)" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("button", { name: "Tocar Beta" })).toBeInTheDocument();

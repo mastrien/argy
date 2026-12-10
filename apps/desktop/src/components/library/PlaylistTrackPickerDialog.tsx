@@ -15,6 +15,7 @@ export interface PlaylistTrackPickerDialogProps {
   items: readonly LibraryMediaItem[];
   trackIdsInPlaylist: readonly string[];
   initialError?: string | null;
+  initialSaving?: boolean;
   onClose: () => void;
   onAdd: (mediaIds: readonly string[]) => Promise<void>;
 }
@@ -27,6 +28,7 @@ export function PlaylistTrackPickerDialog({
   items,
   trackIdsInPlaylist,
   initialError = null,
+  initialSaving = false,
   onClose,
   onAdd,
 }: PlaylistTrackPickerDialogProps) {
@@ -34,7 +36,7 @@ export function PlaylistTrackPickerDialog({
   const [category, setCategory] = useState<"all" | MediaCategory>("all");
   // A ordem de inserção é a ordem em que as faixas entram na playlist.
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, setIsSaving] = useState(initialSaving);
   const [errorMessage, setErrorMessage] = useState(initialError);
   const dialogRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -118,6 +120,7 @@ export function PlaylistTrackPickerDialog({
         </div>
         <PlaylistTrackPickerList
           disabled={isSaving}
+          emptyMessage={items.length === 0 ? "Sua biblioteca está vazia." : undefined}
           idsInPlaylist={inPlaylist}
           items={visible}
           onToggle={toggle}

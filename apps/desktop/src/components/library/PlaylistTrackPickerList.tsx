@@ -6,6 +6,7 @@ export interface PlaylistTrackPickerListProps {
   idsInPlaylist: ReadonlySet<string>;
   selectedIds: readonly string[];
   disabled?: boolean;
+  emptyMessage?: string;
   onToggle: (mediaId: string) => void;
 }
 
@@ -14,10 +15,11 @@ export function PlaylistTrackPickerList({
   idsInPlaylist,
   selectedIds,
   disabled = false,
+  emptyMessage = "Nenhuma faixa encontrada.",
   onToggle,
 }: PlaylistTrackPickerListProps) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-xs text-muted-foreground">Nenhuma faixa encontrada.</p>;
+    return <p className="py-6 text-center text-xs text-muted-foreground">{emptyMessage}</p>;
   }
   return (
     <ul className="flex max-h-72 min-h-24 flex-col gap-1.5 overflow-y-auto">

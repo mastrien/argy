@@ -33,4 +33,6 @@ export const Picking: Story = {};
 
 export const EmptyLibrary: Story = { args: { items: [], trackIdsInPlaylist: [] } };
 
+export const Saving: Story = { args: { initialSaving: true } };
+
 export const SaveError: Story = { args: { initialError: "Playlist não encontrada." } };

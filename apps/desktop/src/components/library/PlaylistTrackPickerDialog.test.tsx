@@ -67,6 +67,20 @@ describe("PlaylistTrackPickerDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("tells an empty library apart from an empty search", () => {
+    render(
+      <PlaylistTrackPickerDialog
+        items={[]}
+        onAdd={vi.fn()}
+        onClose={vi.fn()}
+        playlistName="Treino"
+        trackIdsInPlaylist={[]}
+      />,
+    );
+
+    expect(screen.getByText("Sua biblioteca está vazia.")).toBeInTheDocument();
+  });
+
   it("closes with Escape, but not while saving", () => {
     const { onClose } = renderPicker(vi.fn(() => new Promise<void>(() => undefined)));
     fireEvent.keyDown(document, { key: "Escape" });

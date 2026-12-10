@@ -35,6 +35,8 @@ const meta: Meta<typeof PlaylistsManagerView> = {
     onDeletePlaylist: () => undefined,
     onRemoveTrack: () => undefined,
     onPlayTrack: () => undefined,
+    libraryItems: SAMPLE_TRACKS,
+    onAddTracks: () => Promise.resolve(),
   },
 };
 
