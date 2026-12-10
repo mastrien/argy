@@ -37,6 +37,7 @@ const meta: Meta<typeof PlaylistsManagerView> = {
     onPlayTrack: () => undefined,
     libraryItems: SAMPLE_TRACKS,
     onAddTracks: () => Promise.resolve(),
+    onEnqueueTrack: () => undefined,
   },
 };
 

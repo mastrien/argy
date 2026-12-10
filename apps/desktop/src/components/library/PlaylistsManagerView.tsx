@@ -1,4 +1,12 @@
-import { ListMusic, ListPlus, Play, Plus, Trash2 } from "lucide-react";
+import {
+  ListEnd,
+  ListMusic,
+  ListPlus,
+  ListStart,
+  Play,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
@@ -27,6 +35,7 @@ export interface PlaylistsManagerViewProps {
     playlist: PlaylistSummary,
     tracks: readonly LibraryMediaItem[],
   ) => void;
+  onEnqueueTrack?: (item: LibraryMediaItem, placement: "next" | "end") => void;
   libraryItems?: readonly LibraryMediaItem[];
   onAddTracks?: (playlistId: string, mediaIds: readonly string[]) => Promise<void>;
 }
@@ -42,6 +51,7 @@ export function PlaylistsManagerView({
   onRemoveTrack,
   onPlayTrack,
   onPlayPlaylist,
+  onEnqueueTrack,
   libraryItems = [],
   onAddTracks,
 }: PlaylistsManagerViewProps) {
@@ -209,6 +219,28 @@ export function PlaylistsManagerView({
                       >
                         <Play />
                       </SmoothButton>
+                      {onEnqueueTrack ? (
+                        <>
+                          <SmoothButton
+                            aria-label={`Tocar ${track.title} em seguida`}
+                            onClick={() => onEnqueueTrack(track, "next")}
+                            size="icon-sm"
+                            title="Tocar em seguida"
+                            variant="ghost"
+                          >
+                            <ListStart />
+                          </SmoothButton>
+                          <SmoothButton
+                            aria-label={`Adicionar ${track.title} à fila`}
+                            onClick={() => onEnqueueTrack(track, "end")}
+                            size="icon-sm"
+                            title="Adicionar à fila"
+                            variant="ghost"
+                          >
+                            <ListEnd />
+                          </SmoothButton>
+                        </>
+                      ) : null}
                       {activePlaylist ? (
                         <SmoothButton
                           aria-label={`Remover ${track.title} da playlist`}
