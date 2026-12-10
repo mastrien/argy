@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_IN_MEMORY_SETTINGS } from "@/adapters/inMemoryDesktopLibraryAdapter";
+import { describeDesktopCommandError } from "@/domain/describeDesktopCommandError";
 import {
   countActiveDownloadJobs,
   type DownloadJobAuditEvent,
@@ -105,7 +106,7 @@ export function useArgyDesktopController(
         await syncPlaylistTracks(resolvedPlaylistId);
       } catch (error) {
         setLibraryError(
-          error instanceof Error ? error.message : "Erro ao carregar dados.",
+          describeDesktopCommandError(error, "Erro ao carregar dados."),
         );
       } finally {
         setLibraryLoading(false);
@@ -135,9 +136,7 @@ export function useArgyDesktopController(
         })
         .catch((error) => {
           setLibraryError(
-            error instanceof Error
-              ? error.message
-              : "Erro ao atualizar fila de downloads.",
+            describeDesktopCommandError(error, "Erro ao atualizar fila de downloads."),
           );
         });
     }, 800);
@@ -154,7 +153,7 @@ export function useArgyDesktopController(
       await refreshAllState(preferredPlaylistId);
     } catch (error) {
       setLibraryError(
-        error instanceof Error ? error.message : fallbackMessage,
+        describeDesktopCommandError(error, fallbackMessage),
       );
     }
   }
@@ -171,9 +170,7 @@ export function useArgyDesktopController(
     setSelectedPlaylistId(playlistId);
     void syncPlaylistTracks(playlistId).catch((error) => {
       setLibraryError(
-        error instanceof Error
-          ? error.message
-          : "Erro ao carregar faixas da playlist.",
+        describeDesktopCommandError(error, "Erro ao carregar faixas da playlist."),
       );
     });
   }
@@ -192,7 +189,7 @@ export function useArgyDesktopController(
       await refreshAllState();
     } catch (error) {
       setLibraryError(
-        error instanceof Error ? error.message : "Erro ao enfileirar download.",
+        describeDesktopCommandError(error, "Erro ao enfileirar download."),
       );
     } finally {
       setIsEnqueuingDownload(false);
@@ -208,9 +205,7 @@ export function useArgyDesktopController(
     try {
       await action();
     } catch (error) {
-      // Erros de comandos Tauri chegam como texto, não como Error.
-      failure =
-        error instanceof Error ? error.message : typeof error === "string" ? error : fallbackMessage;
+      failure = describeDesktopCommandError(error, fallbackMessage);
     }
     // O refresh limpa o erro: a mensagem é gravada depois dele.
     await refreshAllState();
@@ -239,7 +234,7 @@ export function useArgyDesktopController(
       setDownloadEventsByJobId((prev) => ({ ...prev, [jobId]: events }));
     } catch (error) {
       setLibraryError(
-        error instanceof Error ? error.message : "Erro ao ler histórico.",
+        describeDesktopCommandError(error, "Erro ao ler histórico."),
       );
     }
   }
@@ -256,7 +251,7 @@ export function useArgyDesktopController(
     } catch (error) {
       setSettingsStatus("error");
       setSettingsError(
-        error instanceof Error ? error.message : "Erro ao salvar.",
+        describeDesktopCommandError(error, "Erro ao salvar."),
       );
     }
   }

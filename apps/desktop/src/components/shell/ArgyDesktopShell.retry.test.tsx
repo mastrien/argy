@@ -50,7 +50,10 @@ describe("ArgyDesktopShell retained download actions", () => {
 
   it("shows a command failure on the downloads screen", async () => {
     const port = new InMemoryDesktopLibraryAdapter({ initialDownloadJobs: [RETAINED_JOB] });
-    vi.spyOn(port, "discardDownloadTempVideo").mockRejectedValue("arquivo em uso");
+    vi.spyOn(port, "discardDownloadTempVideo").mockRejectedValue({
+      code: "IO_ERROR",
+      message: "arquivo em uso",
+    });
     renderShell(port);
 
     fireEvent.click(await screen.findByRole("button", { name: "Apagar vídeo" }));

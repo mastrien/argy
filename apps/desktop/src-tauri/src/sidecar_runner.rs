@@ -197,6 +197,8 @@ impl MediaToolsDriver for SidecarCommandDriver {
             &build_yt_dlp_temp_video_download_args(video_url, &template, ffmpeg_loc),
             "yt-dlp download",
         )?;
+        // As cópias do ffmpeg não podem ficar numa pasta que pode ser mantida.
+        let _ = std::fs::remove_dir_all(&tools_dir);
 
         let (video_path, cover_path) = detect_staging_video_and_cover(staging_dir)?;
         let resolved_video = video_path.ok_or_else(|| {

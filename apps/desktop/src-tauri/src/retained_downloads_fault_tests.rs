@@ -22,6 +22,7 @@ use crate::sidecar_runner::{
 struct FaultyDriver {
     probe_fails: AtomicBool,
     blocks_cleanup: bool,
+    lacks_video: AtomicBool,
 }
 
 fn healthy() -> FakeToolsDriver {
@@ -47,7 +48,9 @@ impl MediaToolsDriver for FaultyDriver {
         if self.probe_fails.load(Ordering::SeqCst) {
             return Err(ArgyError::Internal("ffprobe indisponível".into()));
         }
-        healthy().probe_local_video(video)
+        let mut probed = healthy().probe_local_video(video)?;
+        probed.has_video_stream = !self.lacks_video.load(Ordering::SeqCst);
+        Ok(probed)
     }
 
     fn extract_frame_cover(&self, video: &Path, cover: &Path) -> ArgyResult<Option<PathBuf>> {
@@ -128,6 +131,42 @@ async fn drive_video_survives_a_failed_inspection_and_is_retried() {
     assert_eq!(fx.job(&id).stage, DownloadJobStage::Completed);
     let items = fx.db.list_media_items(Default::default()).expect("items");
     assert_eq!(items[0].duration_seconds, 600);
+}
+
+#[tokio::test]
+async fn a_drive_file_without_video_is_cancelled_on_download_and_on_retry() {
+    for fails_first in [false, true] {
+        let fx = Fixture::new(&format!("drive_audio_only_{fails_first}"));
+        let driver = Arc::new(FaultyDriver::default());
+        driver.lacks_video.store(true, Ordering::SeqCst);
+        driver.probe_fails.store(fails_first, Ordering::SeqCst);
+        let request = EnqueueDownloadRequest {
+            url: "https://drive.google.com/file/d/audio123/view".into(),
+            audio_format: None,
+            bitrate_kbps: None,
+            manual_category: None,
+        };
+        let port: Arc<dyn MediaToolsDriver> = driver.clone();
+        let queued = enqueue_download_jobs(&fx.db, &port, &request)
+            .await
+            .expect("enqueue");
+        let id = queued[0].0.id.clone();
+        let base = serve_one_video().await;
+        run(&fx, Arc::clone(&driver), queued[0].0.clone(), Some(base)).await;
+        if fails_first {
+            driver.probe_fails.store(false, Ordering::SeqCst);
+            let reopened = reopen_retained_job(&fx.db, &fx.staging(), &id)
+                .expect("reopen")
+                .expect("queued again");
+            run(&fx, driver, reopened, None).await;
+        }
+
+        let job = fx.job(&id);
+        assert_eq!(job.stage, DownloadJobStage::Cancelled);
+        assert!(job.temp_video_deleted && !video_path(&job).exists());
+        assert!(!fx.staging().join(&id).exists());
+        assert_eq!(fx.media_count(), 0);
+    }
 }
 
 #[tokio::test]
