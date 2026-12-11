@@ -11,6 +11,8 @@ mod ffmpeg_args_builder;
 mod google_drive_probe;
 mod library_commands;
 mod library_repository;
+mod listening_commands;
+mod listening_repository;
 mod media_domain;
 mod media_metadata;
 #[cfg(test)]
@@ -129,6 +131,9 @@ pub fn run() -> Result<(), tauri::Error> {
             download_commands::list_download_job_events,
             download_commands::retry_media_download,
             download_commands::discard_download_temp_video,
+            listening_commands::add_listening_time,
+            listening_commands::list_listening_time,
+            listening_commands::clear_listening_time,
         ])
         .run(tauri::generate_context!())
 }

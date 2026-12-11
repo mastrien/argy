@@ -5,6 +5,7 @@ export type DesktopNavigationSection =
   | "podcasts"
   | "playlists"
   | "downloads"
+  | "stats"
   | "settings";
 
 export interface DesktopNavigationItem {
@@ -33,6 +34,11 @@ export const DESKTOP_NAVIGATION_ITEMS: readonly DesktopNavigationItem[] = [
     id: "downloads",
     label: "Downloads",
     description: "Fila transparente, vídeos temporários e histórico",
+  },
+  {
+    id: "stats",
+    label: "Estatísticas",
+    description: "Tempo ouvido por período, origem e faixa",
   },
   {
     id: "settings",

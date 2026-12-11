@@ -58,12 +58,13 @@ describe("detectUrlSourceKind", () => {
     expect(detectUrlSourceKind("not a valid url")).toBe("unsupported");
   });
 
-  it("exposes the five desktop navigation sections", () => {
+  it("exposes the six desktop navigation sections", () => {
     expect(DESKTOP_NAVIGATION_ITEMS.map((item) => item.id)).toEqual([
       "music",
       "podcasts",
       "playlists",
       "downloads",
+      "stats",
       "settings",
     ]);
   });

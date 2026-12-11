@@ -121,6 +121,17 @@ pub fn initialize_sqlite_schema(
             accent_color TEXT NOT NULL DEFAULT 'pink'
         );
 
+        CREATE TABLE IF NOT EXISTS listening_daily (
+            day TEXT NOT NULL,
+            media_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            source_provider TEXT NOT NULL,
+            category TEXT NOT NULL,
+            listened_ms INTEGER NOT NULL,
+            PRIMARY KEY (day, media_id)
+        );
+
         CREATE TABLE IF NOT EXISTS download_jobs (
             id TEXT PRIMARY KEY,
             source_url TEXT NOT NULL,
