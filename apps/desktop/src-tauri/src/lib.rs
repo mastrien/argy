@@ -15,6 +15,7 @@ mod media_domain;
 mod media_metadata;
 #[cfg(test)]
 mod media_metadata_tests;
+mod media_padding;
 mod playback_repository;
 mod playlist_repository;
 mod retained_downloads;

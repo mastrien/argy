@@ -6,11 +6,17 @@ import {
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { describeDesktopCommandError } from "@/domain/describeDesktopCommandError";
+import { formatDurationTimestamp } from "@/domain/formatDurationTimestamp";
 import {
   type LibraryMediaItem,
   MAX_METADATA_FIELD_CHARS,
   type MediaMetadataInput,
 } from "@/domain/mediaCategorization";
+import {
+  formatPlaybackPaddingField,
+  parsePlaybackTimestampSeconds,
+  validatePlaybackPadding,
+} from "@/domain/playbackPadding";
 
 export interface MediaMetadataDialogProps {
   item: LibraryMediaItem;
@@ -32,6 +38,8 @@ export function MediaMetadataDialog({
 }: MediaMetadataDialogProps) {
   const [title, setTitle] = useState(item.title);
   const [author, setAuthor] = useState(item.author);
+  const [start, setStart] = useState(formatPlaybackPaddingField(item.playbackStartSeconds));
+  const [end, setEnd] = useState(formatPlaybackPaddingField(item.playbackEndSeconds));
   const [isSaving, setIsSaving] = useState(initialSaving);
   const [errorMessage, setErrorMessage] = useState(initialError);
   const dialogRef = useRef<HTMLFormElement>(null);
@@ -52,7 +60,12 @@ export function MediaMetadataDialog({
     setIsSaving(true);
     setErrorMessage(null);
     try {
-      await onSave({ title, author });
+      const padding = validatePlaybackPadding(
+        parsePlaybackTimestampSeconds(start) ?? 0,
+        parsePlaybackTimestampSeconds(end),
+        item.durationSeconds,
+      );
+      await onSave({ title, author, ...padding });
       onClose();
     } catch (error) {
       setErrorMessage(describeDesktopCommandError(error, "Falha ao salvar."));
@@ -97,6 +110,32 @@ export function MediaMetadataDialog({
             value={author}
           />
         </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-foreground">
+            Início
+            <input
+              className={FIELD_CLASS}
+              disabled={isSaving}
+              onChange={(event) => setStart(event.target.value)}
+              placeholder="0:00"
+              value={start}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-foreground">
+            Fim
+            <input
+              className={FIELD_CLASS}
+              disabled={isSaving}
+              onChange={(event) => setEnd(event.target.value)}
+              placeholder={formatDurationTimestamp(item.durationSeconds)}
+              value={end}
+            />
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Corte de reprodução opcional (mm:ss ou segundos). Duração:{" "}
+          {formatDurationTimestamp(item.durationSeconds)}.
+        </p>
         {errorMessage ? (
           <SmoothAlert
             description={errorMessage}

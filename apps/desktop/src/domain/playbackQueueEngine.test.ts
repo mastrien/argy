@@ -138,4 +138,22 @@ describe("playbackQueueEngine", () => {
     expect(getOrderedQueueTracks(next).map((track) => track.id)).toEqual(expected);
     expect(getCurrentQueuedTrack(next)?.id).toBe("m2");
   });
+
+  it.each([
+    ["music", 0, 30],
+    ["podcast", 0, 30],
+    ["podcast", 10, 30],
+    ["podcast", 90, 90],
+    ["podcast", 150, 30],
+    ["podcast", 190, 30],
+  ] as const)("resumes a trimmed %s saved at %i from %i", (category, saved, expected) => {
+    const track = makeTrack("t", {
+      category,
+      lastPositionSeconds: saved,
+      playbackStartSeconds: 30,
+      playbackEndSeconds: 150,
+    });
+
+    expect(resolveInitialResumeSeconds(track)).toBe(expected);
+  });
 });

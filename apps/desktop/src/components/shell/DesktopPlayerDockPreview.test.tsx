@@ -163,4 +163,32 @@ describe("DesktopPlayerDockPreview", () => {
     expect(container.querySelector("audio")).not.toBe(second);
     play.mockRestore();
   });
+
+  it("never lets the audio element play before the defined start", () => {
+    const { container } = render(
+      <DesktopPlayerDockPreview
+        onSeek={vi.fn()}
+        onTogglePlay={vi.fn()}
+        track={{
+          title: "Cortada",
+          author: "Autor",
+          category: "music",
+          playableSrc: "asset://song.mp3",
+          currentSeconds: 1,
+          startSeconds: 1,
+          durationSeconds: 200,
+          isPlaying: false,
+        }}
+      />,
+    );
+    const audio = container.querySelector("audio")!;
+
+    audio.currentTime = 0.4;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(1);
+
+    audio.currentTime = 0;
+    fireEvent.timeUpdate(audio);
+    expect(audio.currentTime).toBe(1);
+  });
 });

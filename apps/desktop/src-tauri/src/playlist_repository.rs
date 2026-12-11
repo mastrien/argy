@@ -165,7 +165,8 @@ impl LibraryDatabase {
             let mut stmt = conn.prepare(
                 "SELECT m.id, m.title, m.author, m.source_url, m.source_provider, m.duration_seconds,
                         m.category, m.is_category_manual, m.audio_format, m.bitrate_kbps,
-                        m.file_path, m.cover_art_path, m.last_position_seconds, m.created_at_epoch_ms
+                        m.file_path, m.cover_art_path, m.last_position_seconds, m.created_at_epoch_ms,
+                        m.playback_start_seconds, m.playback_end_seconds
                  FROM playlist_tracks pt
                  INNER JOIN media_items m ON m.id = pt.media_id
                  WHERE pt.playlist_id = ?1

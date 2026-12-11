@@ -28,6 +28,8 @@ export interface PreviewPlayerTrack {
   coverArtPath?: string | null;
   currentSeconds: number;
   durationSeconds: number;
+  /** Início definido pelo usuário: o áudio nunca toca antes dele. */
+  startSeconds?: number;
   isPlaying: boolean;
   playbackRate?: PodcastPlaybackRate;
   shuffleEnabled?: boolean;
@@ -79,6 +81,7 @@ export function DesktopPlayerDockPreview({
   const trackCategory = track?.category;
   const currentSeconds = track?.currentSeconds ?? 0;
   const isPlaying = track?.isPlaying ?? false;
+  const startSeconds = track?.startSeconds ?? 0;
   // Editar as tags regrava o arquivo: o elemento é recriado para recarregá-lo.
   const audioRevision = JSON.stringify([playableSrc, track?.title, track?.author]);
 
@@ -131,15 +134,20 @@ export function DesktopPlayerDockPreview({
               trackCategory === "podcast" ? currentRate : 1;
             if (
               hasTrack &&
-              Math.abs(event.currentTarget.currentTime - currentSeconds) > 1
+              (Math.abs(event.currentTarget.currentTime - currentSeconds) > 1 ||
+                event.currentTarget.currentTime < startSeconds)
             ) {
               event.currentTarget.currentTime = currentSeconds;
             }
             onAudioLoadedMetadata?.(event.currentTarget.duration);
           }}
-          onTimeUpdate={(event) =>
-            onAudioTimeUpdate?.(event.currentTarget.currentTime)
-          }
+          onTimeUpdate={(event) => {
+            // O próprio player volta ao início quando a faixa reinicia sozinha.
+            if (event.currentTarget.currentTime < startSeconds) {
+              event.currentTarget.currentTime = startSeconds;
+            }
+            onAudioTimeUpdate?.(event.currentTarget.currentTime);
+          }}
           preload="metadata"
           ref={audioRef}
           src={playableSrc}

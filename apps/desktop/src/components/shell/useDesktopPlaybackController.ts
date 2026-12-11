@@ -20,8 +20,15 @@ import {
   togglePlaybackShuffle,
   updateTrackInPlaybackQueue,
 } from "@/domain/playbackQueueEngine";
+import {
+  clampToPlaybackWindow,
+  customPlaybackEndSeconds,
+  effectivePlaybackStartSeconds,
+} from "@/domain/playbackPadding";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
+import { usePlaybackPaddingGuard } from "./usePlaybackPaddingGuard";
 import { usePodcastPositionPersistence } from "./usePodcastPositionPersistence";
+import { useSimulatedPlaybackClock } from "./useSimulatedPlaybackClock";
 
 export interface UseDesktopPlaybackControllerOptions {
   items: readonly LibraryMediaItem[];
@@ -115,44 +122,18 @@ export function useDesktopPlaybackController({
     ? resolvePlayableMediaSrc(currentTrack.filePath)
     : null;
 
-  useEffect(() => {
-    if (!isPlaying || !currentTrack || playableSrc) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      const next = currentSecondsRef.current + 1;
-      if (currentTrack.durationSeconds > 0 && next >= currentTrack.durationSeconds) {
-        if (currentTrack.category === "podcast") {
-          void persistPosition(currentTrack, 0);
-        }
-        if (canStepForwardInQueue(queueState)) {
-          const stepped = stepPlaybackQueue(queueState, "next");
-          const nextTrack = getCurrentQueuedTrack(stepped);
-          setQueueState(stepped);
-          setCurrentSeconds(nextTrack ? resolveInitialResumeSeconds(nextTrack) : 0);
-          return;
-        }
-        setIsPlaying(false);
-        setCurrentSeconds(currentTrack.durationSeconds);
-        return;
-      }
-      setCurrentSeconds(next);
-      if (
-        currentTrack.category === "podcast" &&
-        shouldAutoPersistPosition(currentTrack.id, next)
-      ) {
-        void persistPosition(currentTrack, next);
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [
-    currentTrack,
+  useSimulatedPlaybackClock({
+    track: currentTrack,
     isPlaying,
-    persistPosition,
-    playableSrc,
+    hasAudioFile: Boolean(playableSrc),
     queueState,
+    currentSecondsRef,
+    setQueueState,
+    setIsPlaying,
+    setCurrentSeconds,
+    persistPosition,
     shouldAutoPersistPosition,
-  ]);
+  });
 
   const playMediaItem = useCallback(
     (item: LibraryMediaItem, sourceItems?: readonly LibraryMediaItem[]) => {
@@ -218,6 +199,11 @@ export function useDesktopPlaybackController({
       return;
     }
     clearPlaybackError();
+    // Parado no fim definido, tocar de novo recomeça do início definido.
+    const end = customPlaybackEndSeconds(currentTrack);
+    if (end !== null && currentSecondsRef.current >= end) {
+      setCurrentSeconds(effectivePlaybackStartSeconds(currentTrack));
+    }
     setIsPlaying(true);
   }, [clearPlaybackError, currentTrack, isPlaying, persistPosition]);
 
@@ -226,10 +212,9 @@ export function useDesktopPlaybackController({
       if (!currentTrack) {
         return;
       }
-      const clamped = computeSkippedPositionSeconds(
-        nextSeconds,
-        0,
-        currentTrack.durationSeconds,
+      const clamped = clampToPlaybackWindow(
+        currentTrack,
+        computeSkippedPositionSeconds(nextSeconds, 0, currentTrack.durationSeconds),
       );
       setCurrentSeconds(clamped);
       void persistPosition(currentTrack, clamped);
@@ -242,10 +227,13 @@ export function useDesktopPlaybackController({
       if (!currentTrack) {
         return;
       }
-      const next = computeSkippedPositionSeconds(
-        currentSeconds,
-        deltaSeconds,
-        currentTrack.durationSeconds,
+      const next = clampToPlaybackWindow(
+        currentTrack,
+        computeSkippedPositionSeconds(
+          currentSeconds,
+          deltaSeconds,
+          currentTrack.durationSeconds,
+        ),
       );
       setCurrentSeconds(next);
       void persistPosition(currentTrack, next);
@@ -328,6 +316,14 @@ export function useDesktopPlaybackController({
     setIsPlaying(false);
   }, [activateTrack, currentTrack, persistPosition, queueState]);
 
+  usePlaybackPaddingGuard({
+    track: currentTrack,
+    currentSeconds,
+    isPlaying,
+    setCurrentSeconds,
+    onReachEnd: handleAudioEnded,
+  });
+
   const handleAudioError = useCallback(
     (message: string) => {
       setIsPlaying(false);
@@ -346,6 +342,7 @@ export function useDesktopPlaybackController({
         coverArtPath: currentTrack.coverArtPath,
         currentSeconds,
         durationSeconds: currentTrack.durationSeconds,
+        startSeconds: effectivePlaybackStartSeconds(currentTrack),
         isPlaying,
         playbackRate:
           currentTrack.category === "podcast" ? podcastPlaybackRate : 1,

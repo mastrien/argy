@@ -1,3 +1,7 @@
+import {
+  customPlaybackEndSeconds,
+  effectivePlaybackStartSeconds,
+} from "./playbackPadding";
 import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 
 export const PODCAST_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -33,16 +37,18 @@ export function createEmptyPlaybackQueueState(): PlaybackQueueState {
 }
 
 export function resolveInitialResumeSeconds(item: LibraryMediaItem): number {
+  const start = effectivePlaybackStartSeconds(item);
   if (item.category !== "podcast") {
-    return 0;
+    return start;
   }
   const saved = Number.isFinite(item.lastPositionSeconds)
     ? Math.max(0, Math.floor(item.lastPositionSeconds))
     : 0;
-  if (item.durationSeconds > 0 && saved >= item.durationSeconds) {
-    return 0;
+  const end = customPlaybackEndSeconds(item) ?? item.durationSeconds;
+  if (end > 0 && saved >= end) {
+    return start;
   }
-  return saved;
+  return Math.max(start, saved);
 }
 
 export function computeSkippedPositionSeconds(

@@ -4,9 +4,10 @@ use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{AudioOutputFormat, MediaItem, MediaSourceProvider, NewMediaItemRecord};
 use crate::media_metadata::{
-    build_ffmpeg_retag_args, edit_media_metadata, AudioTagRewriteSpec, MetadataEditLocks,
-    MAX_METADATA_FIELD_CHARS,
+    build_ffmpeg_retag_args, edit_media_metadata, AudioTagRewriteSpec, MediaMetadataEdit,
+    MetadataEditLocks, MAX_METADATA_FIELD_CHARS,
 };
+use crate::media_padding::PlaybackPadding;
 
 struct Fixture {
     root: PathBuf,
@@ -48,7 +49,21 @@ impl Fixture {
         title: &str,
         rewrite: impl FnOnce(&AudioTagRewriteSpec) -> ArgyResult<()>,
     ) -> ArgyResult<MediaItem> {
-        edit_media_metadata(&self.db, &self.locks, "m1", title, "Banda", rewrite)
+        self.edit_window(title, PlaybackPadding::default(), rewrite)
+    }
+
+    fn edit_window(
+        &self,
+        title: &str,
+        padding: PlaybackPadding,
+        rewrite: impl FnOnce(&AudioTagRewriteSpec) -> ArgyResult<()>,
+    ) -> ArgyResult<MediaItem> {
+        let edit = MediaMetadataEdit {
+            title: title.to_string(),
+            author: "Banda".to_string(),
+            padding,
+        };
+        edit_media_metadata(&self.db, &self.locks, "m1", &edit, rewrite)
     }
 
     fn audio(&self) -> Vec<u8> {
@@ -141,6 +156,37 @@ fn refuses_a_second_edit_of_the_same_track_and_releases_the_lock() {
     fx.edit("Terceiro", write_output(b"third"))
         .expect("lock released");
     assert_eq!(fx.title(), "Terceiro");
+}
+
+#[test]
+fn saves_the_playback_window_without_rewriting_and_rejects_a_bad_one() {
+    let fx = Fixture::new("padding");
+    let no_rewrite = |_: &AudioTagRewriteSpec| Err(ArgyError::Internal("não deveria".into()));
+    let window = |start_seconds, end_seconds| PlaybackPadding {
+        start_seconds,
+        end_seconds,
+    };
+
+    let saved = fx
+        .edit_window("Antigo", window(10, Some(120)), no_rewrite)
+        .expect("padding only");
+    assert_eq!(saved.playback_start_seconds, 10);
+    assert_eq!(saved.playback_end_seconds, Some(120));
+    assert_eq!(
+        fx.db.list_media_items(Default::default()).expect("list")[0].playback_end_seconds,
+        Some(120)
+    );
+
+    assert!(fx
+        .edit_window("Novo", window(50, Some(40)), write_output(b"x"))
+        .is_err());
+    assert_eq!(fx.audio(), b"original");
+    assert_eq!(fx.title(), "Antigo");
+
+    let cleared = fx
+        .edit_window("Antigo", window(0, None), no_rewrite)
+        .expect("clear");
+    assert_eq!(cleared.playback_end_seconds, None);
 }
 
 #[test]

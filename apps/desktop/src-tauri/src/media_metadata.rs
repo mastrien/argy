@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{AudioOutputFormat, MediaItem};
+use crate::media_padding::{validate_playback_padding, PlaybackPadding};
 
 pub const MAX_METADATA_FIELD_CHARS: usize = 300;
 
@@ -14,18 +15,35 @@ impl LibraryDatabase {
     fn update_media_metadata(
         &self,
         media_id: &str,
-        title: &str,
-        author: &str,
+        edit: &MediaMetadataEdit,
     ) -> ArgyResult<MediaItem> {
+        let seconds = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
         self.with_connection(|conn| {
             conn.execute(
-                "UPDATE media_items SET title = ?1, author = ?2 WHERE id = ?3",
-                rusqlite::params![title, author, media_id],
+                "UPDATE media_items
+                 SET title = ?1, author = ?2,
+                     playback_start_seconds = ?3, playback_end_seconds = ?4
+                 WHERE id = ?5",
+                rusqlite::params![
+                    edit.title,
+                    edit.author,
+                    seconds(edit.padding.start_seconds),
+                    edit.padding.end_seconds.map(seconds),
+                    media_id
+                ],
             )?;
             Ok(())
         })?;
         self.get_media_item(media_id)
     }
+}
+
+/// O que o usuário pode alterar numa mídia salva.
+#[derive(Debug, Clone)]
+pub struct MediaMetadataEdit {
+    pub title: String,
+    pub author: String,
+    pub padding: PlaybackPadding,
 }
 
 /// Faixas sendo regravadas: duas escritas no mesmo temporário o corromperiam.
@@ -115,17 +133,20 @@ pub fn edit_media_metadata(
     db: &LibraryDatabase,
     locks: &MetadataEditLocks,
     media_id: &str,
-    title: &str,
-    author: &str,
+    edit: &MediaMetadataEdit,
     rewrite: impl FnOnce(&AudioTagRewriteSpec) -> ArgyResult<()>,
 ) -> ArgyResult<MediaItem> {
-    let title = clean_metadata_field(title);
+    let title = clean_metadata_field(&edit.title);
     if title.is_empty() {
         return Err(ArgyError::InvalidInput(
             "O título não pode ficar vazio.".to_string(),
         ));
     }
-    let author = clean_metadata_field(author);
+    let edit = MediaMetadataEdit {
+        title,
+        author: clean_metadata_field(&edit.author),
+        padding: edit.padding,
+    };
     let is_new = locks
         .0
         .lock()
@@ -136,7 +157,7 @@ pub fn edit_media_metadata(
             "Esta faixa já está sendo editada.".to_string(),
         ));
     }
-    let result = apply_edit(db, media_id, &title, &author, rewrite);
+    let result = apply_edit(db, media_id, edit, rewrite);
     if let Ok(mut editing) = locks.0.lock() {
         editing.remove(media_id);
     }
@@ -146,14 +167,24 @@ pub fn edit_media_metadata(
 fn apply_edit(
     db: &LibraryDatabase,
     media_id: &str,
-    title: &str,
-    author: &str,
+    mut edit: MediaMetadataEdit,
     rewrite: impl FnOnce(&AudioTagRewriteSpec) -> ArgyResult<()>,
 ) -> ArgyResult<MediaItem> {
     let item = db.get_media_item(media_id)?;
-    if item.title == title && item.author == author {
-        return Ok(item);
+    // Validado antes de tocar no arquivo: um corte inválido não regrava nada.
+    edit.padding = validate_playback_padding(edit.padding, item.duration_seconds)?;
+    if item.title != edit.title || item.author != edit.author {
+        rewrite_tags(&item, &edit, rewrite)?;
     }
+    // Se o banco falhar aqui, salvar de novo conclui: a escrita é repetível.
+    db.update_media_metadata(media_id, &edit)
+}
+
+fn rewrite_tags(
+    item: &MediaItem,
+    edit: &MediaMetadataEdit,
+    rewrite: impl FnOnce(&AudioTagRewriteSpec) -> ArgyResult<()>,
+) -> ArgyResult<()> {
     let path = PathBuf::from(&item.file_path);
     if !path.is_file() {
         return Err(ArgyError::NotFound(format!(
@@ -164,14 +195,12 @@ fn apply_edit(
     let spec = AudioTagRewriteSpec {
         output_audio_path: retag_temp_path(&path),
         input_audio_path: path,
-        title: title.to_string(),
-        author: author.to_string(),
+        title: edit.title.clone(),
+        author: edit.author.clone(),
         audio_format: item.audio_format,
     };
     let rewritten = rewrite_file(&spec, rewrite);
     // A cópia só sobra quando algo falhou; o erro original é o que importa.
     let _ = std::fs::remove_file(&spec.output_audio_path);
-    rewritten?;
-    // Se o banco falhar aqui, salvar de novo conclui: a escrita é repetível.
-    db.update_media_metadata(media_id, title, author)
+    rewritten
 }

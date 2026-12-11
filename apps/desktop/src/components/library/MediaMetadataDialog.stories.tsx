@@ -39,6 +39,29 @@ type Story = StoryObj<typeof MediaMetadataDialog>;
 
 export const Editing: Story = {};
 
+export const WithPlaybackWindow: Story = {
+  args: {
+    item: {
+      id: "m2",
+      title: "Faixa com corte",
+      author: "Studio North",
+      sourceUrl: "https://youtu.be/m2",
+      sourceProvider: "youtube",
+      durationSeconds: 215,
+      category: "music",
+      isCategoryManual: false,
+      audioFormat: "mp3",
+      bitrateKbps: 320,
+      filePath: "C:/Argy/m2.mp3",
+      coverArtPath: null,
+      lastPositionSeconds: 0,
+      playbackStartSeconds: 12,
+      playbackEndSeconds: 190,
+      createdAtEpochMs: 100,
+    },
+  },
+};
+
 export const Saving: Story = { args: { initialSaving: true } };
 
 export const SaveError: Story = {
