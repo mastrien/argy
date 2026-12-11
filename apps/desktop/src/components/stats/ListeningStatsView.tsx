@@ -18,6 +18,7 @@ export interface ListeningStatsViewProps {
   summary: ListeningSummary | null;
   isLoading?: boolean;
   errorMessage?: string | null;
+  initialConfirmingClear?: boolean;
   onSelectRange: (range: StatsRange) => void;
   onClearHistory: () => void;
 }
@@ -27,6 +28,7 @@ export function ListeningStatsView({
   summary,
   isLoading = false,
   errorMessage = null,
+  initialConfirmingClear = false,
   onSelectRange,
   onClearHistory,
 }: ListeningStatsViewProps) {
@@ -39,7 +41,10 @@ export function ListeningStatsView({
           items={STATS_RANGES.map(({ id, label }) => ({ id, label }))}
           onChange={onSelectRange}
         />
-        <ClearHistoryButton onConfirm={onClearHistory} />
+        <ClearHistoryButton
+          initialConfirming={initialConfirmingClear}
+          onConfirm={onClearHistory}
+        />
       </div>
       {errorMessage ? (
         <SmoothAlert
@@ -48,13 +53,22 @@ export function ListeningStatsView({
           variant="destructive"
         />
       ) : null}
-      <StatsContent isLoading={isLoading} summary={summary} />
+      {/* Sem leitura não dá para afirmar que nada foi ouvido. */}
+      {errorMessage && !summary ? null : (
+        <StatsContent isLoading={isLoading} summary={summary} />
+      )}
     </section>
   );
 }
 
-function ClearHistoryButton({ onConfirm }: { onConfirm: () => void }) {
-  const [isConfirming, setIsConfirming] = useState(false);
+function ClearHistoryButton({
+  initialConfirming,
+  onConfirm,
+}: {
+  initialConfirming: boolean;
+  onConfirm: () => void;
+}) {
+  const [isConfirming, setIsConfirming] = useState(initialConfirming);
   if (!isConfirming) {
     return (
       <SmoothButton

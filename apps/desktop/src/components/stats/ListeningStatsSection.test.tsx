@@ -49,5 +49,6 @@ describe("ListeningStatsSection", () => {
     render(<ListeningStatsSection statsPort={port} />);
 
     expect(await screen.findByText("banco ocupado")).toBeInTheDocument();
+    expect(screen.queryByText("Nada ouvido neste período ainda.")).not.toBeInTheDocument();
   });
 });

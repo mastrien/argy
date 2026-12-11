@@ -44,6 +44,7 @@ describe("useListeningTimeTracker", () => {
   it("keeps playing when a write fails", async () => {
     const statsPort = new InMemoryListeningStatsAdapter();
     vi.spyOn(statsPort, "addListening").mockRejectedValueOnce(new Error("disco cheio"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { result, rerender } = renderHook(
       (currentSeconds: number) =>
         useListeningTimeTracker({ statsPort, track: TRACK, isPlaying: true, currentSeconds }),
@@ -56,5 +57,7 @@ describe("useListeningTimeTracker", () => {
     }
 
     expect(await statsPort.listListening(null)).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

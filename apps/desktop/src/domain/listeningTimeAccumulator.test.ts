@@ -22,7 +22,8 @@ describe("ListeningTimeAccumulator", () => {
   it("drops long gaps and credits the last stretch to the previous track", () => {
     const accumulator = new ListeningTimeAccumulator();
     accumulator.observe(A, START);
-    accumulator.observe(A, START + 60_000);
+    expect(accumulator.observe(A, START + 60_000)).toBeNull();
+    expect(accumulator.flush()).toBeNull();
     accumulator.observe(A, START + 61_000);
 
     const record = accumulator.observe(B, START + 62_000);

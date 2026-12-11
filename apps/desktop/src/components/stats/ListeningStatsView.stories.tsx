@@ -20,6 +20,13 @@ export default meta;
 type Story = StoryObj<typeof ListeningStatsView>;
 
 export const Filled: Story = {};
+export const WholeHistory: Story = {
+  args: {
+    range: "all",
+    summary: summarizeListening(buildSampleListeningRecords(NOW), "all", NOW),
+  },
+};
+export const ConfirmingClear: Story = { args: { initialConfirmingClear: true } };
 export const Loading: Story = { args: { summary: null, isLoading: true } };
 export const Empty: Story = { args: { summary: summarizeListening([], "week", NOW) } };
 export const LoadError: Story = {

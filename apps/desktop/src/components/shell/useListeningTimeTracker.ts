@@ -27,7 +27,9 @@ export function useListeningTimeTracker({
       if (record) {
         lastWriteRef.current = lastWriteRef.current
           .then(() => statsPort.addListening(record))
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            console.warn("Tempo ouvido não gravado:", error);
+          });
       }
       return lastWriteRef.current;
     },
