@@ -90,6 +90,8 @@ describe("LibraryMediaListView", () => {
     expect(onSaveMetadata).toHaveBeenCalledWith("m1", {
       title: "Solaris II",
       author: "Lo-Fi Lab",
+      playbackStartSeconds: 0,
+      playbackEndSeconds: null,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });

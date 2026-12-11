@@ -80,6 +80,8 @@ export class TauriDesktopLibraryAdapter implements DesktopLibraryPort {
       mediaId,
       title: input.title,
       author: input.author,
+      playbackStartSeconds: input.playbackStartSeconds,
+      playbackEndSeconds: input.playbackEndSeconds,
     });
   }
 

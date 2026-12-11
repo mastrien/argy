@@ -104,7 +104,7 @@ impl LibraryDatabase {
             let mut stmt = conn.prepare(
                 "SELECT id, title, author, source_url, source_provider, duration_seconds,
                         category, is_category_manual, audio_format, bitrate_kbps,
-                        file_path, cover_art_path, last_position_seconds, created_at_epoch_ms
+                        file_path, cover_art_path, last_position_seconds, created_at_epoch_ms, playback_start_seconds, playback_end_seconds
                  FROM media_items
                  WHERE (?1 IS NULL OR category = ?1)
                    AND (?2 IS NULL OR lower(title) LIKE ?2 OR lower(author) LIKE ?2)
@@ -224,7 +224,7 @@ pub(crate) fn query_media_item_by_id(conn: &Connection, media_id: &str) -> ArgyR
     conn.query_row(
         "SELECT id, title, author, source_url, source_provider, duration_seconds,
                 category, is_category_manual, audio_format, bitrate_kbps,
-                file_path, cover_art_path, last_position_seconds, created_at_epoch_ms
+                file_path, cover_art_path, last_position_seconds, created_at_epoch_ms, playback_start_seconds, playback_end_seconds
          FROM media_items WHERE id = ?1",
         params![media_id],
         map_media_row,
@@ -245,6 +245,8 @@ pub(crate) fn map_media_row(row: &Row<'_>) -> rusqlite::Result<MediaItem> {
     let format_raw: String = row.get(8)?;
     let bitrate_raw: i64 = row.get(9)?;
     let position_raw: i64 = row.get(12)?;
+    let start_raw: i64 = row.get(14)?;
+    let end_raw: Option<i64> = row.get(15)?;
 
     let to_sql_err = |err: ArgyError| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(err))
@@ -265,6 +267,8 @@ pub(crate) fn map_media_row(row: &Row<'_>) -> rusqlite::Result<MediaItem> {
         cover_art_path: row.get(11)?,
         last_position_seconds: u64::try_from(position_raw.max(0)).unwrap_or(0),
         created_at_epoch_ms: row.get(13)?,
+        playback_start_seconds: u64::try_from(start_raw.max(0)).unwrap_or(0),
+        playback_end_seconds: end_raw.and_then(|end| u64::try_from(end).ok()),
     })
 }
 

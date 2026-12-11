@@ -93,7 +93,13 @@ export class InMemoryDesktopLibraryAdapter implements DesktopLibraryPort {
     if (!item) {
       throw new Error("Áudio não encontrado.");
     }
-    const updated = { ...item, title: input.title.trim(), author: input.author.trim() };
+    const updated = {
+      ...item,
+      title: input.title.trim(),
+      author: input.author.trim(),
+      playbackStartSeconds: input.playbackStartSeconds,
+      playbackEndSeconds: input.playbackEndSeconds,
+    };
     this.items = this.items.map((entry) => (entry.id === mediaId ? updated : entry));
     return updated;
   }

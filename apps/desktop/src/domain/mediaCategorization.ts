@@ -59,6 +59,8 @@ export const MAX_METADATA_FIELD_CHARS = 300;
 export interface MediaMetadataInput {
   title: string;
   author: string;
+  playbackStartSeconds: number;
+  playbackEndSeconds: number | null;
 }
 
 export interface LibraryMediaItem {
@@ -75,6 +77,8 @@ export interface LibraryMediaItem {
   filePath: string;
   coverArtPath: string | null;
   lastPositionSeconds: number;
+  playbackStartSeconds?: number;
+  playbackEndSeconds?: number | null;
   createdAtEpochMs: number;
 }
 

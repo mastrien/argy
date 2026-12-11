@@ -11,7 +11,8 @@ use crate::media_domain::{
     DesktopAppSettings, MediaCategory, MediaItem, MediaLibraryFilter, PlaylistSummary,
     UpdateAppSettingsInput,
 };
-use crate::media_metadata::{edit_media_metadata, MetadataEditLocks};
+use crate::media_metadata::{edit_media_metadata, MediaMetadataEdit, MetadataEditLocks};
+use crate::media_padding::PlaybackPadding;
 use crate::sidecar_runner::rewrite_audio_tags;
 
 static PLAYLIST_ID_SEQUENCE: AtomicU64 = AtomicU64::new(1);
@@ -49,11 +50,21 @@ pub async fn update_library_item_metadata(
     media_id: String,
     title: String,
     author: String,
+    playback_start_seconds: u64,
+    playback_end_seconds: Option<u64>,
 ) -> ArgyResult<MediaItem> {
+    let edit = MediaMetadataEdit {
+        title,
+        author,
+        padding: PlaybackPadding {
+            start_seconds: playback_start_seconds,
+            end_seconds: playback_end_seconds,
+        },
+    };
     let db = Arc::clone(&db);
     let locks = Arc::clone(&locks);
     tokio::task::spawn_blocking(move || {
-        edit_media_metadata(&db, &locks, &media_id, &title, &author, rewrite_audio_tags)
+        edit_media_metadata(&db, &locks, &media_id, &edit, rewrite_audio_tags)
     })
     .await
     .map_err(|err| ArgyError::Internal(format!("Falha ao editar a faixa: {err}")))?

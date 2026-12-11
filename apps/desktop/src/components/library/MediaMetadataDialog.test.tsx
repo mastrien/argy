@@ -36,7 +36,12 @@ describe("MediaMetadataDialog", () => {
     await user.clear(screen.getByLabelText("Coleção"));
     await user.type(screen.getByLabelText("Coleção"), "Nova Série{Enter}");
 
-    expect(onSave).toHaveBeenCalledWith({ title: "Episódio 1", author: "Nova Série" });
+    expect(onSave).toHaveBeenCalledWith({
+      title: "Episódio 1",
+      author: "Nova Série",
+      playbackStartSeconds: 0,
+      playbackEndSeconds: null,
+    });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
@@ -71,6 +76,26 @@ describe("MediaMetadataDialog", () => {
 
     expect(fireEvent.mouseDown(field, { detail: 2 })).toBe(true);
     expect(fireEvent.mouseDown(screen.getByRole("dialog"), { detail: 1 })).toBe(false);
+  });
+
+  it("sends the playback window and explains an invalid one", async () => {
+    const { onSave } = renderDialog();
+    const start = screen.getByLabelText("Início");
+    const end = screen.getByLabelText("Fim");
+
+    fireEvent.change(start, { target: { value: "1:00" } });
+    fireEvent.change(end, { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("O fim deve ser maior que o início.")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(end, { target: { value: "20:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ playbackStartSeconds: 60, playbackEndSeconds: 1200 }),
+      ),
+    );
   });
 
   it("cancels with Escape and refuses a blank title", () => {

@@ -121,6 +121,8 @@ pub struct MediaItem {
     pub cover_art_path: Option<String>,
     pub last_position_seconds: u64,
     pub created_at_epoch_ms: i64,
+    pub playback_start_seconds: u64,
+    pub playback_end_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
