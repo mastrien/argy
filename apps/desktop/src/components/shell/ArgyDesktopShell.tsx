@@ -4,6 +4,8 @@ import { TransparentDownloadsView } from "@/components/downloads/TransparentDown
 import { LibraryMediaListView } from "@/components/library/LibraryMediaListView";
 import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView";
 import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
+import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
+import { createDefaultListeningStatsPort } from "@/adapters/tauriListeningStatsAdapter";
 import { DesktopSettingsView } from "@/components/settings/DesktopSettingsView";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
@@ -14,6 +16,7 @@ import {
 } from "@/domain/formatDurationTimestamp";
 import type { MediaCategory } from "@/domain/mediaCategorization";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
+import type { ListeningStatsPort } from "@/services/listeningStatsPort";
 import {
   DesktopPlayerDockPreview,
   type PreviewPlayerTrack,
@@ -26,6 +29,7 @@ import {
 } from "./TransparentDownloadPreviewPanel";
 import { useArgyDesktopController } from "./useArgyDesktopController";
 import { useDesktopPlaybackController } from "./useDesktopPlaybackController";
+import { useListeningTimeTracker } from "./useListeningTimeTracker";
 
 export type ShellPreviewState = TransparentPreviewState;
 
@@ -36,6 +40,7 @@ export interface ArgyDesktopShellProps {
   activeDownloadsCount?: number;
   previewTrack?: PreviewPlayerTrack;
   libraryPort?: DesktopLibraryPort;
+  listeningStatsPort?: ListeningStatsPort;
   isCheckingUpdates?: boolean;
   onCheckForUpdates?: () => void;
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
@@ -50,6 +55,7 @@ export function ArgyDesktopShell({
   activeDownloadsCount,
   previewTrack,
   libraryPort,
+  listeningStatsPort,
   isCheckingUpdates = false,
   onCheckForUpdates,
   onSubmitUrl,
@@ -59,6 +65,10 @@ export function ArgyDesktopShell({
   const port = useMemo(
     () => libraryPort ?? createDefaultDesktopLibraryPort(),
     [libraryPort],
+  );
+  const statsPort = useMemo(
+    () => listeningStatsPort ?? createDefaultListeningStatsPort(),
+    [listeningStatsPort],
   );
   const optionalTheme = useOptionalDesktopThemeMode();
   const setThemeAccentColor = optionalTheme?.setAccentColor;
@@ -75,6 +85,12 @@ export function ArgyDesktopShell({
     items: ctrl.libraryItems,
     libraryPort: port,
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
+  });
+  const flushListening = useListeningTimeTracker({
+    statsPort,
+    track: playback.orderedQueueTracks.find((item) => item.id === playback.activeTrackId),
+    isPlaying: playback.playerDockTrack?.isPlaying ?? false,
+    currentSeconds: playback.playerDockTrack?.currentSeconds ?? 0,
   });
 
   const activeDockTrack = previewTrack ?? playback.playerDockTrack;
@@ -248,6 +264,13 @@ export function ArgyDesktopShell({
                 selectedFormat={ctrl.downloadFormat}
               />
             )
+          ) : null}
+
+          {ctrl.activeSection === "stats" ? (
+            <ListeningStatsSection
+              flushListening={flushListening}
+              statsPort={statsPort}
+            />
           ) : null}
 
           {ctrl.activeSection === "settings" ? (

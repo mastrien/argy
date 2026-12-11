@@ -1,4 +1,11 @@
-import { Download, ListMusic, Mic, Music2, Settings } from "lucide-react";
+import {
+  BarChart3,
+  Download,
+  ListMusic,
+  Mic,
+  Music2,
+  Settings,
+} from "lucide-react";
 import { ArgyLogo } from "@/components/brand/ArgyLogo";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothThemeToggle } from "@/components/smoothui/SmoothThemeToggle";
@@ -25,6 +32,8 @@ function SectionIcon({ section }: { section: DesktopNavigationSection }) {
       return <ListMusic className="size-4" />;
     case "downloads":
       return <Download className="size-4" />;
+    case "stats":
+      return <BarChart3 className="size-4" />;
     case "settings":
       return <Settings className="size-4" />;
   }
