@@ -195,6 +195,7 @@ pub fn initialize_sqlite_schema(
     ensure_app_settings_accent_color_column(conn)?;
     ensure_media_items_audio_hash_column(conn)?;
     ensure_media_items_playback_padding_columns(conn)?;
+    crate::sync_repository::ensure_sync_schema(conn)?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_media_items_audio_hash ON media_items (audio_hash)",
         [],

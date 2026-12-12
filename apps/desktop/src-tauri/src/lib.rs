@@ -49,6 +49,12 @@ mod retained_downloads_tests;
 mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
+mod sync_commands;
+mod sync_protocol;
+mod sync_repository;
+mod sync_server;
+#[cfg(test)]
+mod sync_tests;
 mod yt_dlp_diagnostics;
 mod yt_dlp_release;
 mod yt_dlp_runner;
@@ -131,6 +137,14 @@ pub fn run() -> Result<(), tauri::Error> {
                 }
                 Err(err) => eprintln!("Trava de instância indisponível: {err}"),
             }
+            let sync = Arc::new(sync_commands::SyncService::new(
+                Arc::clone(&database),
+                std::net::Ipv4Addr::UNSPECIFIED,
+            ));
+            if let Err(err) = sync.resume() {
+                eprintln!("Sincronização não foi ligada: {err}");
+            }
+            app.manage(sync);
             app.manage(database);
             let _ = sidecar_runner::MANAGED_YT_DLP.set(managed_yt_dlp.clone());
             let updater = Arc::new(yt_dlp_update::YtDlpUpdater::new(
@@ -182,6 +196,9 @@ pub fn run() -> Result<(), tauri::Error> {
             download_commands::list_download_job_events,
             download_commands::retry_media_download,
             download_commands::discard_download_temp_video,
+            sync_commands::get_sync_status,
+            sync_commands::set_sync_enabled,
+            sync_commands::reset_sync_pairing,
             listening_commands::add_listening_time,
             listening_commands::list_listening_time,
             listening_commands::clear_listening_time,
