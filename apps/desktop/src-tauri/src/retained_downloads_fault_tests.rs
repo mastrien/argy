@@ -23,6 +23,7 @@ struct FaultyDriver {
     probe_fails: AtomicBool,
     blocks_cleanup: bool,
     lacks_video: AtomicBool,
+    download_fails: bool,
 }
 
 fn healthy() -> FakeToolsDriver {
@@ -41,6 +42,12 @@ impl MediaToolsDriver for FaultyDriver {
         url: &str,
         staging_dir: &Path,
     ) -> ArgyResult<DownloadedTempVideo> {
+        if self.download_fails {
+            return Err(ArgyError::ToolFailed {
+                message: "yt-dlp falhou: ERROR: b".into(),
+                diagnostics: vec!["WARNING: a".into(), "ERROR: b".into()],
+            });
+        }
         healthy().download_youtube_temp_video(url, staging_dir)
     }
 
@@ -251,4 +258,24 @@ async fn a_failed_indexing_leaves_no_files_and_keeps_the_media_link() {
     assert!(failed.result_media_id.is_some());
     let audio = std::fs::read_dir(fx.root.join("out")).map_or(0, |dir| dir.count());
     assert_eq!(audio, 0);
+}
+
+#[tokio::test]
+async fn a_tool_failure_leaves_its_diagnostics_in_the_history() {
+    let fx = Fixture::new("diagnostics");
+    let job = fx.enqueue().await;
+    let driver = Arc::new(FaultyDriver {
+        download_fails: true,
+        ..FaultyDriver::default()
+    });
+
+    run(&fx, driver, job.clone(), None).await;
+
+    let events = fx.db.list_download_job_events(&job.id).expect("events");
+    let messages: Vec<&str> = events.iter().map(|ev| ev.message.as_str()).collect();
+    assert!(messages.contains(&"Diagnóstico:\nWARNING: a\nERROR: b"));
+    assert!(fx
+        .job(&job.id)
+        .status_message
+        .ends_with("yt-dlp falhou: ERROR: b"));
 }

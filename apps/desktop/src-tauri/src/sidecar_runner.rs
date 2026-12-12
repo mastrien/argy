@@ -10,6 +10,7 @@ use crate::ffmpeg_args_builder::{
 };
 use crate::ffmpeg_args_builder::{build_ffmpeg_audio_hash_args, parse_audio_hash_output};
 use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
+use crate::yt_dlp_runner::run_yt_dlp;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YoutubeProbedEntry {
@@ -126,7 +127,7 @@ struct FfprobeStream {
 impl MediaToolsDriver for SidecarCommandDriver {
     fn probe_youtube_entries(&self, url: &str) -> ArgyResult<Vec<YoutubeProbedEntry>> {
         let ytdlp = resolve_executable("yt-dlp")?;
-        let stdout = run_checked(
+        let stdout = run_yt_dlp(
             &ytdlp,
             &build_yt_dlp_playlist_probe_args(url),
             "yt-dlp probe",
@@ -196,7 +197,7 @@ impl MediaToolsDriver for SidecarCommandDriver {
         };
 
         let template = staging_dir.join("temp_media.%(ext)s");
-        run_checked(
+        run_yt_dlp(
             &ytdlp,
             &build_yt_dlp_temp_video_download_args(video_url, &template, ffmpeg_loc),
             "yt-dlp download",

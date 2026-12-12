@@ -276,7 +276,7 @@ export function TransparentDownloadsView({
                     ) : (
                       <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
                         {jobEvents.map((ev) => (
-                          <li key={ev.id}>
+                          <li className="break-words whitespace-pre-wrap" key={ev.id}>
                             [{ev.stage}] {ev.message}
                           </li>
                         ))}

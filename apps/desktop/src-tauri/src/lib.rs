@@ -38,6 +38,8 @@ mod retained_downloads_tests;
 mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
+mod yt_dlp_diagnostics;
+mod yt_dlp_runner;
 
 use std::sync::Arc;
 use tauri::Manager;
