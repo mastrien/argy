@@ -138,7 +138,8 @@ fn keeps_one_identity_and_a_secret_token_per_library() {
 #[test]
 fn turns_the_server_on_and_off_and_remembers_the_choice() {
     let fx = Fixture::new("service");
-    let service = SyncService::new(Arc::clone(&fx.db), Ipv4Addr::UNSPECIFIED);
+    let service = SyncService::new(Arc::clone(&fx.db), Ipv4Addr::UNSPECIFIED)
+        .with_interfaces(|| vec![("Wi-Fi".to_string(), Ipv4Addr::new(192, 168, 0, 2).into())]);
     service.resume().expect("resume");
     assert_eq!(service.status().expect("status").port, None);
 
@@ -157,15 +158,11 @@ fn turns_the_server_on_and_off_and_remembers_the_choice() {
     drop(busy);
     let on = service.set_enabled(true).expect("on");
     assert_eq!((on.is_enabled, on.port), (true, Some(port)));
-    // Sem rede não há QR; com rede, ele aponta para a porta aberta.
-    if let Some(pairing) = &on.pairing {
-        assert!(pairing
-            .urls
-            .iter()
-            .all(|url| url.ends_with(&format!(":{port}"))));
-        let renewed = service.reset_pairing().expect("reset").pairing;
-        assert_ne!(renewed.expect("code").qr_svg, pairing.qr_svg);
-    }
+    // O QR aponta para a porta aberta e muda junto com o token.
+    let pairing = on.pairing.expect("code");
+    assert_eq!(pairing.urls, [format!("http://192.168.0.2:{port}")]);
+    let renewed = service.reset_pairing().expect("reset").pairing;
+    assert_ne!(renewed.expect("code").qr_svg, pairing.qr_svg);
     let token = fx.db.get_sync_config().expect("config").token;
     service.reset_pairing().expect("reset");
     assert_ne!(fx.db.get_sync_config().expect("config").token, token);

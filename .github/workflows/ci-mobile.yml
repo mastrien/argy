@@ -40,6 +40,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -65,3 +71,7 @@ jobs:
 
       - name: Run APK verification tool tests
         run: python3 -m unittest discover -s tool -p '*_test.py'
+
+      # Plugins com código nativo só se provam compilando o APK.
+      - name: Build debug APK
+        run: flutter build apk --debug --target-platform android-arm64

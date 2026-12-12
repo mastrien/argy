@@ -86,20 +86,24 @@ pub fn pairing_code(name: &str, urls: Vec<String>, token: &str) -> ArgyResult<Op
     if urls.is_empty() {
         return Ok(None);
     }
-    let code = QrCode::new(pairing_payload(name, &urls, token)?)
+    let qr_svg = render_qr(&pairing_payload(name, &urls, token)?)?;
+    Ok(Some(PairingCode { qr_svg, urls }))
+}
+
+fn render_qr(payload: &str) -> ArgyResult<String> {
+    let code = QrCode::new(payload)
         .map_err(|err| ArgyError::Internal(format!("Falha ao gerar o QR: {err}")))?;
-    let qr_svg = code
+    Ok(code
         .render::<svg::Color<'_>>()
         .min_dimensions(256, 256)
-        .build();
-    Ok(Some(PairingCode { qr_svg, urls }))
+        .build())
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::IpAddr;
 
-    use super::{lan_urls, pairing_code, pairing_payload};
+    use super::{lan_urls, pairing_code, pairing_payload, render_qr};
 
     fn interface(name: &str, ip: &str) -> (String, IpAddr) {
         (name.to_string(), ip.parse().expect("ip"))
@@ -148,6 +152,12 @@ mod tests {
 
         let first = first.expect("code");
         assert!(first.qr_svg.contains("<svg"));
+        // O desenho codifica o conteúdo inteiro, não só o token.
+        let payload = pairing_payload("PC", &urls, "a").expect("payload");
+        assert_eq!(first.qr_svg, render_qr(&payload).expect("qr"));
+        // Nomes que a interface lê.
+        let json = serde_json::to_value(&first).expect("json");
+        assert!(json.get("qrSvg").is_some() && json.get("urls").is_some());
         assert_eq!(first.urls, urls);
         assert_ne!(first.qr_svg, second.expect("code").qr_svg);
         assert_eq!(pairing_code("PC", Vec::new(), "a").expect("offline"), None);

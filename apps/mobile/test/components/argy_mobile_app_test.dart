@@ -104,6 +104,20 @@ void main() {
     expect(find.text('Deduplicar músicas'), findsOneWidget);
   });
 
+  testWidgets('Ajustes abre a tela de sincronização e volta', (tester) async {
+    await _pumpAppOnSettings(tester);
+    final item = find.text('Sincronizar com o computador');
+    await tester.ensureVisible(item);
+
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(find.text('Ler QR do computador'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Parear pela rede local com um QR'), findsOneWidget);
+  });
+
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
     tester,
   ) async {

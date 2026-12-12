@@ -33,6 +33,11 @@ final class ArgyToolExecutionError extends ArgyError {
   final String toolOutput;
 }
 
+/// O computador respondeu, mas não aceita este pareamento.
+final class ArgySyncRejectedError extends ArgyError {
+  const ArgySyncRejectedError(super.message);
+}
+
 final class ArgyNetworkError extends ArgyError {
   const ArgyNetworkError(super.message);
 }
