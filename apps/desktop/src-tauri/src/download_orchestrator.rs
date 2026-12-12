@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::audio_dedup::find_duplicate_media;
 use crate::download_artifacts::{
-    cleanup_staging_and_record, persist_cover_art, remove_unindexed_output,
+    cleanup_staging_and_record, persist_cover_art, record_diagnostics, remove_unindexed_output,
 };
 use crate::download_domain::{
     detect_download_source_provider, extract_google_drive_file_id, DownloadJobRecord,
@@ -151,6 +151,7 @@ pub async fn process_download_job(
     }
 
     if let Err(err) = result {
+        record_diagnostics(&db, &job.id, &err);
         let now = now_epoch_ms();
         let msg = if is_retained {
             format!("{err} {RETAINED_VIDEO_NOTE}")

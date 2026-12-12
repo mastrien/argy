@@ -367,19 +367,32 @@ async fn never_appends_a_tail_that_does_not_complete_the_original_file() {
     let other_total = partial("bytes 40-69/70", Some(30), &[b'x'; 30]);
     let short = partial("bytes 40-63/64", Some(10), &body[40..50]);
     let too_long = partial("bytes 40-63/64", None, &[b'y'; 40]);
+    // Começa antes do pedido e cai no meio: só a checagem do início percebe.
+    let start = partial("bytes 8-63/64", Some(56), &body[8..18]);
 
-    for (name, bad) in [("total", other_total), ("short", short), ("long", too_long)] {
+    let cases = [
+        ("total", other_total),
+        ("short", short),
+        ("long", too_long),
+        ("start", start),
+    ];
+    for (name, bad) in cases {
         let second = if name == "short" {
             tail(&body, 50)
         } else {
             video("", &body)
         };
-        let (url, _) = serve(vec![cut_after(&body, 40), bad, second]).await;
+        let (url, requests) = serve(vec![cut_after(&body, 40), bad, second]).await;
         let path = target(name);
 
         let outcome = fetch(&url, &path, &quick_policy(), &Mutex::default()).await;
 
         assert_eq!(downloaded(outcome).0, 64, "{name}");
         assert_eq!(std::fs::read(&path).expect("file"), body, "{name}");
+        if name != "short" {
+            let last = requests.lock().expect("requests").last().cloned();
+            assert!(!last.expect("request").contains("range:"), "{name}");
+        }
+        let _ = std::fs::remove_file(path);
     }
 }

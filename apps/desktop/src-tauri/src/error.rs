@@ -17,6 +17,12 @@ pub enum ArgyError {
     Internal(String),
     #[error("Falha de rede: {0}")]
     Network(String),
+    /// `diagnostics` vai para o histórico do download, não para a mensagem.
+    #[error("Falha na ferramenta: {message}")]
+    ToolFailed {
+        message: String,
+        diagnostics: Vec<String>,
+    },
 }
 
 impl ArgyError {
@@ -29,6 +35,7 @@ impl ArgyError {
             Self::Io(_) => "IO_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
             Self::Network(_) => "NETWORK_ERROR",
+            Self::ToolFailed { .. } => "TOOL_FAILED",
         }
     }
 }

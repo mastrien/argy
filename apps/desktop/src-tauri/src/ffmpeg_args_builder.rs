@@ -18,7 +18,6 @@ pub fn build_yt_dlp_playlist_probe_args(url: &str) -> Vec<String> {
     vec![
         "--dump-single-json".to_string(),
         "--flat-playlist".to_string(),
-        "--no-warnings".to_string(),
         url.to_string(),
     ]
 }
@@ -30,7 +29,6 @@ pub fn build_yt_dlp_temp_video_download_args(
 ) -> Vec<String> {
     let mut args = vec![
         "--no-playlist".to_string(),
-        "--no-warnings".to_string(),
         "-f".to_string(),
         "bv*+ba/b".to_string(),
         "--write-thumbnail".to_string(),
@@ -176,6 +174,16 @@ mod tests {
         assert_eq!(parsed.expect("digest"), digest.to_lowercase());
         assert!(super::parse_audio_hash_output("SHA256=123").is_err());
         assert!(super::parse_audio_hash_output("").is_err());
+    }
+
+    #[test]
+    fn yt_dlp_keeps_its_warnings_for_the_diagnostics() {
+        let download = build_yt_dlp_temp_video_download_args("u", &PathBuf::from("o"), None);
+        let probe = super::build_yt_dlp_playlist_probe_args("u");
+        assert!(!download
+            .iter()
+            .chain(&probe)
+            .any(|arg| arg == "--no-warnings"));
     }
 
     #[test]
