@@ -30,6 +30,7 @@ mod playback_event_commands;
 mod playback_event_repository;
 mod playback_repository;
 mod playlist_repository;
+mod quiet_command;
 mod retained_downloads;
 #[cfg(test)]
 mod retained_downloads_fault_tests;
