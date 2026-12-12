@@ -53,6 +53,10 @@ impl MediaToolsDriver for FaultyDriver {
         Ok(probed)
     }
 
+    fn compute_audio_stream_hash(&self, audio: &Path) -> ArgyResult<String> {
+        healthy().compute_audio_stream_hash(audio)
+    }
+
     fn extract_frame_cover(&self, video: &Path, cover: &Path) -> ArgyResult<Option<PathBuf>> {
         healthy().extract_frame_cover(video, cover)
     }

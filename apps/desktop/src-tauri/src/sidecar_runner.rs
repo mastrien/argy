@@ -8,6 +8,7 @@ use crate::ffmpeg_args_builder::{
     build_ffmpeg_audio_conversion_args, build_ffmpeg_frame_cover_args, build_ffprobe_inspect_args,
     build_yt_dlp_playlist_probe_args, build_yt_dlp_temp_video_download_args, AudioConversionSpec,
 };
+use crate::ffmpeg_args_builder::{build_ffmpeg_audio_hash_args, parse_audio_hash_output};
 use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +49,8 @@ pub trait MediaToolsDriver: Send + Sync {
         cover_jpg_path: &Path,
     ) -> ArgyResult<Option<PathBuf>>;
     fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()>;
+    /// SHA-256 só do stream de áudio, sem tags nem capa.
+    fn compute_audio_stream_hash(&self, audio_path: &Path) -> ArgyResult<String>;
 }
 
 pub struct SidecarCommandDriver;
@@ -250,6 +253,12 @@ impl MediaToolsDriver for SidecarCommandDriver {
             return Ok(Some(cover_jpg_path.to_path_buf()));
         }
         Ok(None)
+    }
+
+    fn compute_audio_stream_hash(&self, audio_path: &Path) -> ArgyResult<String> {
+        let ffmpeg = resolve_executable("ffmpeg")?;
+        let args = build_ffmpeg_audio_hash_args(audio_path);
+        parse_audio_hash_output(&run_checked(&ffmpeg, &args, "ffmpeg hash")?)
     }
 
     fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()> {

@@ -66,6 +66,10 @@ impl MediaToolsDriver for FakeToolsDriver {
         })
     }
 
+    fn compute_audio_stream_hash(&self, audio_path: &Path) -> ArgyResult<String> {
+        Ok(std::fs::read_to_string(audio_path)?)
+    }
+
     fn extract_frame_cover(&self, _v: &Path, cover_jpg: &Path) -> ArgyResult<Option<PathBuf>> {
         std::fs::write(cover_jpg, b"jpg")?;
         Ok(Some(cover_jpg.to_path_buf()))
@@ -76,7 +80,7 @@ impl MediaToolsDriver for FakeToolsDriver {
             std::fs::create_dir_all(parent)?;
         }
         // Como o ffmpeg real, a falha pode deixar um arquivo parcial.
-        std::fs::write(&spec.output_audio_path, b"audio-bytes")?;
+        std::fs::write(&spec.output_audio_path, spec.title.as_bytes())?;
         if self.fail_convert {
             return Err(ArgyError::Internal("ffmpeg exit 1".into()));
         }

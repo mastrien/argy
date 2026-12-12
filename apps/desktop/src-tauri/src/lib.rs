@@ -1,3 +1,8 @@
+mod audio_dedup;
+mod audio_dedup_commands;
+#[cfg(test)]
+mod audio_dedup_tests;
+mod download_artifacts;
 mod download_commands;
 mod download_domain;
 mod download_orchestrator;
@@ -117,6 +122,8 @@ pub fn run() -> Result<(), tauri::Error> {
             library_commands::list_library_items,
             library_commands::set_library_item_category,
             library_commands::delete_library_item,
+            audio_dedup_commands::resolve_library_audio_hash,
+            audio_dedup_commands::remove_duplicate_library_item,
             library_commands::update_library_item_metadata,
             library_commands::get_desktop_settings,
             library_commands::save_desktop_settings,
