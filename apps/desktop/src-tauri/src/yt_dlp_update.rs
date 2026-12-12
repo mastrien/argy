@@ -255,3 +255,20 @@ pub async fn refresh_before_download(updater: &Arc<YtDlpUpdater>, url: &str) -> 
     }
     Ok(())
 }
+
+/// Downloads deixados para trás por um app fechado no meio. Só pode rodar
+/// quando nenhuma outra instância está aberta.
+pub fn remove_orphan_downloads(managed_path: &Path) {
+    let Some(tools) = managed_path.parent() else {
+        return;
+    };
+    for entry in std::fs::read_dir(tools).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "update")
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}

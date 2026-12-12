@@ -76,17 +76,24 @@ pub fn run_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String
     })
 }
 
-/// A cópia atualizada que não abre (corrompida, bloqueada) é descartada e a
-/// embutida assume, sem esperar a próxima checagem.
+/// A cópia atualizada que não abre (bloqueada) ou que abre e não passa nem do
+/// `--version` (corrompida) é descartada, e a embutida assume.
 pub fn run_or_discard_managed<T>(
     binary: &Path,
     managed: Option<&Path>,
     run: &dyn Fn(&Path) -> ArgyResult<T>,
     bundled: &dyn Fn() -> ArgyResult<PathBuf>,
+    can_run: &dyn Fn(&Path) -> bool,
 ) -> ArgyResult<T> {
+    let is_broken = |err: &ArgyError| match err {
+        ArgyError::SidecarUnavailable(_) => true,
+        // Um truncado abre e sai com erro: só o `--version` distingue.
+        ArgyError::ToolFailed { .. } => !can_run(binary),
+        _ => false,
+    };
     match run(binary) {
-        Err(ArgyError::SidecarUnavailable(reason)) if managed == Some(binary) => {
-            eprintln!("yt-dlp atualizado descartado: {reason}");
+        Err(err) if managed == Some(binary) && is_broken(&err) => {
+            eprintln!("yt-dlp atualizado descartado: {err}");
             let _ = std::fs::remove_file(binary);
             let _ = std::fs::remove_file(binary.with_file_name(LAST_CHECK_FILE));
             run(&bundled()?)
@@ -160,27 +167,39 @@ mod tests {
     }
 
     #[test]
-    fn discards_a_managed_copy_that_cannot_start_and_uses_the_bundled_one() {
+    fn discards_a_broken_managed_copy_and_uses_the_bundled_one() {
         let folder = std::env::temp_dir().join("argy_ytdlp_broken");
         std::fs::create_dir_all(&folder).expect("folder");
         let managed = folder.join("yt-dlp.exe");
-        std::fs::write(&managed, vec![0u8; 4096]).expect("broken");
-        std::fs::write(folder.join("yt-dlp.last-check"), "1").expect("check");
-        let run = |binary: &std::path::Path| {
-            if binary == managed {
-                Err(ArgyError::SidecarUnavailable("os error 193".into()))
-            } else {
-                Ok("embutido")
-            }
-        };
         let bundled = || Ok(folder.join("bundled"));
+        let unavailable = || ArgyError::SidecarUnavailable("os error 193".into());
+        let tool_failed = || ArgyError::ToolFailed {
+            message: "PKG corrompido".into(),
+            diagnostics: Vec::new(),
+        };
+        let attempt = |error: &dyn Fn() -> ArgyError, starts: bool, is_managed: bool| {
+            std::fs::write(&managed, b"x").expect("managed");
+            std::fs::write(folder.join("yt-dlp.last-check"), "1").expect("check");
+            let run = |binary: &std::path::Path| {
+                if binary == managed {
+                    Err(error())
+                } else {
+                    Ok("embutido")
+                }
+            };
+            let owned = is_managed.then_some(managed.as_path());
+            let outcome =
+                super::run_or_discard_managed(&managed, owned, &run, &bundled, &|_| starts);
+            (outcome.ok(), managed.exists())
+        };
 
-        let outcome = super::run_or_discard_managed(&managed, Some(&managed), &run, &bundled);
-
-        assert_eq!(outcome.expect("fallback"), "embutido");
-        assert!(!managed.exists() && !folder.join("yt-dlp.last-check").exists());
-        let other = super::run_or_discard_managed(&managed, None, &run, &bundled);
-        assert!(other.is_err(), "só a cópia do app é descartada");
+        let discarded = (Some("embutido"), false);
+        assert_eq!(attempt(&unavailable, true, true), discarded);
+        assert_eq!(attempt(&tool_failed, false, true), discarded);
+        assert!(!folder.join("yt-dlp.last-check").exists());
+        // Um erro comum (vídeo privado) não descarta a cópia que funciona.
+        assert_eq!(attempt(&tool_failed, true, true), (None, true));
+        assert_eq!(attempt(&unavailable, true, false), (None, true));
         let _ = std::fs::remove_dir_all(folder);
     }
 }

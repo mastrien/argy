@@ -116,7 +116,9 @@ pub fn run() -> Result<(), tauri::Error> {
                     }
                 }
             }
+            let managed_yt_dlp = yt_dlp_update::managed_yt_dlp_path(&app_data_dir);
             let instance_lock = retained_downloads::hold_instance_lock(&app_data_dir, || {
+                yt_dlp_update::remove_orphan_downloads(&managed_yt_dlp);
                 if let Err(err) =
                     retained_downloads::settle_downloads_at_startup(&database, &staging_root)
                 {
@@ -130,7 +132,6 @@ pub fn run() -> Result<(), tauri::Error> {
                 Err(err) => eprintln!("Trava de instância indisponível: {err}"),
             }
             app.manage(database);
-            let managed_yt_dlp = yt_dlp_update::managed_yt_dlp_path(&app_data_dir);
             let _ = sidecar_runner::MANAGED_YT_DLP.set(managed_yt_dlp.clone());
             let updater = Arc::new(yt_dlp_update::YtDlpUpdater::new(
                 yt_dlp_update::release_client()

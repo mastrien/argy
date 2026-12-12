@@ -11,7 +11,8 @@ use crate::yt_dlp_release::{
     download_limited, find_sha256_checksum, release_asset_name, sha256_of_file, LATEST_RELEASE_URL,
 };
 use crate::yt_dlp_update::{
-    managed_yt_dlp_path, refresh_before_download, release_client, UpdaterHost, YtDlpUpdater,
+    managed_yt_dlp_path, refresh_before_download, release_client, remove_orphan_downloads,
+    runs_on_this_machine, UpdaterHost, YtDlpUpdater,
 };
 
 const NEW_BINARY: &[u8] = b"novo yt-dlp";
@@ -220,6 +221,14 @@ async fn a_slow_release_does_not_hold_the_download() {
 
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(!fx.managed().exists());
+    // A preparação travada já gastou o prazo: o próximo download não espera.
+    let again = std::time::Instant::now();
+    updater.ensure_current(Duration::from_millis(100)).await;
+    assert!(
+        again.elapsed() < Duration::from_millis(60),
+        "{:?}",
+        again.elapsed()
+    );
 }
 
 #[tokio::test]
@@ -247,6 +256,8 @@ async fn a_staged_file_changed_on_disk_is_never_installed() {
         .map(|entry| entry.path())
         .find(|path| path.to_string_lossy().ends_with(".update"))
         .expect("staged file");
+    let name = staged.to_string_lossy().into_owned();
+    assert!(name.ends_with(&format!(".{}.update", std::process::id())));
     std::fs::write(&staged, "parcial").expect("tamper");
     drop(running);
 
@@ -299,4 +310,27 @@ async fn only_youtube_downloads_wait_for_the_update() {
         .expect("youtube");
     assert_eq!(count(&requests, "sums"), 1);
     assert!(refresh_before_download(&updater, "nada").await.is_err());
+}
+
+#[test]
+fn checks_that_a_binary_really_starts() {
+    let fx = Fixture::new("starts");
+    let invalid = fx.root.join("invalid.exe");
+    std::fs::write(&invalid, vec![0u8; 4096]).expect("invalid");
+
+    assert!(!runs_on_this_machine(&invalid));
+    assert!(runs_on_this_machine(Path::new(env!("CARGO"))));
+}
+
+#[test]
+fn removes_downloads_left_behind() {
+    let fx = Fixture::new("orphans");
+    std::fs::create_dir_all(fx.root.join("tools")).expect("tools");
+    let orphan = fx.root.join("tools/yt-dlp.999999.update");
+    std::fs::write(&orphan, "resto").expect("orphan");
+    std::fs::write(fx.managed(), "instalado").expect("managed");
+
+    remove_orphan_downloads(&fx.managed());
+
+    assert!(!orphan.exists() && fx.managed().exists());
 }

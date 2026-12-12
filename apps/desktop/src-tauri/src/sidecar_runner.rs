@@ -13,6 +13,7 @@ use crate::ffmpeg_args_builder::{build_ffmpeg_audio_hash_args, parse_audio_hash_
 use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
 use crate::quiet_command::quiet_command;
 use crate::yt_dlp_runner::{run_or_discard_managed, run_yt_dlp};
+use crate::yt_dlp_update::runs_on_this_machine;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YoutubeProbedEntry {
@@ -75,6 +76,7 @@ fn run_app_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String
         MANAGED_YT_DLP.get().map(PathBuf::as_path),
         &|binary| run_yt_dlp(binary, args, label),
         &|| resolve_bundled_executable("yt-dlp"),
+        &runs_on_this_machine,
     )
 }
 
@@ -373,7 +375,13 @@ mod tests {
             super::resolve_executable("yt-dlp").expect("yt-dlp"),
             managed
         );
-        assert_ne!(super::resolve_executable("ffmpeg").ok(), Some(managed));
+        assert_ne!(
+            super::resolve_executable("ffmpeg").ok(),
+            Some(managed.clone())
+        );
+        // A cópia inválida é descartada pelo mesmo caminho do download.
+        let _ = super::run_app_yt_dlp(&managed, &["--version".to_string()], "teste");
+        assert!(!managed.exists());
         let _ = std::fs::remove_dir_all(folder);
     }
 }
