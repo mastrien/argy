@@ -48,7 +48,7 @@ void main() {
       (500, _info),
       (200, 'não é json'),
       (200, '{"name":"PC"}'),
-      (200, ' ' * 70000),
+      (200, '$_info${' ' * 70000}'),
     ]) {
       final (url, _) = await _serve(_reply(status, body));
       await expectLater(

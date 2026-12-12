@@ -34,9 +34,11 @@ class SyncScannerScreen extends StatefulWidget {
 class _SyncScannerScreenState extends State<SyncScannerScreen> {
   bool _isDone = false;
 
-  // A câmera entrega o mesmo código várias vezes seguidas.
+  // A câmera entrega o mesmo código várias vezes seguidas, e continua ligada
+  // durante o "voltar": aí o `pop` fecharia a tela de baixo.
   void _finish(String code) {
     if (_isDone || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _isDone = true;
     Navigator.pop(context, code);
   }

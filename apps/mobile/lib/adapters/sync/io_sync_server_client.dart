@@ -28,23 +28,32 @@ final class IoSyncServerClient implements SyncServerClientPort {
 
   @override
   Future<SyncServerInfo> fetchInfo(Uri server, String token) async {
+    HttpClientRequest? pending;
     try {
       final body = await _get(
         server.replace(path: '/sync/info'),
         token,
+        (request) => pending = request,
       ).timeout(timeout);
       return _parseInfo(body);
     } on IOException {
       throw const ArgyNetworkError(_unreachable);
     } on TimeoutException {
+      // Sem isto a conexão ficaria aberta até o outro lado desistir.
+      pending?.abort();
       throw const ArgyNetworkError(_unreachable);
     } on FormatException {
       throw const ArgyNetworkError('A resposta não veio de um Argy.');
     }
   }
 
-  Future<String> _get(Uri url, String token) async {
+  Future<String> _get(
+    Uri url,
+    String token,
+    void Function(HttpClientRequest request) onRequest,
+  ) async {
     final request = await _client.getUrl(url);
+    onRequest(request);
     // Um redirecionamento levaria o token para outro lugar.
     request.followRedirects = false;
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');

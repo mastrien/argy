@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../domain/sync/sync_pairing.dart';
 import '../../services/sync/sync_connection.dart';
 import '../smoothui/smooth_alert.dart';
 import 'sync_controller.dart';
@@ -67,42 +68,53 @@ class _SyncScreenState extends State<SyncScreen> {
       if (_controller.errorMessage case final message?) ...[
         SmoothAlert(
           variant: SmoothAlertVariant.destructive,
-          title: 'Sem conexão com o computador',
+          title: 'Não foi possível sincronizar',
           description: message,
         ),
         const SizedBox(height: 16),
       ],
       if (isBusy) const LinearProgressIndicator(),
-      if (pairing == null) ...[
+      if (pairing == null)
         const Text(
           'No computador, abra as configurações do Argy, ligue a sincronização '
           'e leia o código com este aparelho. Os dois precisam estar na mesma '
           'rede.',
-        ),
-      ] else
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            _controller.isReachable
-                ? LucideIcons.circleCheck
-                : LucideIcons.wifiOff,
-          ),
-          title: Text(pairing.name),
-          subtitle: Text(
-            _controller.isReachable
-                ? 'Conectado em ${pairing.urls.first.host}'
-                : isBusy
-                ? 'Procurando o computador'
-                : 'Pareado, mas fora de alcance',
-          ),
-        ),
+        )
+      else
+        _buildStatus(pairing),
+      const SizedBox(height: 8),
+      const Text(
+        'O tráfego não é criptografado: sincronize só em uma rede sua.',
+      ),
       const SizedBox(height: 16),
+      ..._buildActions(isPaired: pairing != null),
+    ];
+  }
+
+  Widget _buildStatus(SyncPairing pairing) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(
+      _controller.isReachable ? LucideIcons.circleCheck : LucideIcons.wifiOff,
+    ),
+    title: Text(pairing.name),
+    subtitle: Text(
+      _controller.isReachable
+          ? 'Conectado em ${pairing.urls.first.host}'
+          : _controller.isBusy
+          ? 'Procurando o computador'
+          : 'Pareado, mas fora de alcance',
+    ),
+  );
+
+  List<Widget> _buildActions({required bool isPaired}) {
+    final isBusy = _controller.isBusy;
+    return [
       FilledButton.icon(
         onPressed: isBusy ? null : _scan,
         icon: const Icon(LucideIcons.scanQrCode),
-        label: Text(pairing == null ? 'Ler QR do computador' : 'Ler outro QR'),
+        label: Text(isPaired ? 'Ler outro QR' : 'Ler QR do computador'),
       ),
-      if (pairing != null) ...[
+      if (isPaired) ...[
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: isBusy ? null : _controller.check,

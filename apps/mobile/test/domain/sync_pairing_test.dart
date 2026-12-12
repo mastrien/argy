@@ -32,6 +32,13 @@ void main() {
   test('só aceita endereços de rede privada sem nada além de host e porta', () {
     for (final url in [
       'http://8.8.8.8:7420',
+      // Formas que o resolvedor leria como outro endereço, inclusive público.
+      'http://010.0.0.1:7420',
+      'http://172.016.0.1:7420',
+      'http://192.168.000.10:7420',
+      'http://10.+1.0x2.3:7420',
+      'http://10.0.0.256:7420',
+      'http://10.0.1:7420',
       'http://172.32.0.1:7420',
       'http://192.169.0.1:7420',
       'http://127.0.0.1:7420',

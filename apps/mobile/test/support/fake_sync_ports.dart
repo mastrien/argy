@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/domain/sync/sync_pairing.dart';
 import 'package:argy/services/sync/sync_connection.dart';
@@ -21,9 +23,13 @@ final class FakeSyncServerClient implements SyncServerClientPort {
   final Map<String, Object> answers = {};
   final List<String> requested = [];
 
+  /// Enquanto não completar, nenhuma consulta responde.
+  Completer<void>? gate;
+
   @override
   Future<SyncServerInfo> fetchInfo(Uri server, String token) async {
     requested.add('$server');
+    await gate?.future;
     return switch (answers['$server']) {
       final SyncServerInfo info => info,
       final ArgyError error => throw error,

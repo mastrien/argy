@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/components/sync/sync_screen.dart';
 import 'package:argy/components/sync/sync_scanner_screen.dart';
 import 'package:argy/components/theme/build_argy_theme.dart';
@@ -67,6 +69,7 @@ void main() {
       expect(find.byType(SyncScannerScreen), findsNothing);
       expect(find.text('PC da sala'), findsOneWidget);
       expect(find.text('Conectado em 192.168.0.10'), findsOneWidget);
+      expect(find.textContaining('não é criptografado'), findsOneWidget);
     });
   }
 
@@ -79,12 +82,12 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('Pareado, mas fora de alcance'), findsOneWidget);
-    expect(find.text('Sem conexão com o computador'), findsOneWidget);
+    expect(find.text('Não foi possível sincronizar'), findsOneWidget);
 
     client.answers[_physical] = sampleServerInfo;
     await tap(tester, 'Testar conexão');
     expect(find.text('Conectado em 192.168.0.10'), findsOneWidget);
-    expect(find.text('Sem conexão com o computador'), findsNothing);
+    expect(find.text('Não foi possível sincronizar'), findsNothing);
 
     await tap(tester, 'Desparear');
     expect(store.pairing, isNull);
@@ -100,7 +103,7 @@ void main() {
     await tap(tester, 'Ler QR do computador');
     await tap(tester, 'Simular leitura');
 
-    expect(find.text('Sem conexão com o computador'), findsOneWidget);
+    expect(find.text('Não foi possível sincronizar'), findsOneWidget);
     expect(find.text('Desparear'), findsNothing);
   });
 
@@ -113,5 +116,47 @@ void main() {
 
     expect(client.requested, isEmpty);
     expect(find.text('Ler QR do computador'), findsOneWidget);
+  });
+
+  testWidgets('perde o alcance ao testar e trava os botões enquanto procura', (
+    tester,
+  ) async {
+    await SyncConnection(client: client, store: store).pair(sampleSyncQr);
+    await pumpScreen(tester);
+    expect(find.text('Conectado em 192.168.0.10'), findsOneWidget);
+
+    client
+      ..answers.clear()
+      ..gate = Completer<void>();
+    await tester.tap(find.text('Testar conexão'));
+    await tester.pump();
+
+    expect(find.text('Procurando o computador'), findsOneWidget);
+    final buttons = tester.widgetList<ButtonStyleButton>(
+      find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    );
+    expect(buttons.map((button) => button.onPressed), everyElement(isNull));
+
+    client.gate?.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Pareado, mas fora de alcance'), findsOneWidget);
+  });
+
+  testWidgets('um código lido durante o voltar não fecha a tela de baixo', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tap(tester, 'Ler QR do computador');
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tap(find.text('Simular leitura'), warnIfMissed: false);
+    tester
+        .widget<TextButton>(find.widgetWithText(TextButton, 'Simular leitura'))
+        .onPressed!();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SyncScreen), findsOneWidget);
+    expect(client.requested, isEmpty);
   });
 }

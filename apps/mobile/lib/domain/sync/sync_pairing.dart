@@ -122,10 +122,19 @@ Uri? _lanUrl(String value) {
 bool _isPrivateIpv4(String host) {
   final parts = host.split('.');
   if (parts.length != 4) return false;
-  final bytes = [for (final part in parts) int.tryParse(part)];
-  if (bytes.any((byte) => byte == null || byte < 0 || byte > 255)) return false;
-  final [first, second, ...] = bytes.cast<int>();
+  final bytes = [for (final part in parts) ?_octet(part)];
+  if (bytes.length != 4) return false;
+  final [first, second, ...] = bytes;
   return first == 10 ||
       (first == 172 && second >= 16 && second <= 31) ||
       (first == 192 && second == 168);
+}
+
+// Só a forma canônica: o resolvedor do sistema lê "010" como octal, e
+// 010.0.0.1 vira o endereço público 8.0.0.1.
+int? _octet(String part) {
+  final value = int.tryParse(part);
+  return value != null && value >= 0 && value <= 255 && '$value' == part
+      ? value
+      : null;
 }
