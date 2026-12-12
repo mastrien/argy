@@ -43,10 +43,14 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
 - Só um lado mudou o campo: vale a mudança.
 - Os dois mudaram: vale o PC. A posição do podcast é a exceção: vale a do aparelho
   que ouviu por último.
+- Sem estado base (primeira vez) também vale o PC, mas uma categoria escolhida à
+  mão vale sobre a automática e um corte ajustado, sobre nenhum corte.
 - Playlists: excluir ou remover faixa propaga. Se os dois mudaram a lista, fica a
   ordem do PC, seguida das adições do celular.
 - Excluir uma **faixa** não propaga: apaga só naquele aparelho, e ela volta como
   entrada sem áudio. Assim, liberar espaço no celular nunca apaga nada no PC.
+- Uma entrada sem áudio cujo par foi excluído também sai: não há arquivo em lugar
+  nenhum. A sincronização nunca apaga um arquivo de áudio.
 - Estatísticas: cada aparelho é dono das próprias contagens; o outro as guarda à
   parte e as telas somam as duas. Não há conflito.
 
