@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use uuid::Uuid;
 
 use crate::error::ArgyResult;
-use crate::library_repository::LibraryDatabase;
-use crate::media_domain::{MediaItem, MediaLibraryFilter};
+use crate::library_repository::{map_media_row, LibraryDatabase};
+use crate::media_domain::MediaItem;
 use crate::sync_protocol::{
     validate_sync_changes, SyncApplyReport, SyncChanges, SyncPlaylist, SyncSnapshot, SyncTrack,
     SyncTrackChange, SYNC_PROTOCOL_VERSION,
@@ -106,6 +106,26 @@ fn sync_track(item: MediaItem, audio_hash: Option<String>, played_at: Option<i64
     }
 }
 
+/// Colunas na ordem de `map_media_row`, mais o hash.
+fn sync_tracks(conn: &Connection) -> ArgyResult<Vec<SyncTrack>> {
+    let played = last_played_times(conn)?;
+    let mut stmt = conn.prepare(
+        "SELECT id, title, author, source_url, source_provider, duration_seconds,
+                category, is_category_manual, audio_format, bitrate_kbps, file_path,
+                cover_art_path, last_position_seconds, created_at_epoch_ms,
+                playback_start_seconds, playback_end_seconds, audio_hash
+         FROM media_items ORDER BY id",
+    )?;
+    let rows = stmt.query_map([], |row| Ok((map_media_row(row)?, row.get(16)?)))?;
+    let tracks = rows.map(|row| {
+        row.map(|(item, hash)| {
+            let played_at = played.get(&item.id).copied();
+            sync_track(item, hash, played_at)
+        })
+    });
+    Ok(tracks.collect::<Result<_, _>>()?)
+}
+
 fn update_track(conn: &Connection, change: &SyncTrackChange) -> ArgyResult<bool> {
     let changed = conn.execute(
         "UPDATE media_items SET title = ?2, author = ?3, category = ?4,
@@ -126,7 +146,8 @@ fn update_track(conn: &Connection, change: &SyncTrackChange) -> ArgyResult<bool>
     Ok(changed > 0)
 }
 
-fn save_playlist(conn: &Connection, playlist: &SyncPlaylist) -> ArgyResult<()> {
+/// Devolve as faixas da playlist que o PC não tem.
+fn save_playlist(conn: &Connection, playlist: &SyncPlaylist) -> ArgyResult<Vec<String>> {
     conn.execute(
         "INSERT INTO playlists (id, name, created_at_epoch_ms) VALUES (?1, ?2, ?3)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name",
@@ -141,6 +162,7 @@ fn save_playlist(conn: &Connection, playlist: &SyncPlaylist) -> ArgyResult<()> {
         params![playlist.id],
     )?;
     let mut position = 0;
+    let mut unknown = Vec::new();
     for media_id in &playlist.track_ids {
         let added = conn.execute(
             "INSERT INTO playlist_tracks (playlist_id, media_id, position)
@@ -148,8 +170,11 @@ fn save_playlist(conn: &Connection, playlist: &SyncPlaylist) -> ArgyResult<()> {
             params![playlist.id, media_id, position],
         )?;
         position += added;
+        if added == 0 {
+            unknown.push(media_id.clone());
+        }
     }
-    Ok(())
+    Ok(unknown)
 }
 
 impl LibraryDatabase {
@@ -186,30 +211,14 @@ impl LibraryDatabase {
         })
     }
 
+    /// Lido sob uma única trava: faixas e playlists são do mesmo instante.
     pub fn build_sync_snapshot(&self) -> ArgyResult<SyncSnapshot> {
-        let items = self.list_media_items(MediaLibraryFilter::default())?;
-        let mut tracks = Vec::with_capacity(items.len());
-        let played = self.with_connection(last_played_times)?;
-        for item in items {
-            // Excluída entre a listagem e aqui: fica fora deste retrato.
-            let hash = self.with_connection(|conn| {
-                Ok(conn
-                    .query_row(
-                        "SELECT audio_hash FROM media_items WHERE id = ?1",
-                        params![item.id],
-                        |row| row.get::<_, Option<String>>(0),
-                    )
-                    .optional()?)
-            })?;
-            if let Some(hash) = hash {
-                let played_at = played.get(&item.id).copied();
-                tracks.push(sync_track(item, hash, played_at));
-            }
-        }
-        Ok(SyncSnapshot {
-            protocol_version: SYNC_PROTOCOL_VERSION,
-            tracks,
-            playlists: self.with_connection(playlists_with_tracks)?,
+        self.with_connection(|conn| {
+            Ok(SyncSnapshot {
+                protocol_version: SYNC_PROTOCOL_VERSION,
+                tracks: sync_tracks(conn)?,
+                playlists: playlists_with_tracks(conn)?,
+            })
         })
     }
 
@@ -231,9 +240,12 @@ impl LibraryDatabase {
                     .execute("DELETE FROM playlists WHERE id = ?1", params![playlist_id])?;
             }
             for playlist in &changes.playlists {
-                save_playlist(&transaction, playlist)?;
+                let unknown = save_playlist(&transaction, playlist)?;
+                report.unknown_track_ids.extend(unknown);
                 report.saved_playlists += 1;
             }
+            report.unknown_track_ids.sort();
+            report.unknown_track_ids.dedup();
             transaction.commit()?;
             Ok(report)
         })

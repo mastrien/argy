@@ -1,8 +1,6 @@
-use std::net::{Ipv4Addr, TcpListener};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
-
-use serde_json::{json, Value};
 
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{
@@ -12,13 +10,13 @@ use crate::sync_commands::SyncService;
 use crate::sync_protocol::{SyncChanges, SyncPlaylist, SyncTrackChange};
 use crate::sync_server::{start_sync_server, SyncServer};
 
-struct Fixture {
+pub struct Fixture {
     root: PathBuf,
-    db: Arc<LibraryDatabase>,
+    pub db: Arc<LibraryDatabase>,
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("argy_sync_{name}"));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("root");
@@ -29,7 +27,7 @@ impl Fixture {
         }
     }
 
-    fn add_track(&self, id: &str, has_file: bool) {
+    pub fn add_track(&self, id: &str, has_file: bool) {
         let file = self.root.join(format!("{id}.mp3"));
         if has_file {
             std::fs::write(&file, "audio").expect("audio");
@@ -52,7 +50,7 @@ impl Fixture {
             .expect("insert");
     }
 
-    fn serve(&self) -> (SyncServer, String, String) {
+    pub fn serve(&self) -> (SyncServer, String, String) {
         let server =
             start_sync_server(Arc::clone(&self.db), ([127, 0, 0, 1], 0).into()).expect("server");
         let url = format!("http://127.0.0.1:{}", server.port);
@@ -67,7 +65,7 @@ impl Drop for Fixture {
     }
 }
 
-fn change(id: &str, title: &str) -> SyncTrackChange {
+pub fn change(id: &str, title: &str) -> SyncTrackChange {
     SyncTrackChange {
         id: id.to_string(),
         title: title.to_string(),
@@ -80,107 +78,13 @@ fn change(id: &str, title: &str) -> SyncTrackChange {
     }
 }
 
-fn playlist(id: &str, track_ids: &[&str]) -> SyncPlaylist {
+pub fn playlist(id: &str, track_ids: &[&str]) -> SyncPlaylist {
     SyncPlaylist {
         id: id.to_string(),
         name: "Viagem".to_string(),
         created_at_epoch_ms: 7,
         track_ids: track_ids.iter().map(|id| (*id).to_string()).collect(),
     }
-}
-
-async fn send(request: reqwest::RequestBuilder, token: &str) -> (u16, Value) {
-    let response = request.bearer_auth(token).send().await.expect("response");
-    let status = response.status().as_u16();
-    let body = response.text().await.expect("body");
-    (status, serde_json::from_str(&body).expect("json"))
-}
-
-#[tokio::test]
-async fn refuses_every_route_without_the_current_token() {
-    let fx = Fixture::new("auth");
-    fx.add_track("a", true);
-    let (_server, url, token) = fx.serve();
-    let client = reqwest::Client::new();
-    let wrong = "0".repeat(token.len());
-
-    for path in ["/sync/info", "/sync/snapshot"] {
-        let (status, body) = send(client.get(format!("{url}{path}")), &wrong).await;
-        assert_eq!(status, 401);
-        assert!(body.get("tracks").is_none());
-    }
-    let anonymous = client.get(format!("{url}/sync/info")).send().await;
-    assert_eq!(anonymous.expect("anonymous").status().as_u16(), 401);
-    let body = json!({ "removedPlaylistIds": ["p"] });
-    fx.db.create_playlist("p", "Fica", 1).expect("playlist");
-    let apply = client
-        .post(format!("{url}/sync/apply"))
-        .body(body.to_string());
-    assert_eq!(send(apply, &wrong).await.0, 401);
-    assert_eq!(fx.db.list_playlists().expect("list").len(), 1);
-
-    fx.db.reset_sync_token().expect("reset");
-    let (status, _) = send(client.get(format!("{url}/sync/info")), &token).await;
-    assert_eq!(status, 401, "o token antigo deixa de valer na hora");
-}
-
-#[tokio::test]
-async fn serves_the_library_and_applies_changes_over_http() {
-    let fx = Fixture::new("roundtrip");
-    fx.add_track("a", true);
-    fx.add_track("b", false);
-    fx.db.set_audio_hash("a", &"f".repeat(64)).expect("hash");
-    fx.db.create_playlist("p1", "Antiga", 1).expect("playlist");
-    let (_server, url, token) = fx.serve();
-    let client = reqwest::Client::new();
-
-    let changes = SyncChanges {
-        tracks: vec![change("a", "  Novo título "), change("sumiu", "x")],
-        playlists: vec![playlist("p2", &["b", "sumiu", "a"])],
-        removed_playlist_ids: vec!["p1".to_string()],
-    };
-    let apply = client
-        .post(format!("{url}/sync/apply"))
-        .body(serde_json::to_vec(&changes).expect("changes"));
-    let (status, report) = send(apply, &token).await;
-    assert_eq!(status, 200);
-    assert_eq!(report["updatedTracks"], 1);
-    assert_eq!(report["removedPlaylists"], 1);
-    assert_eq!(report["unknownTrackIds"], json!(["sumiu"]));
-
-    let (status, snapshot) = send(client.get(format!("{url}/sync/snapshot")), &token).await;
-    assert_eq!(status, 200);
-    let tracks = snapshot["tracks"].as_array().expect("tracks");
-    let a = tracks.iter().find(|track| track["id"] == "a").expect("a");
-    assert_eq!(a["title"], "Novo título");
-    assert_eq!(a["category"], "podcast");
-    assert_eq!(a["isCategoryManual"], true);
-    assert_eq!(a["playbackStartSeconds"], 5);
-    assert_eq!(a["playbackEndSeconds"], 90);
-    assert_eq!(a["lastPositionSeconds"], 42);
-    assert_eq!(a["hasAudio"], true);
-    assert_eq!(a["audioHash"], "f".repeat(64));
-    let b = tracks.iter().find(|track| track["id"] == "b").expect("b");
-    assert_eq!(b["hasAudio"], false);
-    assert_eq!(snapshot["playlists"].as_array().expect("lists").len(), 1);
-    assert_eq!(snapshot["playlists"][0]["trackIds"], json!(["b", "a"]));
-}
-
-#[tokio::test]
-async fn answers_bad_requests_without_changing_anything() {
-    let fx = Fixture::new("invalid");
-    fx.add_track("a", true);
-    let (_server, url, token) = fx.serve();
-    let client = reqwest::Client::new();
-    let apply = format!("{url}/sync/apply");
-
-    let broken = client.post(&apply).body("{");
-    assert_eq!(send(broken, &token).await.0, 400);
-    let huge = client.post(&apply).body(vec![b' '; 17 * 1024 * 1024]);
-    assert_eq!(send(huge, &token).await.0, 400);
-    let unknown = client.get(format!("{url}/outra"));
-    assert_eq!(send(unknown, &token).await.0, 404);
-    assert_eq!(fx.db.get_media_item("a").expect("a").title, "Faixa a");
 }
 
 #[test]
@@ -207,7 +111,8 @@ fn an_invalid_item_rejects_the_whole_batch() {
         playlists: vec![playlist("p", &["a", "a"])],
         ..SyncChanges::default()
     };
-    assert!(fx.db.apply_sync_changes(&repeated).is_err());
+    let refused = fx.db.apply_sync_changes(&repeated).expect_err("repeated");
+    assert_eq!(refused.code(), "INVALID_INPUT");
     assert_eq!(fx.db.get_media_item("a").expect("a").title, "Faixa a");
 }
 
@@ -233,12 +138,12 @@ fn keeps_one_identity_and_a_secret_token_per_library() {
 #[test]
 fn turns_the_server_on_and_off_and_remembers_the_choice() {
     let fx = Fixture::new("service");
-    let service = SyncService::new(Arc::clone(&fx.db), Ipv4Addr::LOCALHOST);
+    let service = SyncService::new(Arc::clone(&fx.db), Ipv4Addr::UNSPECIFIED);
     service.resume().expect("resume");
     assert_eq!(service.status().expect("status").port, None);
 
     // Porta ocupada: não fica ligado pela metade.
-    let busy = TcpListener::bind(("127.0.0.1", 0)).expect("busy");
+    let busy = TcpListener::bind(("0.0.0.0", 0)).expect("busy");
     let port = busy.local_addr().expect("addr").port();
     fx.db
         .with_connection(|conn| {
@@ -255,7 +160,82 @@ fn turns_the_server_on_and_off_and_remembers_the_choice() {
     let off = service.set_enabled(false).expect("off");
     assert_eq!((off.is_enabled, off.port), (false, None));
     assert!(
-        TcpListener::bind(("127.0.0.1", port)).is_ok(),
-        "porta liberada"
+        TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "desligado não aceita conexão"
     );
+    let again = service.set_enabled(true).expect("again");
+    assert_eq!(again.port, Some(port));
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_ok());
+}
+
+#[test]
+fn a_failure_in_the_middle_leaves_nothing_applied() {
+    let fx = Fixture::new("rollback");
+    fx.add_track("a", true);
+    fx.db
+        .with_connection(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER falha BEFORE INSERT ON playlists
+                 BEGIN SELECT RAISE(ABORT, 'disco cheio'); END;",
+            )?;
+            Ok(())
+        })
+        .expect("trigger");
+    let changes = SyncChanges {
+        tracks: vec![change("a", "Novo")],
+        playlists: vec![playlist("p", &["a"])],
+        ..SyncChanges::default()
+    };
+
+    assert!(fx.db.apply_sync_changes(&changes).is_err());
+
+    assert_eq!(fx.db.get_media_item("a").expect("a").title, "Faixa a");
+}
+
+#[test]
+fn saving_a_playlist_again_replaces_its_tracks_and_reports_missing_ones() {
+    let fx = Fixture::new("replace");
+    fx.add_track("a", true);
+    fx.add_track("b", true);
+    let save = |ids: &[&str]| {
+        let changes = SyncChanges {
+            playlists: vec![playlist("p", ids)],
+            ..SyncChanges::default()
+        };
+        fx.db.apply_sync_changes(&changes).expect("apply")
+    };
+
+    save(&["a", "b"]);
+    let report = save(&["b", "nao"]);
+
+    assert_eq!(report.unknown_track_ids, ["nao"]);
+    let lists = fx.db.build_sync_snapshot().expect("snapshot").playlists;
+    assert_eq!(lists[0].track_ids, ["b"]);
+}
+
+#[test]
+fn refuses_contradictory_batches() {
+    let fx = Fixture::new("contradiction");
+    let mut negative = playlist("n", &[]);
+    negative.created_at_epoch_ms = -1;
+    let batches = [
+        SyncChanges {
+            playlists: vec![playlist("p", &[]), playlist("p", &[])],
+            ..SyncChanges::default()
+        },
+        SyncChanges {
+            playlists: vec![playlist("p", &[])],
+            removed_playlist_ids: vec!["p".to_string()],
+            ..SyncChanges::default()
+        },
+        SyncChanges {
+            playlists: vec![negative],
+            ..SyncChanges::default()
+        },
+    ];
+    for changes in batches {
+        let outcome = fx.db.apply_sync_changes(&changes);
+        assert_eq!(outcome.expect_err("refused").code(), "INVALID_INPUT");
+    }
+    assert!(fx.db.list_playlists().expect("list").is_empty());
 }

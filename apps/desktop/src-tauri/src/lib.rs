@@ -50,9 +50,12 @@ mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
 mod sync_commands;
+mod sync_http;
 mod sync_protocol;
 mod sync_repository;
 mod sync_server;
+#[cfg(test)]
+mod sync_server_tests;
 #[cfg(test)]
 mod sync_tests;
 mod yt_dlp_diagnostics;

@@ -116,6 +116,7 @@ fn validate_track_change(change: &SyncTrackChange) -> ArgyResult<()> {
 
 fn validate_playlist(playlist: &SyncPlaylist) -> ArgyResult<()> {
     let is_valid = is_valid_id(&playlist.id)
+        && playlist.created_at_epoch_ms >= 0
         && !playlist.name.trim().is_empty()
         && is_text_within(&playlist.name, MAX_TEXT_UNITS)
         && playlist.track_ids.len() <= MAX_PACKAGE_TRACKS
@@ -148,6 +149,10 @@ pub fn validate_sync_changes(changes: &SyncChanges) -> ArgyResult<()> {
         .all(|id| is_valid_id(id))
     {
         return Err(invalid("Uma playlist a excluir veio inválida."));
+    }
+    let mut seen: HashSet<&String> = changes.removed_playlist_ids.iter().collect();
+    if !changes.playlists.iter().all(|list| seen.insert(&list.id)) {
+        return Err(invalid("O envio se contradiz sobre uma playlist."));
     }
     Ok(())
 }

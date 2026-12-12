@@ -1,21 +1,26 @@
-//! Servidor HTTP da sincronização na rede local (docs/spec-sync.md, seções 2 e 5).
+//! Servidor da sincronização na rede local (docs/spec-sync.md, seções 2 e 5).
 
-use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde::Serialize;
-use tiny_http::{Header, Method, Request, Response, Server};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{oneshot, Semaphore};
+use tokio::time::timeout;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
+use crate::sync_http::{read_body, read_head, write_response, RequestHead};
 use crate::sync_protocol::{SyncChanges, SYNC_PROTOCOL_VERSION};
 
-const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_CONCURRENT_REQUESTS: usize = 8;
+pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_CONNECTIONS: usize = 16;
+const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
+const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+
+type Reply = (u16, String);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,16 +30,18 @@ struct ServerInfo {
     protocol_version: u32,
 }
 
-/// Servidor no ar; ao ser descartado, para de atender e libera a porta.
+/// Servidor no ar. Ao ser descartado, fecha a porta e as conexões abertas.
 pub struct SyncServer {
     pub port: u16,
-    stop: Arc<AtomicBool>,
+    shutdown: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Drop for SyncServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        if let Some(shutdown) = self.shutdown.take() {
+            let _ = shutdown.send(());
+        }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -51,43 +58,79 @@ pub fn start_sync_server(
     database: Arc<LibraryDatabase>,
     address: SocketAddr,
 ) -> ArgyResult<SyncServer> {
-    let server = Server::http(address).map_err(|err| {
+    let unavailable = |err: std::io::Error| {
         ArgyError::Network(format!(
             "Não foi possível escutar na porta {}: {err}",
             address.port()
         ))
-    })?;
-    let port = server
-        .server_addr()
-        .to_ip()
-        .map_or(address.port(), |ip| ip.port());
-    let stop = Arc::new(AtomicBool::new(false));
-    let stopping = Arc::clone(&stop);
-    let thread = std::thread::spawn(move || accept_requests(&server, &database, &stopping));
+    };
+    let listener = std::net::TcpListener::bind(address).map_err(unavailable)?;
+    listener.set_nonblocking(true).map_err(unavailable)?;
+    let port = listener.local_addr().map_err(unavailable)?.port();
+    // Um runtime próprio: derrubá-lo encerra tudo o que o servidor abriu.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let (shutdown, stopped) = oneshot::channel();
+    let thread = std::thread::spawn(move || {
+        runtime.block_on(async {
+            tokio::select! {
+                _ = stopped => {}
+                () = accept_connections(listener, database) => {}
+            }
+        });
+    });
     Ok(SyncServer {
         port,
-        stop,
+        shutdown: Some(shutdown),
         thread: Some(thread),
     })
 }
 
-fn accept_requests(server: &Server, database: &Arc<LibraryDatabase>, stop: &AtomicBool) {
-    let running = Arc::new(AtomicUsize::new(0));
-    while !stop.load(Ordering::SeqCst) {
-        let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(200)) else {
+async fn accept_connections(listener: std::net::TcpListener, database: Arc<LibraryDatabase>) {
+    let Ok(listener) = TcpListener::from_std(listener) else {
+        return;
+    };
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    loop {
+        let Ok((stream, _)) = listener.accept().await else {
+            tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
-        if running.load(Ordering::SeqCst) >= MAX_CONCURRENT_REQUESTS {
-            drop(request);
+        // Sem vaga, a conexão é fechada na hora.
+        let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
             continue;
-        }
-        running.fetch_add(1, Ordering::SeqCst);
-        let (database, running) = (Arc::clone(database), Arc::clone(&running));
-        // Um cliente lento ocupa a própria thread, não a fila inteira.
-        std::thread::spawn(move || {
-            answer(&database, request);
-            running.fetch_sub(1, Ordering::SeqCst);
+        };
+        let database = Arc::clone(&database);
+        tokio::spawn(async move {
+            serve_connection(&database, stream).await;
+            drop(slot);
         });
+    }
+}
+
+async fn serve_connection(database: &LibraryDatabase, mut stream: TcpStream) {
+    let Ok(Some((head, body_start))) = timeout(HEAD_TIMEOUT, read_head(&mut stream)).await else {
+        return;
+    };
+    let outcome = respond(database, &head, body_start, &mut stream).await;
+    let (status, body) = outcome.unwrap_or_else(|err| failure(&err));
+    write_response(&mut stream, status, &body).await;
+}
+
+fn refusal(status: u16, message: &str) -> Reply {
+    (status, serde_json::json!({ "error": message }).to_string())
+}
+
+fn failure(error: &ArgyError) -> Reply {
+    match error {
+        ArgyError::InvalidInput(_) => refusal(400, &error.to_string()),
+        ArgyError::NotFound(_) => refusal(404, &error.to_string()),
+        // Detalhes internos (caminhos, banco) ficam no PC.
+        _ => {
+            eprintln!("Falha na sincronização: {error}");
+            refusal(500, "O PC não conseguiu atender.")
+        }
     }
 }
 
@@ -101,75 +144,67 @@ fn is_same_secret(left: &str, right: &str) -> bool {
             == 0
 }
 
-fn is_authorized(database: &LibraryDatabase, request: &Request) -> ArgyResult<bool> {
-    // Lido a cada requisição: trocar o token vale na hora.
+fn is_authorized(database: &LibraryDatabase, head: &RequestHead) -> ArgyResult<bool> {
+    // Lido a cada vez: trocar o token vale na hora.
     let expected = format!("Bearer {}", database.get_sync_config()?.token);
-    Ok(request
-        .headers()
-        .iter()
-        .find(|header| header.field.equiv("Authorization"))
-        .is_some_and(|header| is_same_secret(header.value.as_str(), &expected)))
+    Ok(head
+        .authorization
+        .as_deref()
+        .is_some_and(|given| is_same_secret(given, &expected)))
 }
 
-fn read_changes(request: &mut Request) -> ArgyResult<SyncChanges> {
-    let mut body = Vec::new();
-    request
-        .as_reader()
-        .take(MAX_BODY_BYTES + 1)
-        .read_to_end(&mut body)?;
-    if body.len() as u64 > MAX_BODY_BYTES {
-        return Err(ArgyError::InvalidInput("Envio grande demais.".to_string()));
+fn unpaired() -> Reply {
+    refusal(401, "Pareamento inválido. Leia o QR de novo.")
+}
+
+fn to_json<T: Serialize>(value: &T) -> ArgyResult<Reply> {
+    serde_json::to_string(value)
+        .map(|body| (200, body))
+        .map_err(|err| ArgyError::Internal(err.to_string()))
+}
+
+async fn respond(
+    database: &LibraryDatabase,
+    head: &RequestHead,
+    body_start: Vec<u8>,
+    stream: &mut TcpStream,
+) -> ArgyResult<Reply> {
+    if !is_authorized(database, head)? {
+        return Ok(unpaired());
     }
-    serde_json::from_slice(&body)
-        .map_err(|err| ArgyError::InvalidInput(format!("Envio inválido: {err}")))
-}
-
-fn to_json<T: Serialize>(value: &T) -> ArgyResult<String> {
-    serde_json::to_string(value).map_err(|err| ArgyError::Internal(err.to_string()))
-}
-
-fn route(database: &LibraryDatabase, request: &mut Request) -> ArgyResult<String> {
-    let path = request.url().split('?').next().unwrap_or("").to_string();
-    match (request.method(), path.as_str()) {
-        (Method::Get, "/sync/info") => to_json(&ServerInfo {
+    match (head.method.as_str(), head.path.as_str()) {
+        ("GET", "/sync/info") => to_json(&ServerInfo {
             server_id: database.get_sync_config()?.server_id,
             name: host_name(),
             protocol_version: SYNC_PROTOCOL_VERSION,
         }),
-        (Method::Get, "/sync/snapshot") => to_json(&database.build_sync_snapshot()?),
-        (Method::Post, "/sync/apply") => {
-            let changes = read_changes(request)?;
-            to_json(&database.apply_sync_changes(&changes)?)
-        }
-        _ => Err(ArgyError::NotFound("Rota desconhecida.".to_string())),
+        ("GET", "/sync/snapshot") => to_json(&database.build_sync_snapshot()?),
+        ("POST", "/sync/apply") => apply(database, head, body_start, stream).await,
+        _ => Ok(refusal(404, "Rota desconhecida.")),
     }
 }
 
-fn status_of(error: &ArgyError) -> u16 {
-    match error {
-        ArgyError::InvalidInput(_) => 400,
-        ArgyError::NotFound(_) => 404,
-        _ => 500,
-    }
-}
-
-fn answer(database: &LibraryDatabase, mut request: Request) {
-    let outcome = match is_authorized(database, &request) {
-        Ok(true) => route(database, &mut request).map(|body| (200, body)),
-        Ok(false) => Ok((
-            401,
-            r#"{"error":"Pareamento inválido. Leia o QR de novo."}"#.to_string(),
-        )),
-        Err(err) => Err(err),
+async fn apply(
+    database: &LibraryDatabase,
+    head: &RequestHead,
+    body_start: Vec<u8>,
+    stream: &mut TcpStream,
+) -> ArgyResult<Reply> {
+    let Some(length) = head.content_length else {
+        return Ok(refusal(400, "Falta o tamanho do envio."));
     };
-    let (status, body) = outcome.unwrap_or_else(|err| {
-        let body = serde_json::json!({ "error": err.to_string() }).to_string();
-        (status_of(&err), body)
-    });
-    let mut response = Response::from_string(body).with_status_code(status);
-    if let Ok(header) = Header::from_bytes("Content-Type", "application/json; charset=utf-8") {
-        response.add_header(header);
+    if length > MAX_BODY_BYTES {
+        return Ok(refusal(413, "Envio grande demais."));
     }
-    // O celular pode ter desistido; não há o que fazer com a falha.
-    let _ = request.respond(response);
+    let body = timeout(BODY_TIMEOUT, read_body(stream, body_start, length)).await;
+    let Ok(Some(body)) = body else {
+        return Ok(refusal(400, "O envio não chegou inteiro."));
+    };
+    // O token pode ter sido trocado enquanto o corpo chegava.
+    if !is_authorized(database, head)? {
+        return Ok(unpaired());
+    }
+    let changes: SyncChanges = serde_json::from_slice(&body)
+        .map_err(|err| ArgyError::InvalidInput(format!("Envio inválido: {err}")))?;
+    to_json(&database.apply_sync_changes(&changes)?)
 }
