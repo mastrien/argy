@@ -10,6 +10,7 @@ use crate::error::ArgyResult;
 use crate::library_repository::LibraryDatabase;
 use crate::retained_downloads::{discard_retained_video, reopen_retained_job};
 use crate::sidecar_runner::{MediaToolsDriver, SidecarCommandDriver};
+use crate::yt_dlp_update::{refresh_before_download, YtDlpUpdater};
 
 pub struct DownloadRuntimePaths {
     pub staging_root: PathBuf,
@@ -21,8 +22,10 @@ pub struct DownloadRuntimePaths {
 pub async fn enqueue_media_download(
     db: State<'_, Arc<LibraryDatabase>>,
     runtime: State<'_, DownloadRuntimePaths>,
+    updater: State<'_, Arc<YtDlpUpdater>>,
     request: EnqueueDownloadRequest,
 ) -> ArgyResult<Vec<DownloadJobRecord>> {
+    refresh_before_download(updater.inner(), &request.url).await?;
     let db_arc = Arc::clone(&db);
     let driver: Arc<dyn MediaToolsDriver> = Arc::new(SidecarCommandDriver);
     let queued = enqueue_download_jobs(&db_arc, &driver, &request).await?;

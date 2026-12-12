@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use std::sync::OnceLock;
+
 use crate::error::{ArgyError, ArgyResult};
 use crate::ffmpeg_args_builder::{
     build_ffmpeg_audio_conversion_args, build_ffmpeg_frame_cover_args, build_ffprobe_inspect_args,
@@ -10,7 +12,8 @@ use crate::ffmpeg_args_builder::{
 use crate::ffmpeg_args_builder::{build_ffmpeg_audio_hash_args, parse_audio_hash_output};
 use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
 use crate::quiet_command::quiet_command;
-use crate::yt_dlp_runner::run_yt_dlp;
+use crate::yt_dlp_runner::{run_or_discard_managed, run_yt_dlp};
+use crate::yt_dlp_update::runs_on_this_machine;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YoutubeProbedEntry {
@@ -56,7 +59,28 @@ pub trait MediaToolsDriver: Send + Sync {
 
 pub struct SidecarCommandDriver;
 
-fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
+/// Cópia do yt-dlp mantida pelo próprio app; tem prioridade sobre a embutida.
+pub static MANAGED_YT_DLP: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
+    let managed = MANAGED_YT_DLP.get().filter(|_| tool_name == "yt-dlp");
+    if let Some(path) = managed.filter(|path| path.metadata().is_ok_and(|m| m.len() > 1024)) {
+        return Ok(path.clone());
+    }
+    resolve_bundled_executable(tool_name)
+}
+
+fn run_app_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
+    run_or_discard_managed(
+        bin,
+        MANAGED_YT_DLP.get().map(PathBuf::as_path),
+        &|binary| run_yt_dlp(binary, args, label),
+        &|| resolve_bundled_executable("yt-dlp"),
+        &runs_on_this_machine,
+    )
+}
+
+fn resolve_bundled_executable(tool_name: &str) -> ArgyResult<PathBuf> {
     let exe_suffix = if cfg!(windows) { ".exe" } else { "" };
     if let Ok(current_exe) = std::env::current_exe() {
         if let Some(dir) = current_exe.parent() {
@@ -127,7 +151,7 @@ struct FfprobeStream {
 impl MediaToolsDriver for SidecarCommandDriver {
     fn probe_youtube_entries(&self, url: &str) -> ArgyResult<Vec<YoutubeProbedEntry>> {
         let ytdlp = resolve_executable("yt-dlp")?;
-        let stdout = run_yt_dlp(
+        let stdout = run_app_yt_dlp(
             &ytdlp,
             &build_yt_dlp_playlist_probe_args(url),
             "yt-dlp probe",
@@ -197,7 +221,7 @@ impl MediaToolsDriver for SidecarCommandDriver {
         };
 
         let template = staging_dir.join("temp_media.%(ext)s");
-        run_yt_dlp(
+        run_app_yt_dlp(
             &ytdlp,
             &build_yt_dlp_temp_video_download_args(video_url, &template, ffmpeg_loc),
             "yt-dlp download",
@@ -337,5 +361,27 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn prefers_the_updated_yt_dlp_only_for_yt_dlp() {
+        let folder = std::env::temp_dir().join("argy_managed_priority");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let managed = folder.join("managed-yt-dlp");
+        std::fs::write(&managed, vec![0u8; 4096]).expect("managed");
+        let _ = super::MANAGED_YT_DLP.set(managed.clone());
+
+        assert_eq!(
+            super::resolve_executable("yt-dlp").expect("yt-dlp"),
+            managed
+        );
+        assert_ne!(
+            super::resolve_executable("ffmpeg").ok(),
+            Some(managed.clone())
+        );
+        // A cópia inválida é descartada pelo mesmo caminho do download.
+        let _ = super::run_app_yt_dlp(&managed, &["--version".to_string()], "teste");
+        assert!(!managed.exists());
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
