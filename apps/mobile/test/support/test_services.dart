@@ -113,7 +113,7 @@ class TestServices {
       files: audioFiles,
     ),
     stats: InMemoryListeningStats(),
-    sync: buildFakeSyncConnection(),
+    sync: buildFakeSyncRunner(),
     interactions: interactions,
     packages: buildFakeMusicPackageServices(library, settings),
     deduplication: AudioDeduplicationService(

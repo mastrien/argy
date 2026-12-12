@@ -7,7 +7,7 @@ import '../../services/audio_deduplication_service.dart';
 import '../../services/listening_stats_port.dart';
 import '../../services/media_library_port.dart';
 import '../../services/music_package_services.dart';
-import '../../services/sync/sync_connection.dart';
+import '../../services/sync/sync_runner.dart';
 import '../deduplication/audio_deduplication_screen.dart';
 import '../packages/music_packages_screen.dart';
 import '../smoothui/smooth_alert.dart';
@@ -45,7 +45,7 @@ class AppearanceSettingsSection extends StatelessWidget {
   final MediaLibraryPort library;
   final AppSettingsPort appSettings;
   final AudioDeduplicationService deduplication;
-  final SyncConnection sync;
+  final SyncRunner sync;
 
   @override
   Widget build(BuildContext context) {
@@ -131,13 +131,11 @@ class AppearanceSettingsSection extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(LucideIcons.monitorSmartphone),
             title: const Text('Sincronizar com o computador'),
-            subtitle: const Text('Parear pela rede local com um QR'),
+            subtitle: const Text('Biblioteca e playlists pela rede local'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push<void>(
               context,
-              MaterialPageRoute(
-                builder: (context) => SyncScreen(connection: sync),
-              ),
+              MaterialPageRoute(builder: (context) => SyncScreen(runner: sync)),
             ),
           ),
           const SizedBox(height: 24),

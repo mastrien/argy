@@ -58,6 +58,7 @@ void main() {
         attachMediaSession: (_) async {},
         keepAlive: keepAlive,
         syncPairings: InMemorySyncPairingStore(),
+        syncBases: InMemorySyncBaseStore(),
       ),
     );
     await tester.pump();
@@ -117,6 +118,7 @@ void main() {
         attachMediaSession: (_) async {},
         keepAlive: MethodChannelDownloadKeepAlive(),
         syncPairings: InMemorySyncPairingStore(),
+        syncBases: InMemorySyncBaseStore(),
       ),
     );
     await tester.pump();

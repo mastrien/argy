@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:argy/adapters/sync/io_sync_server_client.dart';
@@ -80,6 +81,56 @@ void main() {
     for (final url in [silent, Uri.parse('http://127.0.0.1:1')]) {
       await expectLater(
         client.fetchInfo(url, 't'),
+        throwsA(isA<ArgyNetworkError>()),
+      );
+    }
+  });
+
+  test('lê a biblioteca e envia mudanças com o tamanho declarado', () async {
+    String? received;
+    int? length;
+    final (url, requests) = await _serve((request) async {
+      if (request.method == 'POST') {
+        length = request.contentLength;
+        received = await utf8.decodeStream(request);
+        request.response.write('{"unknownTrackIds":["x"]}');
+      } else {
+        request.response.write(
+          '{"protocolVersion":1,"tracks":[],"playlists":[]}',
+        );
+      }
+      await request.response.close();
+    });
+    final client = IoSyncServerClient();
+
+    final snapshot = await client.fetchSnapshot(url, 't');
+    final unknown = await client.apply(url, 't', {'tracks': <Object>[]});
+
+    expect(snapshot.tracks, isEmpty);
+    expect(unknown, ['x']);
+    expect(received, '{"tracks":[]}');
+    expect(length, 13);
+    expect(requests.map((request) => request.uri.path), [
+      '/sync/snapshot',
+      '/sync/apply',
+    ]);
+  });
+
+  test('um corpo que para no meio não prende o cliente', () async {
+    final (url, _) = await _serve((request) async {
+      request.response
+        ..contentLength = 100
+        ..write('{');
+      await request.response.flush();
+    });
+    final client = IoSyncServerClient(
+      timeout: const Duration(milliseconds: 100),
+    );
+
+    // Mais chamadas que o limite de conexões: nenhuma fica presa.
+    for (var i = 0; i < 6; i++) {
+      await expectLater(
+        client.fetchSnapshot(url, 't'),
         throwsA(isA<ArgyNetworkError>()),
       );
     }
