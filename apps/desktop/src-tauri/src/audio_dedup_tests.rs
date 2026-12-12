@@ -225,6 +225,39 @@ fn keeps_a_cover_the_kept_copy_did_not_have_and_a_shared_one() {
     assert!(cover.is_some_and(|path| Path::new(&path).exists()));
 }
 
+#[test]
+fn a_stale_cached_hash_does_not_count_as_an_existing_track() {
+    let fx = Fixture::new("stale_find");
+    let path = fx.add("keep", "beat");
+    fx.hash("keep");
+    std::fs::write(path, "cut!").expect("overwrite");
+
+    let found = find_duplicate_media(&fx.db, "beat", AudioOutputFormat::Mp3, 180, &content_hash)
+        .expect("find");
+
+    assert!(found.is_none());
+}
+
+#[test]
+fn removal_is_refused_if_the_kept_track_vanishes_while_reading() {
+    let fx = Fixture::new("vanishes");
+    fx.add("keep", "beat");
+    let copy = fx.add("copy", "beat");
+    // Outra remoção apaga a mantida entre a leitura e a transação.
+    let remove_kept_while_reading = |path: &Path| {
+        if path.ends_with("copy.mp3") {
+            fx.db.delete_media_item("keep")?;
+        }
+        content_hash(path)
+    };
+
+    let result = remove_duplicate_media(&fx.db, "keep", "copy", &remove_kept_while_reading);
+
+    assert!(result.is_err());
+    assert!(copy.exists());
+    assert_eq!(fx.ids(), ["copy"]);
+}
+
 #[tokio::test]
 async fn a_download_that_cannot_be_hashed_leaves_no_files() {
     let fx = Fixture::new("hash_fails");

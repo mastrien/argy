@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::download_domain::{extract_google_drive_file_id, DownloadJobRecord, DownloadJobStage};
 use crate::error::{ArgyError, ArgyResult};
-use crate::google_drive_probe::{fetch_validated_google_drive_temp_video, GoogleDriveFetchOutcome};
+use crate::google_drive_probe::{
+    fetch_validated_google_drive_temp_video, DriveRetryPolicy, GoogleDriveFetchOutcome,
+};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::MediaSourceProvider;
 use crate::retained_downloads::remember_retained_source;
@@ -128,7 +130,24 @@ async fn acquire_drive_temp_video(
         "Validando e baixando vídeo público do Drive...",
         now_epoch_ms(),
     )?;
-    match fetch_validated_google_drive_temp_video(http_client, &download_url, &temp_target).await? {
+    let note_retry = |attempt: u32, bytes: u64| {
+        let message =
+            format!("Conexão interrompida após {bytes} bytes. Tentativa {attempt} em andamento.");
+        let stage = DownloadJobStage::DownloadingTempVideo;
+        // Só informativo: uma falha aqui não pode derrubar a retomada.
+        if let Err(err) = db.append_download_event(&job.id, stage, &message, now_epoch_ms()) {
+            eprintln!("Retomada não registrada: {err}");
+        }
+    };
+    let fetched = fetch_validated_google_drive_temp_video(
+        http_client,
+        &download_url,
+        &temp_target,
+        &DriveRetryPolicy::default(),
+        &note_retry,
+    )
+    .await?;
+    match fetched {
         GoogleDriveFetchOutcome::RejectedNonVideo { reason } => {
             let cancel_now = now_epoch_ms();
             db.mark_download_cancelled(&job.id, &reason, cancel_now)?;

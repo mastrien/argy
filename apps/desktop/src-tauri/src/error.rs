@@ -15,6 +15,8 @@ pub enum ArgyError {
     Io(String),
     #[error("Erro interno: {0}")]
     Internal(String),
+    #[error("Falha de rede: {0}")]
+    Network(String),
 }
 
 impl ArgyError {
@@ -26,6 +28,7 @@ impl ArgyError {
             Self::Database(_) => "DATABASE_ERROR",
             Self::Io(_) => "IO_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
+            Self::Network(_) => "NETWORK_ERROR",
         }
     }
 }

@@ -11,9 +11,12 @@ mod download_orchestrator_tests;
 mod download_repository;
 mod download_retention_repository;
 mod download_source_stage;
+mod drive_confirmation;
 mod error;
 mod ffmpeg_args_builder;
 mod google_drive_probe;
+#[cfg(test)]
+mod google_drive_probe_tests;
 mod library_commands;
 mod library_repository;
 mod listening_commands;
