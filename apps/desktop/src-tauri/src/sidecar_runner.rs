@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 
@@ -10,6 +9,7 @@ use crate::ffmpeg_args_builder::{
 };
 use crate::ffmpeg_args_builder::{build_ffmpeg_audio_hash_args, parse_audio_hash_output};
 use crate::media_metadata::{build_ffmpeg_retag_args, AudioTagRewriteSpec};
+use crate::quiet_command::quiet_command;
 use crate::yt_dlp_runner::run_yt_dlp;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +76,7 @@ fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
         }
     }
     let path_bin = PathBuf::from(format!("{tool_name}{exe_suffix}"));
-    if Command::new(&path_bin).arg("--version").output().is_ok() {
+    if quiet_command(&path_bin).arg("--version").output().is_ok() {
         return Ok(path_bin);
     }
     Err(ArgyError::SidecarUnavailable(format!(
@@ -85,7 +85,7 @@ fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
 }
 
 fn run_checked(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
-    let output = Command::new(bin).args(args).output().map_err(|err| {
+    let output = quiet_command(bin).args(args).output().map_err(|err| {
         ArgyError::SidecarUnavailable(format!("Falha ao executar {label}: {err}"))
     })?;
     if !output.status.success() {

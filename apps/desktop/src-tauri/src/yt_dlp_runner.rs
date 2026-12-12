@@ -1,9 +1,9 @@
 //! Execução do yt-dlp: IPv4 forçado, com volta ao padrão quando não há rota.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::error::{ArgyError, ArgyResult};
+use crate::quiet_command::quiet_command;
 use crate::yt_dlp_diagnostics::{is_unreachable_network_failure, summarize_yt_dlp_failure};
 
 // Numa rede com IPv6 que não responde, o yt-dlp espera um endereço por vez.
@@ -52,7 +52,7 @@ pub fn run_yt_dlp_with_fallback(
 
 pub fn run_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
     run_yt_dlp_with_fallback(label, args, &|attempt_args| {
-        let output = Command::new(bin)
+        let output = quiet_command(bin)
             .args(attempt_args)
             .output()
             .map_err(|err| {
