@@ -1,0 +1,75 @@
+# Sincronização entre PC e celular
+
+Tarefa #288. Os dois aparelhos conversam pela rede local, sem serviço externo.
+
+## 1. Decisões
+
+- Biblioteca, playlists e estatísticas sincronizam nos dois sentidos.
+- A biblioteca fica igual nos dois: uma faixa sem o arquivo de áudio num aparelho
+  aparece nele como **entrada sem áudio**. Ao tentar tocá-la, o app avisa e oferece
+  **Baixar do par**.
+- Uma tela nas configurações lista o que existe num aparelho e falta no outro e
+  permite baixar.
+- Pareamento por QR e token. O PC é o servidor; o celular é o cliente.
+
+## 2. Pareamento e segurança
+
+- O servidor vem **desligado** e só roda com o app aberto, depois de ligado nas
+  configurações. Porta padrão `7420`.
+- O QR leva `{"argy":1,"name":…,"urls":[…],"token":…}`. O token é aleatório (dois
+  UUID v4) e pode ser trocado, o que desfaz o pareamento.
+- Toda requisição leva `Authorization: Bearer <token>`.
+- HTTP sem TLS: aceitável na rede de casa. Quem estiver na mesma rede pode observar
+  o tráfego, e a tela diz isso.
+- Nada do que chega é confiável: textos, números e identificadores seguem os limites
+  do pacote `.zip`; o app decide onde gravar; caminhos saem só do banco.
+
+## 3. Identidade de uma faixa
+
+O `id` é o mesmo nos dois aparelhos. Quando dois registros com `id` diferente são a
+mesma música, o celular adota o `id` do PC. São a mesma música, nesta ordem:
+
+1. mesmo hash do áudio;
+2. mesma origem (provedor e URL) e duração com até 2 s de diferença.
+
+Só vale par único dos dois lados; na dúvida, ficam separados.
+
+## 4. Mesclagem
+
+O celular guarda o **estado base**: o que os dois tinham ao fim da última
+sincronização. A cada vez ele lê o estado do PC, compara base, celular e PC, campo a
+campo, aplica o resultado em si e envia ao PC o que mudar lá.
+
+- Só um lado mudou o campo: vale a mudança.
+- Os dois mudaram: vale o PC. A posição do podcast é a exceção: vale a do aparelho
+  que ouviu por último.
+- Playlists: excluir ou remover faixa propaga. Se os dois mudaram a lista, fica a
+  ordem do PC, seguida das adições do celular.
+- Excluir uma **faixa** não propaga: apaga só naquele aparelho, e ela volta como
+  entrada sem áudio. Assim, liberar espaço no celular nunca apaga nada no PC.
+- Estatísticas: cada aparelho é dono das próprias contagens; o outro as guarda à
+  parte e as telas somam as duas. Não há conflito.
+
+## 5. Protocolo
+
+| Rota | Uso |
+|---|---|
+| `GET /sync/info` | identifica o servidor |
+| `GET /sync/snapshot` | faixas, playlists e escutas do PC |
+| `POST /sync/apply` | mudanças que o PC deve aplicar, e escutas do celular |
+| `GET /sync/media/{id}/audio` e `/cover` | o celular baixa do PC |
+| `GET /sync/requests` | o que o PC quer baixar do celular |
+| `PUT /sync/media/{id}/audio` e `/cover` | o celular envia ao PC |
+
+Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, atendido
+quando o app do celular está aberto e na mesma rede.
+
+## 6. Etapas
+
+1. Desktop: núcleo do servidor (token, `info`, `snapshot`, `apply`).
+2. Desktop: tela de pareamento com QR.
+3. Mobile: ler o QR e conectar.
+4. Mobile: mesclagem e entradas sem áudio.
+5. Estatísticas combinadas.
+6. Baixar do par no celular (aviso ao tocar e tela nas configurações).
+7. Baixar do par no PC (pedidos e envio pelo celular).
