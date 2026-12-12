@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::audio_dedup::find_duplicate_media;
+use crate::audio_entry::{find_empty_entry, save_downloaded_audio, WantedAudio};
 use crate::download_artifacts::{
     cleanup_staging_and_record, persist_cover_art, record_diagnostics, remove_unindexed_output,
 };
@@ -257,6 +258,20 @@ async fn execute_job_pipeline(
         sanitize_filename(&source.title),
         media_id
     ));
+    // A faixa que já existe sem áudio empresta título e autor às tags.
+    let expected = find_empty_entry(
+        db,
+        &WantedAudio {
+            audio_hash: None,
+            source_provider: job.source_provider,
+            source_url: &job.source_url,
+            duration_seconds: source.duration_seconds,
+        },
+    )?;
+    let (tag_title, tag_author) = match expected {
+        Some(entry) => (entry.title, entry.author),
+        None => (source.title.clone(), source.author.clone()),
+    };
     let persistent_cover = persist_cover_art(source.cover_path.as_deref(), covers_root, &media_id)?;
 
     let driver_bg = Arc::clone(driver);
@@ -265,8 +280,8 @@ async fn execute_job_pipeline(
         input_video_path: source.temp_video_path,
         output_audio_path: output_path.clone(),
         cover_jpg_path: source.cover_path,
-        title: source.title.clone(),
-        author: source.author.clone(),
+        title: tag_title,
+        author: tag_author,
         audio_format: job.audio_format,
         bitrate_kbps: job.bitrate_kbps,
     };
@@ -316,19 +331,13 @@ async fn execute_job_pipeline(
         cover_art_path: persistent_cover,
         created_at_epoch_ms: now_epoch_ms(),
     };
-    // Vinculado antes de indexar: se o app fechar no meio, o job é concluído
-    // na abertura em vez de gerar outra mídia numa nova tentativa.
-    let indexed = db
-        .link_download_result_media(&job.id, &media_id, now_epoch_ms())
-        .and_then(|()| db.insert_media_item(record));
-    if let Err(err) = indexed {
-        remove_unindexed_output(&output_path, cover_copy.as_deref());
-        return Err(err);
-    }
-    // Sem o hash a faixa continua válida; a deduplicação o calcula depois.
-    if let Err(err) = db.set_audio_hash(&media_id, &audio_hash) {
-        eprintln!("Hash do áudio não gravado: {err}");
-    }
+    let media_id = match save_downloaded_audio(db, &job.id, record, &audio_hash) {
+        Ok(media_id) => media_id,
+        Err(err) => {
+            remove_unindexed_output(&output_path, cover_copy.as_deref());
+            return Err(err);
+        }
+    };
 
     cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
     *had_temp_video = false;

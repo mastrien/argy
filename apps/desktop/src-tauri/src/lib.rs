@@ -2,6 +2,9 @@ mod audio_dedup;
 mod audio_dedup_commands;
 #[cfg(test)]
 mod audio_dedup_tests;
+mod audio_entry;
+#[cfg(test)]
+mod audio_entry_tests;
 mod download_artifacts;
 mod download_commands;
 mod download_domain;
@@ -178,6 +181,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 updater.ensure_current(yt_dlp_update::MAX_UPDATE_WAIT).await;
             });
             app.manage(Arc::new(package_commands::PackageExportState::default()));
+            app.manage(Arc::new(package_commands::FilledEntries::default()));
             app.manage(Arc::new(media_metadata::MetadataEditLocks::default()));
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,
