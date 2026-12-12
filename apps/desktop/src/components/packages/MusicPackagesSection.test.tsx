@@ -13,12 +13,14 @@ const ITEMS = [buildPickerSampleTrack("a", "Alfa"), buildPickerSampleTrack("b", 
 function Harness({
   port,
   onLibraryChanged,
+  items = ITEMS,
 }: {
+  items?: typeof ITEMS;
   port: MusicPackagePort;
   onLibraryChanged: () => void;
 }) {
-  const packages = useMusicPackages({ port, items: ITEMS, onLibraryChanged });
-  return <MusicPackagesSection items={ITEMS} packages={packages} />;
+  const packages = useMusicPackages({ port, items, onLibraryChanged });
+  return <MusicPackagesSection items={items} packages={packages} />;
 }
 
 function renderSection() {
@@ -39,6 +41,17 @@ describe("MusicPackagesSection", () => {
     expect(defaultPackageName(new Date(2026, 0, 5, 7, 8, 9))).toBe(
       "argy-pacote-20260105-070809.zip",
     );
+  });
+
+  it("does not offer to export a track whose audio is not here", async () => {
+    const items = [...ITEMS, { ...buildPickerSampleTrack("c", "Gama"), filePath: "" }];
+    const port = new InMemoryMusicPackageAdapter(SAMPLE_PACKAGE_TRACKS);
+    render(<Harness items={items} onLibraryChanged={vi.fn()} port={port} />);
+
+    await click("Exportar faixas");
+
+    expect(screen.getByRole("button", { name: "Exportar (2)" })).toBeInTheDocument();
+    expect(screen.queryByText("Gama")).not.toBeInTheDocument();
   });
 
   it("exports only the chosen tracks and reports missing files", async () => {

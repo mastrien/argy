@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { hasLocalAudio } from "@/domain/localAudio";
 import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 import type { AudioDeduplicationPort } from "@/services/audioDeduplicationPort";
 import { AudioDeduplicationView } from "./AudioDeduplicationView";
@@ -14,11 +16,13 @@ export function AudioDeduplicationSection({
   items,
   onLibraryChanged,
 }: AudioDeduplicationSectionProps) {
-  const dedup = useAudioDeduplication({ port, items, onLibraryChanged });
+  // Uma entrada sem áudio não é um arquivo ilegível: não há o que comparar.
+  const local = useMemo(() => items.filter(hasLocalAudio), [items]);
+  const dedup = useAudioDeduplication({ port, items: local, onLibraryChanged });
   return (
     <AudioDeduplicationView
       keptByHash={dedup.keptByHash}
-      libraryCount={items.length}
+      libraryCount={local.length}
       onCancel={dedup.cancel}
       onClose={dedup.reset}
       onKeep={dedup.keep}
