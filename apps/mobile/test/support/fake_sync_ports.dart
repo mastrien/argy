@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/sync/sync_library.dart';
+import 'package:argy/domain/sync/sync_side_changes.dart';
+import 'package:argy/services/sync/sync_library_ports.dart';
+import 'package:argy/services/sync/sync_runner.dart';
 import 'package:argy/domain/sync/sync_pairing.dart';
 import 'package:argy/services/sync/sync_connection.dart';
 import 'package:argy/services/sync/sync_ports.dart';
@@ -22,6 +26,26 @@ const SyncServerInfo sampleServerInfo = SyncServerInfo(
 final class FakeSyncServerClient implements SyncServerClientPort {
   final Map<String, Object> answers = {};
   final List<String> requested = [];
+
+  /// A biblioteca que o computador entrega.
+  SyncLibrary snapshot = const SyncLibrary();
+  final List<Map<String, Object?>> applied = [];
+  List<String> unknownIds = const [];
+  ArgyError? applyFailure;
+
+  @override
+  Future<SyncLibrary> fetchSnapshot(Uri server, String token) async => snapshot;
+
+  @override
+  Future<List<String>> apply(
+    Uri server,
+    String token,
+    Map<String, Object?> changes,
+  ) async {
+    if (applyFailure case final failure?) throw failure;
+    applied.add(changes);
+    return unknownIds;
+  }
 
   /// Enquanto não completar, nenhuma consulta responde.
   Completer<void>? gate;
@@ -51,7 +75,49 @@ final class InMemorySyncPairingStore implements SyncPairingStorePort {
   Future<void> clear() async => pairing = null;
 }
 
-SyncConnection buildFakeSyncConnection() => SyncConnection(
-  client: FakeSyncServerClient(),
-  store: InMemorySyncPairingStore(),
-);
+final class InMemorySyncLibrary implements SyncLibraryPort {
+  SyncLibrary library = const SyncLibrary();
+  final List<(Map<String, String>, SyncSideChanges)> applied = [];
+  ArgyError? failure;
+
+  @override
+  Future<SyncLibrary> read() async => library;
+
+  @override
+  Future<void> apply(
+    Map<String, String> renames,
+    SyncSideChanges changes,
+  ) async {
+    if (failure case final error?) throw error;
+    applied.add((renames, changes));
+  }
+}
+
+final class InMemorySyncBaseStore implements SyncBaseStorePort {
+  final Map<String, SyncLibrary> bases = {};
+
+  @override
+  Future<SyncLibrary?> read(String serverId) async => bases[serverId];
+
+  @override
+  Future<void> save(String serverId, SyncLibrary library) async =>
+      bases[serverId] = library;
+}
+
+SyncRunner buildFakeSyncRunner({
+  FakeSyncServerClient? client,
+  InMemorySyncPairingStore? pairings,
+  InMemorySyncLibrary? library,
+  InMemorySyncBaseStore? bases,
+}) {
+  final server = client ?? FakeSyncServerClient();
+  return SyncRunner(
+    connection: SyncConnection(
+      client: server,
+      store: pairings ?? InMemorySyncPairingStore(),
+    ),
+    client: server,
+    library: library ?? InMemorySyncLibrary(),
+    bases: bases ?? InMemorySyncBaseStore(),
+  );
+}

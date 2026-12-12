@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:argy/components/sync/sync_screen.dart';
 import 'package:argy/components/sync/sync_scanner_screen.dart';
 import 'package:argy/components/theme/build_argy_theme.dart';
+import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/sync/sync_library.dart';
 import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:argy/services/sync/sync_connection.dart';
 import 'package:flutter/material.dart';
@@ -26,10 +28,12 @@ Widget _fakeScanner(ValueChanged<String> onCode) => Center(
 void main() {
   late FakeSyncServerClient client;
   late InMemorySyncPairingStore store;
+  late InMemorySyncLibrary phone;
 
   setUp(() {
     client = FakeSyncServerClient()..answers[_physical] = sampleServerInfo;
     store = InMemorySyncPairingStore();
+    phone = InMemorySyncLibrary();
   });
 
   Future<void> pumpScreen(
@@ -43,7 +47,11 @@ void main() {
           accent: ArgyAccentColor.pink,
         ),
         home: SyncScreen(
-          connection: SyncConnection(client: client, store: store),
+          runner: buildFakeSyncRunner(
+            client: client,
+            pairings: store,
+            library: phone,
+          ),
           scannerBuilder: _fakeScanner,
         ),
       ),
@@ -158,5 +166,40 @@ void main() {
 
     expect(find.byType(SyncScreen), findsOneWidget);
     expect(client.requested, isEmpty);
+  });
+
+  testWidgets('sincroniza e diz o que mudou', (tester) async {
+    await SyncConnection(client: client, store: store).pair(sampleSyncQr);
+    await pumpScreen(tester);
+
+    await tap(tester, 'Sincronizar agora');
+    expect(find.text('Os dois aparelhos já estavam iguais.'), findsOneWidget);
+
+    client.unknownIds = ['x'];
+    phone.library = const SyncLibrary(
+      playlists: [
+        SyncPlaylist(
+          id: 'p',
+          name: 'Viagem',
+          createdAtEpochMs: 1,
+          trackIds: [],
+        ),
+      ],
+    );
+    await tap(tester, 'Sincronizar agora');
+    expect(find.text('Sincronizado em parte: tente de novo'), findsOneWidget);
+    expect(find.textContaining('Outras mudanças: 1'), findsOneWidget);
+  });
+
+  testWidgets('mostra a falha da sincronização', (tester) async {
+    await SyncConnection(client: client, store: store).pair(sampleSyncQr);
+    await pumpScreen(tester);
+    phone.failure = const ArgyPersistenceError('banco travado');
+
+    await tap(tester, 'Sincronizar agora');
+
+    expect(find.text('Não foi possível sincronizar'), findsOneWidget);
+    expect(find.text('banco travado'), findsOneWidget);
+    expect(find.text('Sincronizado'), findsNothing);
   });
 }

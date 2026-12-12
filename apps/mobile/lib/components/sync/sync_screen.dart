@@ -4,19 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/sync/sync_pairing.dart';
-import '../../services/sync/sync_connection.dart';
+import '../../services/sync/sync_runner.dart';
 import '../smoothui/smooth_alert.dart';
 import 'sync_controller.dart';
 import 'sync_scanner_screen.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen({
-    required this.connection,
+    required this.runner,
     this.scannerBuilder = buildCameraScanner,
     super.key,
   });
 
-  final SyncConnection connection;
+  final SyncRunner runner;
   final SyncScannerBuilder scannerBuilder;
 
   @override
@@ -24,7 +24,7 @@ class SyncScreen extends StatefulWidget {
 }
 
 class _SyncScreenState extends State<SyncScreen> {
-  late final SyncController _controller = SyncController(widget.connection);
+  late final SyncController _controller = SyncController(widget.runner);
 
   @override
   void initState() {
@@ -86,6 +86,18 @@ class _SyncScreenState extends State<SyncScreen> {
       const Text(
         'O tráfego não é criptografado: sincronize só em uma rede sua.',
       ),
+      if (_controller.summary case final summary?) ...[
+        const SizedBox(height: 16),
+        SmoothAlert(
+          variant: summary.isComplete
+              ? SmoothAlertVariant.success
+              : SmoothAlertVariant.warning,
+          title: summary.isComplete
+              ? 'Sincronizado'
+              : 'Sincronizado em parte: tente de novo',
+          description: describeSyncSummary(summary),
+        ),
+      ],
       const SizedBox(height: 16),
       ..._buildActions(isPaired: pairing != null),
     ];
@@ -109,7 +121,15 @@ class _SyncScreenState extends State<SyncScreen> {
   List<Widget> _buildActions({required bool isPaired}) {
     final isBusy = _controller.isBusy;
     return [
-      FilledButton.icon(
+      if (isPaired) ...[
+        FilledButton.icon(
+          onPressed: isBusy ? null : _controller.synchronize,
+          icon: const Icon(LucideIcons.refreshCw),
+          label: const Text('Sincronizar agora'),
+        ),
+        const SizedBox(height: 8),
+      ],
+      OutlinedButton.icon(
         onPressed: isBusy ? null : _scan,
         icon: const Icon(LucideIcons.scanQrCode),
         label: Text(isPaired ? 'Ler outro QR' : 'Ler QR do computador'),
@@ -128,4 +148,13 @@ class _SyncScreenState extends State<SyncScreen> {
       ],
     ];
   }
+}
+
+String describeSyncSummary(SyncSummary summary) {
+  if (summary.newOnPhone + summary.newOnComputer + summary.updated == 0) {
+    return 'Os dois aparelhos já estavam iguais.';
+  }
+  return 'Faixas novas no celular: ${summary.newOnPhone}. '
+      'No computador: ${summary.newOnComputer}. '
+      'Outras mudanças: ${summary.updated}.';
 }

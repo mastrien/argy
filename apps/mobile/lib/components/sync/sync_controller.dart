@@ -3,12 +3,18 @@ import 'package:flutter/foundation.dart';
 import '../../domain/argy_error.dart';
 import '../../domain/sync/sync_pairing.dart';
 import '../../services/sync/sync_connection.dart';
+import '../../services/sync/sync_runner.dart';
 import '../shared/dispose_safe_notifier.dart';
 
 class SyncController extends ChangeNotifier with DisposeSafeNotifier {
-  SyncController(this._connection);
+  SyncController(this._runner) : _connection = _runner.connection;
 
+  final SyncRunner _runner;
   final SyncConnection _connection;
+  SyncSummary? _summary;
+
+  /// O resultado da última sincronização feita nesta tela.
+  SyncSummary? get summary => _summary;
 
   SyncPairing? _pairing;
   bool _isBusy = true;
@@ -34,6 +40,11 @@ class SyncController extends ChangeNotifier with DisposeSafeNotifier {
     _isReachable = true;
   });
 
+  Future<void> synchronize() => _run(() async {
+    _summary = await _runner.run();
+    _isReachable = true;
+  });
+
   Future<void> unpair() => _run(() async {
     await _connection.unpair();
     _pairing = null;
@@ -49,6 +60,7 @@ class SyncController extends ChangeNotifier with DisposeSafeNotifier {
   Future<void> _run(Future<void> Function() action) async {
     _isBusy = true;
     _errorMessage = null;
+    _summary = null;
     notifyListeners();
     try {
       await action();

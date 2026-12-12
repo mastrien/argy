@@ -27,6 +27,8 @@ import 'adapters/sqlite/sqlite_listening_stats.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playback_interactions.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
+import 'adapters/sqlite/sqlite_sync_library.dart';
+import 'adapters/sync/file_sync_base_store.dart';
 import 'adapters/sync/file_sync_pairing_store.dart';
 import 'adapters/sync/io_sync_server_client.dart';
 import 'adapters/update/github_android_manifest_source.dart';
@@ -60,7 +62,9 @@ import 'services/media_tools_port.dart';
 import 'services/retained_downloads.dart';
 import 'services/retained_source_store.dart';
 import 'services/sync/sync_connection.dart';
+import 'services/sync/sync_library_ports.dart';
 import 'services/sync/sync_ports.dart';
+import 'services/sync/sync_runner.dart';
 
 const String argyDatabaseFileName = 'argy.db';
 
@@ -88,6 +92,7 @@ Future<void> main() async {
     keepAlive: MethodChannelDownloadKeepAlive(),
     // Fora do backup do Android (backup_rules.xml): guarda o token.
     syncPairings: FileSyncPairingStore('${support.path}/argy_sync'),
+    syncBases: FileSyncBaseStore('${support.path}/argy_sync'),
     updates: UpdateController(
       currentVersion: argyMobileAppVersion,
       source: GitHubAndroidManifestSource(),
@@ -117,6 +122,7 @@ Future<void> bootstrapArgyApp(
   required UpdateController updates,
   required DownloadKeepAlivePort keepAlive,
   required SyncPairingStorePort syncPairings,
+  required SyncBaseStorePort syncBases,
   required Future<void> Function(PlaybackController playback)
   attachMediaSession,
 }) async {
@@ -180,7 +186,7 @@ Future<void> bootstrapArgyApp(
         ),
         stats: stats,
         interactions: interactions,
-        sync: SyncConnection(client: IoSyncServerClient(), store: syncPairings),
+        sync: _buildSync(database, syncPairings, syncBases),
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,
@@ -191,6 +197,20 @@ Future<void> bootstrapArgyApp(
         ),
       ),
     ),
+  );
+}
+
+SyncRunner _buildSync(
+  Database database,
+  SyncPairingStorePort pairings,
+  SyncBaseStorePort bases,
+) {
+  final client = IoSyncServerClient();
+  return SyncRunner(
+    connection: SyncConnection(client: client, store: pairings),
+    client: client,
+    library: SqliteSyncLibrary(database),
+    bases: bases,
   );
 }
 

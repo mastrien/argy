@@ -1,3 +1,4 @@
+import '../../domain/sync/sync_library.dart';
 import '../../domain/sync/sync_pairing.dart';
 
 final class SyncServerInfo {
@@ -16,6 +17,15 @@ abstract interface class SyncServerClientPort {
   /// Lança [ArgySyncRejectedError] se o token não vale mais e
   /// [ArgyNetworkError] se o computador não responder.
   Future<SyncServerInfo> fetchInfo(Uri server, String token);
+
+  Future<SyncLibrary> fetchSnapshot(Uri server, String token);
+
+  /// Envia as mudanças; devolve os `id` que o computador não reconheceu.
+  Future<List<String>> apply(
+    Uri server,
+    String token,
+    Map<String, Object?> changes,
+  );
 }
 
 abstract interface class SyncPairingStorePort {

@@ -115,7 +115,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Parear pela rede local com um QR'), findsOneWidget);
+    expect(find.text('Biblioteca e playlists pela rede local'), findsOneWidget);
   });
 
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (
