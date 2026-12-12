@@ -131,4 +131,38 @@ describe("PlaybackInteractionRecorder", () => {
     expect(computePlaybackCompletionRatio(trimmed, 90)).toBe(1);
     expect(computePlaybackCompletionRatio({ durationSeconds: 0 }, 5)).toBe(0);
   });
+
+  it("never reports a finished track as its own predecessor when removed", () => {
+    startA();
+    recorder.stepped("next", moment("a", 10), queueAt("b"));
+    recorder.finished(moment("b", 100), null);
+    recorder.removed(B, moment("b", 100), queueAt("a"));
+
+    expect(events.at(-1)).toMatchObject({ mediaId: "b", previousMediaId: "a" });
+
+    startA();
+    recorder.finished(moment("a", 100), null);
+    recorder.removed(A, moment("a", 100), EMPTY);
+
+    expect(events.at(-1)?.eventType).toBe("removed_from_queue");
+    expect(events.at(-1)?.previousMediaId).not.toBe("a");
+  });
+
+  it("links queued and ended tracks to what was playing", () => {
+    startA();
+    recorder.queued(B, "next", queueAt("a"), false);
+    recorder.removed(A, moment("a", 30), queueAt("b"));
+    recorder.stepped("next", moment("b", 5), queueAt("a"));
+
+    expect(events[1]).toMatchObject({ eventType: "queued_play_next", previousMediaId: "a" });
+    expect(events[3]).toMatchObject({ eventType: "skipped_next", previousMediaId: "a" });
+  });
+
+  it("never links a restarted track to itself when it ends", () => {
+    startA();
+    recorder.stepped("next", moment("a", 10), queueAt("a"));
+    recorder.finished(moment("a", 100), null);
+
+    expect(events.at(-1)).toMatchObject({ eventType: "completed", previousMediaId: null });
+  });
 });

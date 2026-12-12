@@ -112,7 +112,9 @@ export class PlaybackInteractionRecorder {
     if (isCurrent && this.completedId !== track.id) {
       this.end(track, "removed_from_queue", before);
     } else {
-      const previousMediaId = this.activeId ?? this.lastId;
+      // Uma faixa nunca é anterior a si mesma (ex.: removida depois de terminar).
+      const context = this.activeId ?? this.lastId;
+      const previousMediaId = context === track.id ? this.previousOf(track) : context;
       this.record(track, "removed_from_queue", before.queue, { previousMediaId });
     }
     const next = getCurrentQueuedTrack(nextQueue);
@@ -126,6 +128,10 @@ export class PlaybackInteractionRecorder {
     if (this.completedId === track.id) {
       this.beginSession(track);
     }
+  }
+
+  private previousOf(track: LibraryMediaItem): string | null {
+    return this.previousId === track.id ? null : this.previousId;
   }
 
   private beginSession(track: LibraryMediaItem, previousMediaId?: string): void {
@@ -171,7 +177,7 @@ export class PlaybackInteractionRecorder {
       positionSeconds: moment.positionSeconds,
       listenedMs: isActive ? Math.round(this.listenedMs) : 0,
       completionRatio: computePlaybackCompletionRatio(track, moment.positionSeconds),
-      previousMediaId: this.previousId === track.id ? null : this.previousId,
+      previousMediaId: this.previousOf(track),
     });
     this.activeId = null;
     this.lastTickMs = null;

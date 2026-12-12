@@ -166,6 +166,31 @@ mod tests {
     }
 
     #[test]
+    fn keeps_each_text_in_its_own_column() {
+        let db = LibraryDatabase::open_in_memory(Path::new("out")).expect("db");
+        let mut sent = event("completed");
+        sent.playlist_id = Some("pl-9".into());
+        sent.previous_media_id = Some("m0".into());
+
+        db.record_playback_event(&sent).expect("record");
+
+        let stored: String = db
+            .with_connection(|conn| {
+                Ok(conn.query_row(
+                    "SELECT media_id || '|' || title || '|' || author || '|' || category
+                         || '|' || playlist_id || '|' || playlist_name
+                         || '|' || previous_media_id || '|' || position_seconds
+                         || '|' || listened_ms || '|' || local_weekday
+                     FROM playback_events",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .expect("row");
+        assert_eq!(stored, "m1|T|A|podcast|pl-9|Treino|m0|25|2000|7");
+    }
+
+    #[test]
     fn rejects_an_impossible_hour() {
         let db = LibraryDatabase::open_in_memory(Path::new("out")).expect("db");
         let mut bad = event("completed");
