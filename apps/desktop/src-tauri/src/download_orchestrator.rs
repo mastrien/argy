@@ -26,12 +26,12 @@ use crate::sidecar_runner::{MediaToolsDriver, YoutubeProbedEntry};
 
 static DOWNLOAD_JOB_SEQ: AtomicU64 = AtomicU64::new(1);
 
-fn next_id(prefix: &str) -> String {
+pub(crate) fn next_id(prefix: &str) -> String {
     let seq = DOWNLOAD_JOB_SEQ.fetch_add(1, Ordering::Relaxed);
     format!("{prefix}-{}-{seq}", now_epoch_ms())
 }
 
-fn sanitize_filename(raw: &str) -> String {
+pub(crate) fn sanitize_filename(raw: &str) -> String {
     let cleaned: String = raw
         .chars()
         .map(|ch| {

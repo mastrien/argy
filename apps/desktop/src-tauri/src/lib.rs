@@ -26,6 +26,13 @@ mod media_metadata;
 #[cfg(test)]
 mod media_metadata_tests;
 mod media_padding;
+mod package_commands;
+mod package_export;
+mod package_import;
+mod package_manifest;
+#[cfg(test)]
+mod package_tests;
+mod package_zip;
 mod playback_event_commands;
 mod playback_event_repository;
 mod playback_repository;
@@ -115,6 +122,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 Err(err) => eprintln!("Trava de instância indisponível: {err}"),
             }
             app.manage(database);
+            app.manage(Arc::new(package_commands::PackageExportState::default()));
             app.manage(Arc::new(media_metadata::MetadataEditLocks::default()));
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,
@@ -150,6 +158,13 @@ pub fn run() -> Result<(), tauri::Error> {
             listening_commands::list_listening_time,
             listening_commands::clear_listening_time,
             playback_event_commands::record_playback_event,
+            package_commands::begin_music_package_export,
+            package_commands::add_music_package_track,
+            package_commands::finish_music_package_export,
+            package_commands::abort_music_package_export,
+            package_commands::inspect_music_package,
+            package_commands::import_music_package_track,
+            package_commands::discard_imported_music_tracks,
         ])
         .run(tauri::generate_context!())
 }
