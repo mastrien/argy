@@ -276,9 +276,10 @@ async fn request_video(
         .to_ascii_lowercase()
         .starts_with("text/html");
     if response.status().is_success() && is_html {
-        let html = response
-            .text()
+        // Também com limite: uma página parada prenderia o download para sempre.
+        let html = tokio::time::timeout(request.stall_limit, response.text())
             .await
+            .map_err(|_| network("Página de confirmação do Drive parada", "sem novos dados"))?
             .map_err(|err| network("Falha ao ler resposta HTML do Drive", err))?;
         let Some(confirm_url) = extract_google_drive_confirmation_url(&html, request.url) else {
             return Ok(rejected(
