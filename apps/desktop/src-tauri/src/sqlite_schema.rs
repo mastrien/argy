@@ -132,6 +132,31 @@ pub fn initialize_sqlite_schema(
             PRIMARY KEY (day, media_id)
         );
 
+        CREATE TABLE IF NOT EXISTS playback_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            occurred_at_epoch_ms INTEGER NOT NULL,
+            local_hour INTEGER NOT NULL,
+            local_weekday INTEGER NOT NULL,
+            event_type TEXT NOT NULL,
+            media_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            source_provider TEXT NOT NULL,
+            category TEXT NOT NULL,
+            duration_seconds INTEGER NOT NULL,
+            position_seconds INTEGER NOT NULL,
+            listened_ms INTEGER NOT NULL DEFAULT 0,
+            completion_ratio REAL NOT NULL DEFAULT 0,
+            shuffle_enabled INTEGER NOT NULL DEFAULT 0,
+            playlist_id TEXT,
+            playlist_name TEXT,
+            previous_media_id TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_playback_events_occurred
+            ON playback_events (occurred_at_epoch_ms DESC);
+        CREATE INDEX IF NOT EXISTS idx_playback_events_media_occurred
+            ON playback_events (media_id, occurred_at_epoch_ms DESC);
+
         CREATE TABLE IF NOT EXISTS download_jobs (
             id TEXT PRIMARY KEY,
             source_url TEXT NOT NULL,

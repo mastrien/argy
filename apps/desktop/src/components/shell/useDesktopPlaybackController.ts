@@ -1,9 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { resolvePlayableMediaSrc } from "@/adapters/tauriDesktopLibraryAdapter";
-import type { PreviewPlayerTrack } from "@/components/shell/DesktopPlayerDockPreview";
 import type { LibraryMediaItem, PlaylistSummary } from "@/domain/mediaCategorization";
 import {
-  canStepBackwardInQueue,
   canStepForwardInQueue,
   computeSkippedPositionSeconds,
   createEmptyPlaybackQueueState,
@@ -12,9 +10,7 @@ import {
   getOrderedQueueTracks,
   type PlaybackQueueState,
   type PodcastPlaybackRate,
-  removeTrackFromPlaybackQueue,
   resolveInitialResumeSeconds,
-  selectQueuedTrackById,
   startPlaybackQueue,
   stepPlaybackQueue,
   togglePlaybackShuffle,
@@ -26,14 +22,19 @@ import {
   effectivePlaybackStartSeconds,
 } from "@/domain/playbackPadding";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
+import type { PlaybackInteractionPort } from "@/services/playbackInteractionPort";
+import { buildPlayerDockTrack } from "./buildPlayerDockTrack";
+import { usePlaybackInteractions } from "./usePlaybackInteractions";
 import { usePlaybackPaddingGuard } from "./usePlaybackPaddingGuard";
 import { usePodcastPositionPersistence } from "./usePodcastPositionPersistence";
+import { useQueueActions } from "./useQueueActions";
 import { useQueueLibrarySync } from "./useQueueLibrarySync";
 import { useSimulatedPlaybackClock } from "./useSimulatedPlaybackClock";
 
 export interface UseDesktopPlaybackControllerOptions {
   items: readonly LibraryMediaItem[];
   libraryPort: DesktopLibraryPort;
+  interactionPort?: PlaybackInteractionPort;
   onItemPositionPersisted?: (updatedItem: LibraryMediaItem) => void;
   onPlaybackError?: (message: string) => void;
 }
@@ -41,6 +42,7 @@ export interface UseDesktopPlaybackControllerOptions {
 export function useDesktopPlaybackController({
   items,
   libraryPort,
+  interactionPort,
   onItemPositionPersisted,
   onPlaybackError,
 }: UseDesktopPlaybackControllerOptions) {
@@ -82,12 +84,29 @@ export function useDesktopPlaybackController({
     [queueState],
   );
 
+  const interactions = usePlaybackInteractions({
+    port: interactionPort,
+    track: currentTrack,
+    isPlaying,
+    currentSeconds,
+  });
+  const playbackMoment = useCallback(
+    () => ({
+      track: currentTrack,
+      positionSeconds: currentSecondsRef.current,
+      queue: queueState,
+    }),
+    [currentTrack, queueState],
+  );
+
   useQueueLibrarySync({
     items,
     queueState,
     setQueueState,
     // A posição da faixa excluída não pode passar para a seguinte.
-    onCurrentReplaced: (next) => {
+    onCurrentReplaced: (removed, nextQueue) => {
+      interactions.removed(removed, playbackMoment(), nextQueue);
+      const next = getCurrentQueuedTrack(nextQueue);
       if (!next) {
         setIsPlaying(false);
         setCurrentSeconds(0);
@@ -121,19 +140,6 @@ export function useDesktopPlaybackController({
     ? resolvePlayableMediaSrc(currentTrack.filePath)
     : null;
 
-  useSimulatedPlaybackClock({
-    track: currentTrack,
-    isPlaying,
-    hasAudioFile: Boolean(playableSrc),
-    queueState,
-    currentSecondsRef,
-    setQueueState,
-    setIsPlaying,
-    setCurrentSeconds,
-    persistPosition,
-    shouldAutoPersistPosition,
-  });
-
   const playMediaItem = useCallback(
     (item: LibraryMediaItem, sourceItems?: readonly LibraryMediaItem[]) => {
       if (currentTrack && currentTrack.id !== item.id) {
@@ -146,9 +152,18 @@ export function useDesktopPlaybackController({
         startTrackId: item.id,
         shuffleEnabled: queueState.shuffleEnabled,
       });
+      interactions.selected(playbackMoment(), nextQueue);
       activateTrack(nextQueue, true);
     },
-    [activateTrack, currentSeconds, currentTrack, persistPosition, queueState.shuffleEnabled],
+    [
+      activateTrack,
+      currentSeconds,
+      currentTrack,
+      interactions,
+      persistPosition,
+      playbackMoment,
+      queueState.shuffleEnabled,
+    ],
   );
 
   const enqueueMediaItem = useCallback(
@@ -156,12 +171,13 @@ export function useDesktopPlaybackController({
       const wasEmpty = queueState.tracks.length === 0;
       const nextQueue = enqueueTrackNextOrEnd(queueState, item, placement);
       setQueueState(nextQueue);
+      interactions.queued(item, placement, nextQueue, wasEmpty);
       if (wasEmpty) {
         setCurrentSeconds(resolveInitialResumeSeconds(item));
         setIsPlaying(false);
       }
     },
-    [queueState],
+    [interactions, queueState],
   );
 
   const playPlaylist = useCallback(
@@ -183,9 +199,18 @@ export function useDesktopPlaybackController({
         activePlaylistId: playlist.id,
         activePlaylistName: playlist.name,
       });
+      interactions.selected(playbackMoment(), nextQueue);
       activateTrack(nextQueue, true);
     },
-    [activateTrack, currentSeconds, currentTrack, persistPosition, queueState.shuffleEnabled],
+    [
+      activateTrack,
+      currentSeconds,
+      currentTrack,
+      interactions,
+      persistPosition,
+      playbackMoment,
+      queueState.shuffleEnabled,
+    ],
   );
 
   const togglePlayPause = useCallback(() => {
@@ -203,8 +228,9 @@ export function useDesktopPlaybackController({
     if (end !== null && currentSecondsRef.current >= end) {
       setCurrentSeconds(effectivePlaybackStartSeconds(currentTrack));
     }
+    interactions.resumed(currentTrack);
     setIsPlaying(true);
-  }, [clearPlaybackError, currentTrack, isPlaying, persistPosition]);
+  }, [clearPlaybackError, currentTrack, interactions, isPlaying, persistPosition]);
 
   const seekToSeconds = useCallback(
     (nextSeconds: number) => {
@@ -240,48 +266,18 @@ export function useDesktopPlaybackController({
     [currentSeconds, currentTrack, persistPosition],
   );
 
-  const stepQueue = useCallback(
-    (direction: "previous" | "next") => {
-      if (currentTrack) {
-        void persistPosition(currentTrack, currentSeconds);
-      }
-      const stepped = stepPlaybackQueue(queueState, direction);
-      if (stepped.activeOrderPosition === queueState.activeOrderPosition) {
-        return;
-      }
-      activateTrack(stepped, true);
-    },
-    [activateTrack, currentSeconds, currentTrack, persistPosition, queueState],
-  );
-
-  const selectQueuedTrack = useCallback(
-    (track: LibraryMediaItem) => {
-      if (currentTrack && currentTrack.id !== track.id) {
-        void persistPosition(currentTrack, currentSeconds);
-      }
-      const nextQueue = selectQueuedTrackById(queueState, track.id);
-      activateTrack(nextQueue, true);
-    },
-    [activateTrack, currentSeconds, currentTrack, persistPosition, queueState],
-  );
-
-  const removeQueuedTrack = useCallback(
-    (mediaId: string) => {
-      if (currentTrack?.id === mediaId) {
-        void persistPosition(currentTrack, currentSeconds);
-      }
-      const nextQueue = removeTrackFromPlaybackQueue(queueState, mediaId);
-      const nextCurrent = getCurrentQueuedTrack(nextQueue);
-      setQueueState(nextQueue);
-      if (!nextCurrent) {
-        setIsPlaying(false);
-        setCurrentSeconds(0);
-      } else if (nextCurrent.id !== currentTrack?.id) {
-        setCurrentSeconds(resolveInitialResumeSeconds(nextCurrent));
-      }
-    },
-    [currentSeconds, currentTrack, persistPosition, queueState],
-  );
+  const { stepQueue, selectQueuedTrack, removeQueuedTrack } = useQueueActions({
+    queueState,
+    currentTrack,
+    currentSeconds,
+    setQueueState,
+    setIsPlaying,
+    setCurrentSeconds,
+    activateTrack,
+    persistPosition,
+    interactions,
+    playbackMoment,
+  });
 
   const toggleShuffle = useCallback(() => {
     setQueueState((previous) =>
@@ -307,13 +303,32 @@ export function useDesktopPlaybackController({
     if (currentTrack?.category === "podcast") {
       void persistPosition(currentTrack, 0);
     }
-    if (canStepForwardInQueue(queueState)) {
-      const stepped = stepPlaybackQueue(queueState, "next");
+    const stepped = canStepForwardInQueue(queueState)
+      ? stepPlaybackQueue(queueState, "next")
+      : null;
+    if (currentTrack) {
+      const endSeconds =
+        customPlaybackEndSeconds(currentTrack) ?? currentTrack.durationSeconds;
+      const positionSeconds = endSeconds || currentSecondsRef.current;
+      interactions.finished({ ...playbackMoment(), positionSeconds }, stepped);
+    }
+    if (stepped) {
       activateTrack(stepped, true);
       return;
     }
     setIsPlaying(false);
-  }, [activateTrack, currentTrack, persistPosition, queueState]);
+  }, [activateTrack, currentTrack, interactions, persistPosition, playbackMoment, queueState]);
+
+  useSimulatedPlaybackClock({
+    track: currentTrack,
+    isPlaying,
+    hasAudioFile: Boolean(playableSrc),
+    currentSecondsRef,
+    setCurrentSeconds,
+    onReachEnd: handleAudioEnded,
+    persistPosition,
+    shouldAutoPersistPosition,
+  });
 
   usePlaybackPaddingGuard({
     track: currentTrack,
@@ -332,26 +347,15 @@ export function useDesktopPlaybackController({
     [onPlaybackError, setPlaybackError],
   );
 
-  const playerDockTrack: PreviewPlayerTrack | undefined = currentTrack
-    ? {
-        mediaId: currentTrack.id,
-        title: currentTrack.title,
-        author: currentTrack.author,
-        category: currentTrack.category,
-        coverArtPath: currentTrack.coverArtPath,
+  const playerDockTrack = currentTrack
+    ? buildPlayerDockTrack({
+        track: currentTrack,
+        queueState,
         currentSeconds,
-        durationSeconds: currentTrack.durationSeconds,
-        startSeconds: effectivePlaybackStartSeconds(currentTrack),
         isPlaying,
-        playbackRate:
-          currentTrack.category === "podcast" ? podcastPlaybackRate : 1,
-        shuffleEnabled: queueState.shuffleEnabled,
+        podcastPlaybackRate,
         playableSrc,
-        canPrevious: canStepBackwardInQueue(queueState),
-        canNext: canStepForwardInQueue(queueState),
-        queueCount: orderedQueueTracks.length,
-        activePlaylistName: queueState.activePlaylistName,
-      }
+      })
     : undefined;
 
   return {

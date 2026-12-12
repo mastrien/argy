@@ -5,6 +5,7 @@ import { LibraryMediaListView } from "@/components/library/LibraryMediaListView"
 import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView";
 import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
+import { createDefaultPlaybackInteractionPort } from "@/adapters/playbackInteractionAdapters";
 import { createDefaultListeningStatsPort } from "@/adapters/tauriListeningStatsAdapter";
 import { DesktopSettingsView } from "@/components/settings/DesktopSettingsView";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
@@ -17,6 +18,7 @@ import {
 import type { MediaCategory } from "@/domain/mediaCategorization";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
 import type { ListeningStatsPort } from "@/services/listeningStatsPort";
+import type { PlaybackInteractionPort } from "@/services/playbackInteractionPort";
 import {
   DesktopPlayerDockPreview,
   type PreviewPlayerTrack,
@@ -41,6 +43,7 @@ export interface ArgyDesktopShellProps {
   previewTrack?: PreviewPlayerTrack;
   libraryPort?: DesktopLibraryPort;
   listeningStatsPort?: ListeningStatsPort;
+  playbackInteractionPort?: PlaybackInteractionPort;
   isCheckingUpdates?: boolean;
   onCheckForUpdates?: () => void;
   onSubmitUrl?: (url: string, sourceKind: "youtube" | "google-drive") => void;
@@ -56,6 +59,7 @@ export function ArgyDesktopShell({
   previewTrack,
   libraryPort,
   listeningStatsPort,
+  playbackInteractionPort,
   isCheckingUpdates = false,
   onCheckForUpdates,
   onSubmitUrl,
@@ -69,6 +73,10 @@ export function ArgyDesktopShell({
   const statsPort = useMemo(
     () => listeningStatsPort ?? createDefaultListeningStatsPort(),
     [listeningStatsPort],
+  );
+  const interactionPort = useMemo(
+    () => playbackInteractionPort ?? createDefaultPlaybackInteractionPort(),
+    [playbackInteractionPort],
   );
   const optionalTheme = useOptionalDesktopThemeMode();
   const setThemeAccentColor = optionalTheme?.setAccentColor;
@@ -84,6 +92,7 @@ export function ArgyDesktopShell({
   const playback = useDesktopPlaybackController({
     items: ctrl.libraryItems,
     libraryPort: port,
+    interactionPort,
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
   });
   const flushListening = useListeningTimeTracker({

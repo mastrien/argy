@@ -26,7 +26,7 @@ export interface UseQueueLibrarySyncOptions {
   queueState: PlaybackQueueState;
   setQueueState: Dispatch<SetStateAction<PlaybackQueueState>>;
   /** A faixa atual saiu da biblioteca: outra (ou nenhuma) assumiu o lugar. */
-  onCurrentReplaced: (next: LibraryMediaItem | undefined) => void;
+  onCurrentReplaced: (removed: LibraryMediaItem, nextQueue: PlaybackQueueState) => void;
 }
 
 export function useQueueLibrarySync({
@@ -41,9 +41,10 @@ export function useQueueLibrarySync({
   useEffect(() => {
     const { queueState: before, onCurrentReplaced: replaced } = latestRef.current;
     setQueueState((previous) => syncQueueWithLibrary(previous, items));
-    const after = getCurrentQueuedTrack(syncQueueWithLibrary(before, items));
-    if (getCurrentQueuedTrack(before)?.id !== after?.id) {
-      replaced(after);
+    const removed = getCurrentQueuedTrack(before);
+    const nextQueue = syncQueueWithLibrary(before, items);
+    if (removed && getCurrentQueuedTrack(nextQueue)?.id !== removed.id) {
+      replaced(removed, nextQueue);
     }
   }, [items, setQueueState]);
 }

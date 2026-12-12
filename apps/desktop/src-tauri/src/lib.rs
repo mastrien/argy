@@ -18,6 +18,8 @@ mod media_metadata;
 #[cfg(test)]
 mod media_metadata_tests;
 mod media_padding;
+mod playback_event_commands;
+mod playback_event_repository;
 mod playback_repository;
 mod playlist_repository;
 mod retained_downloads;
@@ -134,6 +136,7 @@ pub fn run() -> Result<(), tauri::Error> {
             listening_commands::add_listening_time,
             listening_commands::list_listening_time,
             listening_commands::clear_listening_time,
+            playback_event_commands::record_playback_event,
         ])
         .run(tauri::generate_context!())
 }
