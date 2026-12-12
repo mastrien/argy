@@ -66,6 +66,64 @@
   --color-smooth-900: var(--smooth-900);
 }
 
+/*
+ * O @theme resolve --color-* no :root. Um container .light/.dark aninhado
+ * (os painéis do Storybook) precisa resolvê-las de novo no próprio escopo.
+ */
+:where(.light, .dark) {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand, oklch(0.72 0.2 352.53));
+  --color-brand-secondary: var(--brand-secondary, oklch(0.66 0.21 354.31));
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand, #fff);
+  --color-destructive: var(--destructive, #ef4444);
+  --color-destructive-top: var(--destructive-top, #fd4b4e);
+  --color-destructive-edge: var(--destructive-edge, #f61418);
+  --color-destructive-hover: var(
+    --destructive-hover,
+    color-mix(in oklab, var(--destructive, #ef4444) 85%, black)
+  );
+  --color-destructive-fg: var(--destructive-fg);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-amber: var(--amber);
+  --color-amber-fg: var(--amber-fg);
+  --color-amber-hover: var(--amber-hover);
+  --color-amber-ink: var(--amber-ink);
+  --color-blue: var(--blue);
+  --color-blue-fg: var(--blue-fg);
+  --color-blue-hover: var(--blue-hover);
+  --color-blue-ink: var(--blue-ink);
+  --color-green: var(--green);
+  --color-green-fg: var(--green-fg);
+  --color-green-hover: var(--green-hover);
+  --color-green-ink: var(--green-ink);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-btn-drop: var(--btn-drop, rgb(0 0 0 / 0.4));
+  --color-btn-sheen: var(--btn-sheen, rgb(255 255 255 / 0.2));
+  --color-smooth-50: var(--smooth-50);
+  --color-smooth-100: var(--smooth-100);
+  --color-smooth-200: var(--smooth-200);
+  --color-smooth-300: var(--smooth-300);
+  --color-smooth-600: var(--smooth-600);
+  --color-smooth-900: var(--smooth-900);
+}
+
 :root,
 .light {
   --radius: 0.625rem;
