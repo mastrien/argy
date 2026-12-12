@@ -13,6 +13,24 @@ use crate::package_manifest::{
     PACKAGE_MANIFEST_ENTRY,
 };
 
+/// Injetáveis para os testes exercitarem os limites sem gigabytes.
+#[derive(Debug, Clone, Copy)]
+pub struct PackageLimits {
+    pub max_entry_bytes: u64,
+    pub max_total_bytes: u64,
+    pub max_manifest_bytes: u64,
+}
+
+impl Default for PackageLimits {
+    fn default() -> Self {
+        Self {
+            max_entry_bytes: MAX_ENTRY_BYTES,
+            max_total_bytes: MAX_TOTAL_BYTES,
+            max_manifest_bytes: MAX_MANIFEST_BYTES,
+        }
+    }
+}
+
 pub struct OpenPackage {
     archive: ZipArchive<File>,
     pub manifest: PackageManifest,
@@ -43,11 +61,11 @@ fn stored_size(archive: &mut ZipArchive<File>, name: &str) -> ArgyResult<u64> {
     Ok(entry.size())
 }
 
-fn read_manifest(archive: &mut ZipArchive<File>) -> ArgyResult<PackageManifest> {
+fn read_manifest(archive: &mut ZipArchive<File>, max_bytes: u64) -> ArgyResult<PackageManifest> {
     let size = stored_size(archive, PACKAGE_MANIFEST_ENTRY).map_err(|_| {
         invalid("O arquivo não é um pacote do Argy: falta o manifest.json sem compressão.")
     })?;
-    if size > MAX_MANIFEST_BYTES {
+    if size > max_bytes {
         return Err(invalid("O manifesto é grande demais."));
     }
     let entry = archive
@@ -55,7 +73,7 @@ fn read_manifest(archive: &mut ZipArchive<File>) -> ArgyResult<PackageManifest> 
         .map_err(|_| corrupted())?;
     let mut json = Vec::new();
     entry
-        .take(MAX_MANIFEST_BYTES)
+        .take(max_bytes)
         .read_to_end(&mut json)
         .map_err(|_| corrupted())?;
     parse_package_manifest(&json)
@@ -63,14 +81,22 @@ fn read_manifest(archive: &mut ZipArchive<File>) -> ArgyResult<PackageManifest> 
 
 /// Abre e valida o pacote inteiro, sem gravar nada.
 pub fn open_package(path: &Path) -> ArgyResult<OpenPackage> {
+    open_package_with_limits(path, PackageLimits::default())
+}
+
+pub fn open_package_with_limits(path: &Path, limits: PackageLimits) -> ArgyResult<OpenPackage> {
     let mut archive = ZipArchive::new(File::open(path)?).map_err(|_| corrupted())?;
-    let manifest = read_manifest(&mut archive)?;
+    // A biblioteca ficaria em silêncio com a última entrada repetida.
+    if archive.has_duplicate_names() {
+        return Err(invalid("O zip repete o mesmo arquivo."));
+    }
+    let manifest = read_manifest(&mut archive, limits.max_manifest_bytes)?;
     let mut total: u64 = 0;
     for track in &manifest.tracks {
         for name in std::iter::once(&track.audio_entry).chain(track.cover_entry.as_ref()) {
             let size = stored_size(&mut archive, name)?;
             total = total.saturating_add(size);
-            if size == 0 || size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES {
+            if size == 0 || size > limits.max_entry_bytes || total > limits.max_total_bytes {
                 return Err(invalid(format!(
                     "O arquivo {name} está vazio ou o pacote é grande demais."
                 )));

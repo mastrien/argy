@@ -31,6 +31,8 @@ mod package_export;
 mod package_import;
 mod package_manifest;
 #[cfg(test)]
+mod package_security_tests;
+#[cfg(test)]
 mod package_tests;
 mod package_zip;
 mod playback_event_commands;

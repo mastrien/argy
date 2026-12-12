@@ -90,10 +90,17 @@ pub async fn finish_music_package_export(
     .await
 }
 
+// Fora da thread principal: espera a faixa em cópia soltar a trava.
 #[tauri::command]
-pub fn abort_music_package_export(state: State<'_, Arc<PackageExportState>>) -> ArgyResult<()> {
-    drop(lock(&state)?.take());
-    Ok(())
+pub async fn abort_music_package_export(
+    state: State<'_, Arc<PackageExportState>>,
+) -> ArgyResult<()> {
+    let state = Arc::clone(&state);
+    blocking(move || {
+        drop(lock(&state)?.take());
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

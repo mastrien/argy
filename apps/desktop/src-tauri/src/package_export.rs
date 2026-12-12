@@ -13,8 +13,8 @@ use crate::library_repository::LibraryDatabase;
 use crate::media_domain::MediaItem;
 use crate::package_manifest::{
     clamp_package_text, PackageManifest, PackageTrack, COVER_EXTENSIONS, MAX_ENTRY_BYTES,
-    MAX_ID_UNITS, MAX_PACKAGE_TRACKS, MAX_TEXT_UNITS, MAX_TOTAL_BYTES, MAX_URL_UNITS,
-    PACKAGE_FORMAT_NAME, PACKAGE_FORMAT_VERSION, PACKAGE_MANIFEST_ENTRY,
+    MAX_ID_UNITS, MAX_MANIFEST_BYTES, MAX_PACKAGE_TRACKS, MAX_TEXT_UNITS, MAX_TOTAL_BYTES,
+    MAX_URL_UNITS, PACKAGE_FORMAT_NAME, PACKAGE_FORMAT_VERSION, PACKAGE_MANIFEST_ENTRY,
 };
 
 pub struct PackageExport {
@@ -84,7 +84,11 @@ impl PackageExport {
             return Ok(false);
         }
         // Um pacote que o app (ou o mobile) recusaria não é gerado.
-        self.total_bytes = self.total_bytes.saturating_add(audio_bytes);
+        let cover_bytes = exportable_cover(&item).map_or(0, |(path, _)| file_size(&path));
+        self.total_bytes = self
+            .total_bytes
+            .saturating_add(audio_bytes)
+            .saturating_add(cover_bytes);
         if audio_bytes > MAX_ENTRY_BYTES
             || self.total_bytes > MAX_TOTAL_BYTES
             || self.tracks.len() >= MAX_PACKAGE_TRACKS
@@ -125,6 +129,11 @@ impl PackageExport {
             tracks: std::mem::take(&mut self.tracks),
         };
         let json = serde_json::to_vec(&manifest).map_err(std::io::Error::other)?;
+        if json.len() as u64 > MAX_MANIFEST_BYTES {
+            return Err(ArgyError::InvalidInput(
+                "Há faixas demais para um só pacote.".to_string(),
+            ));
+        }
         let writer = self.writer()?;
         writer
             .start_file(PACKAGE_MANIFEST_ENTRY, options())

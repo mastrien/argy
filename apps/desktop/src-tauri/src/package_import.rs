@@ -186,7 +186,10 @@ fn store_track(
         }
         return Err(err);
     }
-    db.set_audio_hash(target.media_id, &audio_hash)?;
+    // Sem o hash a faixa continua válida; a deduplicação o calcula depois.
+    if let Err(err) = db.set_audio_hash(target.media_id, &audio_hash) {
+        eprintln!("Hash do áudio não gravado: {err}");
+    }
     Ok(PackageImportOutcome::Imported {
         media_id: target.media_id.to_string(),
     })
@@ -194,13 +197,23 @@ fn store_track(
 
 /// Desfaz uma importação cancelada: tira da biblioteca e apaga os arquivos.
 pub fn discard_imported_tracks(db: &LibraryDatabase, media_ids: &[String]) -> ArgyResult<()> {
+    let mut first_error = None;
     for media_id in media_ids {
-        let item = db.get_media_item(media_id)?;
-        db.delete_media_item(media_id)?;
-        let _ = std::fs::remove_file(&item.file_path);
-        if let Some(cover) = &item.cover_art_path {
-            let _ = std::fs::remove_file(cover);
+        // Uma faixa com problema não impede desfazer as outras.
+        match discard_track(db, media_id) {
+            Ok(()) | Err(ArgyError::NotFound(_)) => {}
+            Err(err) => first_error = first_error.or(Some(err)),
         }
+    }
+    first_error.map_or(Ok(()), Err)
+}
+
+fn discard_track(db: &LibraryDatabase, media_id: &str) -> ArgyResult<()> {
+    let item = db.get_media_item(media_id)?;
+    db.delete_media_item(media_id)?;
+    let _ = std::fs::remove_file(&item.file_path);
+    if let Some(cover) = &item.cover_art_path {
+        let _ = std::fs::remove_file(cover);
     }
     Ok(())
 }
