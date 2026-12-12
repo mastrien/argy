@@ -8,7 +8,8 @@ use tauri::State;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
-use crate::sync_server::{start_sync_server, SyncServer};
+use crate::sync_pairing::{lan_urls, local_interfaces, pairing_code, PairingCode};
+use crate::sync_server::{host_name, start_sync_server, SyncServer};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,6 +17,8 @@ pub struct SyncStatus {
     pub is_enabled: bool,
     /// Ausente quando desligado ou quando a porta não pôde ser aberta.
     pub port: Option<u16>,
+    /// O QR; ausente sem servidor no ar ou sem rede.
+    pub pairing: Option<PairingCode>,
 }
 
 pub struct SyncService {
@@ -40,10 +43,27 @@ impl SyncService {
     }
 
     pub fn status(&self) -> ArgyResult<SyncStatus> {
+        let config = self.database.get_sync_config()?;
+        let port = self.server()?.as_ref().map(|server| server.port);
+        let pairing = match port {
+            Some(port) => pairing_code(
+                &host_name(),
+                lan_urls(&local_interfaces(), port),
+                &config.token,
+            )?,
+            None => None,
+        };
         Ok(SyncStatus {
-            is_enabled: self.database.get_sync_config()?.is_enabled,
-            port: self.server()?.as_ref().map(|server| server.port),
+            is_enabled: config.is_enabled,
+            port,
+            pairing,
         })
+    }
+
+    /// Token novo, QR novo: o celular pareado precisa ler de novo.
+    pub fn reset_pairing(&self) -> ArgyResult<SyncStatus> {
+        self.database.reset_sync_token()?;
+        self.status()
     }
 
     /// Sobe o servidor se o usuário o deixou ligado.
@@ -86,6 +106,6 @@ pub fn set_sync_enabled(
 }
 
 #[tauri::command]
-pub fn reset_sync_pairing(db: State<'_, Arc<LibraryDatabase>>) -> ArgyResult<()> {
-    db.reset_sync_token()
+pub fn reset_sync_pairing(service: State<'_, Arc<SyncService>>) -> ArgyResult<SyncStatus> {
+    service.reset_pairing()
 }

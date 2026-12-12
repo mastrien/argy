@@ -8,6 +8,8 @@ import { AudioDeduplicationSection } from "@/components/dedup/AudioDeduplication
 import { MusicPackagesSection } from "@/components/packages/MusicPackagesSection";
 import { useMusicPackages } from "@/components/packages/useMusicPackages";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
+import { SyncPairingSection } from "@/components/sync/SyncPairingSection";
+import { createDefaultSyncPort } from "@/adapters/syncAdapters";
 import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
 import { createDefaultAudioDeduplicationPort } from "@/adapters/audioDeduplicationAdapters";
 import { createDefaultPlaybackInteractionPort } from "@/adapters/playbackInteractionAdapters";
@@ -25,6 +27,7 @@ import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
 import type { AudioDeduplicationPort } from "@/services/audioDeduplicationPort";
 import type { ListeningStatsPort } from "@/services/listeningStatsPort";
 import type { MusicPackagePort } from "@/services/musicPackagePort";
+import type { SyncPort } from "@/services/syncPort";
 import type { PlaybackInteractionPort } from "@/services/playbackInteractionPort";
 import {
   DesktopPlayerDockPreview,
@@ -52,6 +55,7 @@ export interface ArgyDesktopShellProps {
   listeningStatsPort?: ListeningStatsPort;
   musicPackagePort?: MusicPackagePort;
   audioDeduplicationPort?: AudioDeduplicationPort;
+  syncPort?: SyncPort;
   playbackInteractionPort?: PlaybackInteractionPort;
   isCheckingUpdates?: boolean;
   onCheckForUpdates?: () => void;
@@ -70,6 +74,7 @@ export function ArgyDesktopShell({
   listeningStatsPort,
   musicPackagePort,
   audioDeduplicationPort,
+  syncPort,
   playbackInteractionPort,
   isCheckingUpdates = false,
   onCheckForUpdates,
@@ -114,6 +119,7 @@ export function ArgyDesktopShell({
     interactionPort,
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
   });
+  const phoneSyncPort = useMemo(() => syncPort ?? createDefaultSyncPort(), [syncPort]);
   const musicPackages = useMusicPackages({
     port: packagePort,
     items: ctrl.libraryItems,
@@ -305,6 +311,10 @@ export function ArgyDesktopShell({
               flushListening={flushListening}
               statsPort={statsPort}
             />
+          ) : null}
+
+          {ctrl.activeSection === "settings" ? (
+            <SyncPairingSection syncPort={phoneSyncPort} />
           ) : null}
 
           {ctrl.activeSection === "settings" ? (
