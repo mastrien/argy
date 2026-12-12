@@ -16,6 +16,14 @@ enum MediaItemAction {
   removeFromPlaylist,
 }
 
+const String missingAudioLabel = 'Só no computador';
+const String missingAudioHint = 'O áudio desta faixa está só no computador.';
+
+const Set<MediaItemAction> _needAudio = {
+  MediaItemAction.playNext,
+  MediaItemAction.addToQueue,
+};
+
 class MediaItemTile extends StatelessWidget {
   const MediaItemTile({
     required this.item,
@@ -43,7 +51,11 @@ class MediaItemTile extends StatelessWidget {
                 start: 16,
                 end: 8,
               ),
-              onTap: onTap,
+              onTap: item.hasLocalAudio
+                  ? onTap
+                  : () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text(missingAudioHint)),
+                    ),
               leading: MediaCoverThumbnail(
                 title: item.title,
                 category: item.category,
@@ -55,7 +67,11 @@ class MediaItemTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                '${item.author} - ${formatMediaDurationLabel(item.durationSeconds)}',
+                [
+                  if (!item.hasLocalAudio) '$missingAudioLabel - ',
+                  '${item.author} - ',
+                  formatMediaDurationLabel(item.durationSeconds),
+                ].join(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: palette.mutedForeground),
@@ -68,7 +84,8 @@ class MediaItemTile extends StatelessWidget {
             onSelected: onAction,
             itemBuilder: (context) => [
               for (final action in actions)
-                PopupMenuItem(value: action, child: Text(_label(action))),
+                if (item.hasLocalAudio || !_needAudio.contains(action))
+                  PopupMenuItem(value: action, child: Text(_label(action))),
             ],
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 16, end: 20),

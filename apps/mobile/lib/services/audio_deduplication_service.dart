@@ -28,7 +28,13 @@ class AudioDeduplicationService {
     required DownloadCancelToken cancelToken,
     DeduplicationProgress? onProgress,
   }) async {
-    final items = await _library.listMediaItems(const MediaLibraryFilter());
+    // Uma entrada sem áudio não é um arquivo ilegível: não há o que comparar.
+    final items = [
+      for (final item in await _library.listMediaItems(
+        const MediaLibraryFilter(),
+      ))
+        if (item.hasLocalAudio) item,
+    ];
     final byHash = <String, List<MediaItem>>{};
     final sizeById = <String, int>{};
     var hashedNewCount = 0;

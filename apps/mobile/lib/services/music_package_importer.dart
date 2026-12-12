@@ -3,8 +3,10 @@ import 'dart:developer';
 
 import '../domain/argy_error.dart';
 import '../domain/downloads/audio_output_path.dart';
+import '../domain/media/empty_entry.dart';
 import '../domain/media/media_item.dart';
 import '../domain/package/music_package_manifest.dart';
+import '../domain/package/package_track_match.dart';
 import 'app_settings_port.dart';
 import 'audio_file_store_port.dart';
 import 'audio_hash_catalog.dart';
@@ -12,6 +14,7 @@ import 'download_cancel_token.dart';
 import 'download_workspace_port.dart';
 import 'media_library_port.dart';
 import 'music_package_ports.dart';
+import 'package_cover_extractor.dart';
 
 typedef PackageIdFactory = String Function(String prefix);
 
@@ -104,7 +107,9 @@ class MusicPackageImporter {
           PackageTrackPreview(
             track: track,
             audioBytes: contents.sizeOf(track.audioEntry),
-            alreadyInLibrary: existing.any((item) => _isSame(item, track)),
+            alreadyInLibrary: existing.any(
+              (item) => isAlreadyInLibrary(item, track),
+            ),
           ),
       ]);
     } on Object {
@@ -220,13 +225,15 @@ class MusicPackageImporter {
         }
       }
       await _promoteTempAudio(temporary, audioPath);
-      imported.coverPath = await _extractCover(
+      imported.coverPath = await extractPackageCover(
+        _workspace,
         contents,
         track,
         mediaId,
         cancelToken,
       );
-      await _library.insertMediaItem(
+      await _store(
+        imported,
         NewMediaItemRecord(
           id: mediaId,
           title: track.title,
@@ -243,7 +250,6 @@ class MusicPackageImporter {
           createdAtEpochMs: track.createdAtEpochMs,
         ),
       );
-      imported.isInLibrary = true;
       return (imported: imported, duplicate: null, audioHash: audioHash);
     } on Object {
       await _files.deleteIfExists(temporary);
@@ -309,27 +315,23 @@ class MusicPackageImporter {
     }
   }
 
-  Future<String?> _extractCover(
-    MusicPackageContents contents,
-    PackageTrack track,
-    String mediaId,
-    DownloadCancelToken cancelToken,
-  ) async {
-    final entry = track.coverEntry;
-    if (entry == null) return null;
-    final staging = 'import-$mediaId';
-    final source =
-        '${_workspace.stagingDirectoryFor(staging)}/${entry.split('/').last}';
-    try {
-      await _workspace.ensureDirectory(_workspace.stagingDirectoryFor(staging));
-      await contents.extractTo(entry, source, cancelToken: cancelToken);
-      return await _workspace.persistCover(source, mediaId);
-    } on ArgyInvalidInputError {
-      // Uma capa ruim não impede a música.
-      return null;
-    } finally {
-      await _workspace.deleteStagingDirectory(staging);
+  /// Preenche a entrada que esperava este áudio ou cria a faixa.
+  Future<void> _store(_Imported imported, NewMediaItemRecord record) async {
+    final entry = findEmptyEntry(
+      await _library.listMediaItems(const MediaLibraryFilter()),
+      sourceProvider: record.sourceProvider,
+      sourceUrl: record.sourceUrl,
+      durationSeconds: record.durationSeconds,
+      audioHash: record.audioHash,
+    );
+    // A categoria da entrada é do usuário; o pacote não a troca.
+    if (entry != null &&
+        await _library.fillEmptyEntry(entry.id, record.withoutCategory())) {
+      imported.filledEntryId = entry.id;
+      return;
     }
+    await _library.insertMediaItem(record);
+    imported.isInLibrary = true;
   }
 
   Future<void> _rollBack(List<_Imported> created) async {
@@ -340,6 +342,9 @@ class MusicPackageImporter {
 
   Future<void> _discard(_Imported imported) async {
     try {
+      if (imported.filledEntryId case final id?) {
+        await _library.emptyEntry(id);
+      }
       if (imported.isInLibrary) await _library.deleteMediaItem(imported.id);
     } on Object catch (error) {
       log('Faixa não removida ao desfazer: $error', name: 'argy.package');
@@ -351,22 +356,6 @@ class MusicPackageImporter {
     } on Object catch (error) {
       log('Arquivo não removido ao desfazer: $error', name: 'argy.package');
     }
-  }
-
-  bool _isSame(MediaItem item, PackageTrack track) {
-    if (track.audioHash != null &&
-        item.audioHash != null &&
-        item.audioHash == track.audioHash) {
-      return true;
-    }
-    final sameSource =
-        track.sourceUrl.isNotEmpty &&
-        item.sourceUrl == track.sourceUrl &&
-        item.sourceProvider == track.sourceProvider;
-    if (sameSource) return true;
-    return item.title.toLowerCase() == track.title.toLowerCase() &&
-        item.author.toLowerCase() == track.author.toLowerCase() &&
-        (item.durationSeconds - track.durationSeconds).abs() <= 1;
   }
 
   String _reasonOf(Object error) =>
@@ -390,4 +379,5 @@ final class _Imported {
   final String audioPath;
   String? coverPath;
   bool isInLibrary = false;
+  String? filledEntryId;
 }

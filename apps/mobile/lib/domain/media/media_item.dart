@@ -40,6 +40,9 @@ final class MediaItem {
   final int? playbackEndSeconds;
   final int lastPositionSeconds;
   final int createdAtEpochMs;
+
+  /// Entradas vindas da sincronização podem não ter o arquivo neste aparelho.
+  bool get hasLocalAudio => filePath.isNotEmpty;
 }
 
 final class NewMediaItemRecord {
@@ -76,6 +79,23 @@ final class NewMediaItemRecord {
   final int? playbackEndSeconds;
   final MediaCategory? manualCategory;
   final int createdAtEpochMs;
+
+  NewMediaItemRecord withoutCategory() => NewMediaItemRecord(
+    id: id,
+    title: title,
+    author: author,
+    sourceUrl: sourceUrl,
+    sourceProvider: sourceProvider,
+    durationSeconds: durationSeconds,
+    audioFormat: audioFormat,
+    bitrateKbps: bitrateKbps,
+    filePath: filePath,
+    coverArtPath: coverArtPath,
+    audioHash: audioHash,
+    playbackStartSeconds: playbackStartSeconds,
+    playbackEndSeconds: playbackEndSeconds,
+    createdAtEpochMs: createdAtEpochMs,
+  );
 }
 
 final class MediaLibraryFilter {
