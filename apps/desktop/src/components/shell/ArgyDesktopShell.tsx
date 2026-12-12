@@ -5,7 +5,9 @@ import { LibraryMediaListView } from "@/components/library/LibraryMediaListView"
 import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView";
 import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
 import { AudioDeduplicationSection } from "@/components/dedup/AudioDeduplicationSection";
+import { MusicPackagesSection } from "@/components/packages/MusicPackagesSection";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
+import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
 import { createDefaultAudioDeduplicationPort } from "@/adapters/audioDeduplicationAdapters";
 import { createDefaultPlaybackInteractionPort } from "@/adapters/playbackInteractionAdapters";
 import { createDefaultListeningStatsPort } from "@/adapters/tauriListeningStatsAdapter";
@@ -21,6 +23,7 @@ import type { MediaCategory } from "@/domain/mediaCategorization";
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
 import type { AudioDeduplicationPort } from "@/services/audioDeduplicationPort";
 import type { ListeningStatsPort } from "@/services/listeningStatsPort";
+import type { MusicPackagePort } from "@/services/musicPackagePort";
 import type { PlaybackInteractionPort } from "@/services/playbackInteractionPort";
 import {
   DesktopPlayerDockPreview,
@@ -46,6 +49,7 @@ export interface ArgyDesktopShellProps {
   previewTrack?: PreviewPlayerTrack;
   libraryPort?: DesktopLibraryPort;
   listeningStatsPort?: ListeningStatsPort;
+  musicPackagePort?: MusicPackagePort;
   audioDeduplicationPort?: AudioDeduplicationPort;
   playbackInteractionPort?: PlaybackInteractionPort;
   isCheckingUpdates?: boolean;
@@ -63,6 +67,7 @@ export function ArgyDesktopShell({
   previewTrack,
   libraryPort,
   listeningStatsPort,
+  musicPackagePort,
   audioDeduplicationPort,
   playbackInteractionPort,
   isCheckingUpdates = false,
@@ -86,6 +91,10 @@ export function ArgyDesktopShell({
   const deduplicationPort = useMemo(
     () => audioDeduplicationPort ?? createDefaultAudioDeduplicationPort(port),
     [audioDeduplicationPort, port],
+  );
+  const packagePort = useMemo(
+    () => musicPackagePort ?? createDefaultMusicPackagePort(),
+    [musicPackagePort],
   );
   const optionalTheme = useOptionalDesktopThemeMode();
   const setThemeAccentColor = optionalTheme?.setAccentColor;
@@ -288,6 +297,16 @@ export function ArgyDesktopShell({
             <ListeningStatsSection
               flushListening={flushListening}
               statsPort={statsPort}
+            />
+          ) : null}
+
+          {ctrl.activeSection === "settings" ? (
+            <MusicPackagesSection
+              items={ctrl.libraryItems}
+              onLibraryChanged={() =>
+                void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.")
+              }
+              port={packagePort}
             />
           ) : null}
 

@@ -27,6 +27,7 @@ mod media_metadata;
 mod media_metadata_tests;
 mod media_padding;
 mod package_commands;
+mod package_dialogs;
 mod package_export;
 mod package_import;
 mod package_manifest;
@@ -74,6 +75,7 @@ pub use runtime_health::{
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -167,6 +169,8 @@ pub fn run() -> Result<(), tauri::Error> {
             package_commands::inspect_music_package,
             package_commands::import_music_package_track,
             package_commands::discard_imported_music_tracks,
+            package_dialogs::pick_music_package_target,
+            package_dialogs::pick_music_package_source,
         ])
         .run(tauri::generate_context!())
 }
