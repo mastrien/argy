@@ -3,7 +3,8 @@ import 'sync_side_changes.dart';
 import 'sync_three_way.dart';
 
 /// Devolve as playlists em comum e anota o que cada lado precisa mudar.
-/// [trackIds] são as faixas que continuam existindo.
+/// [trackIds] são as faixas que continuam existindo; [phoneLost] e [pcLost],
+/// as da base cuja faixa aquele lado apagou.
 List<SyncPlaylist> planSyncPlaylists({
   required List<SyncPlaylist> base,
   required List<SyncPlaylist> phone,
@@ -11,6 +12,8 @@ List<SyncPlaylist> planSyncPlaylists({
   required SyncSideChanges phoneChanges,
   required SyncSideChanges pcChanges,
   required Set<String> trackIds,
+  required Set<String> phoneLost,
+  required Set<String> pcLost,
 }) {
   final before = {for (final list in base) list.id: list};
   final onPhone = {for (final list in phone) list.id: list};
@@ -24,7 +27,14 @@ List<SyncPlaylist> planSyncPlaylists({
       (mine == null ? pcChanges : phoneChanges).removedPlaylistIds.add(id);
       continue;
     }
-    final merged = _merge(before[id], mine, other, trackIds);
+    final merged = _merge(
+      before[id],
+      mine,
+      other,
+      trackIds,
+      phoneLost: phoneLost,
+      pcLost: pcLost,
+    );
     if (merged == null) continue;
     _saveIfDifferent(mine, merged, phoneChanges);
     _saveIfDifferent(other, merged, pcChanges);
@@ -37,13 +47,20 @@ SyncPlaylist? _merge(
   SyncPlaylist? base,
   SyncPlaylist? phone,
   SyncPlaylist? pc,
-  Set<String> trackIds,
-) {
+  Set<String> trackIds, {
+  required Set<String> phoneLost,
+  required Set<String> pcLost,
+}) {
   final source = pc ?? phone;
   if (source == null) return null;
   final isShared = phone != null && pc != null;
+  final before = base?.trackIds;
   final ids = isShared
-      ? mergePlaylistTracks(base?.trackIds, phone.trackIds, pc.trackIds)
+      ? mergePlaylistTracks(
+          before,
+          _restoreDeleted(phone.trackIds, before, phoneLost),
+          _restoreDeleted(pc.trackIds, before, pcLost),
+        )
       : source.trackIds;
   return SyncPlaylist(
     id: source.id,
@@ -68,6 +85,26 @@ void _saveIfDifferent(
       current.name == next.name &&
       _isSameList(current.trackIds, next.trackIds);
   if (!isSame) side.savedPlaylists.add(next);
+}
+
+/// Apagar uma faixa a tira das playlists daquele aparelho (cascata do banco).
+/// Isso não é tirar da playlist: ela volta ao lugar que tinha na base.
+List<String> _restoreDeleted(
+  List<String> side,
+  List<String>? base,
+  Set<String> lost,
+) {
+  final result = [...side];
+  var after = 0;
+  for (final id in base ?? const <String>[]) {
+    final at = result.indexOf(id);
+    if (at >= 0) {
+      after = at + 1;
+    } else if (lost.contains(id)) {
+      result.insert(after++, id);
+    }
+  }
+  return result;
 }
 
 /// Remoções propagam; se os dois mudaram, fica a ordem do computador seguida

@@ -9,6 +9,7 @@ import 'package:argy/domain/sync/sync_side_changes.dart';
 SyncTrack track(
   String id, {
   String? title,
+  String author = 'Autor',
   String? url,
   String? hash,
   int duration = 100,
@@ -22,7 +23,7 @@ SyncTrack track(
 }) => SyncTrack(
   id: id,
   title: title ?? 'Faixa $id',
-  author: 'Autor',
+  author: author,
   sourceUrl: url ?? 'https://youtu.be/$id',
   sourceProvider: MediaSourceProvider.youtube,
   durationSeconds: duration,

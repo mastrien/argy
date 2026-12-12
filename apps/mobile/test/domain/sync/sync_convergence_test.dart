@@ -52,6 +52,41 @@ Map<String, Object> _common(SyncLibrary side) => {
     'lista ${item.id}': '${item.name}: ${item.trackIds.join(',')}',
 };
 
+/// Quem só apagou a faixa (e não mexeu mais na playlist) não a tira de lá.
+void _expectDeletionKeptMembership(
+  SyncLibrary? base,
+  List<SyncLibrary> edited,
+  SyncLibrary merged,
+  String reason,
+) {
+  if (base == null) return;
+  final tracks = {for (final item in merged.tracks) item.id};
+  for (final previous in base.playlists) {
+    final sides = [
+      for (final side in edited)
+        side.playlists.where((item) => item.id == previous.id).firstOrNull,
+    ];
+    if (sides.contains(null)) continue;
+    final wasTakenOut = [
+      for (final (index, side) in sides.indexed)
+        for (final id in previous.trackIds)
+          if (!side!.trackIds.contains(id) &&
+              edited[index].tracks.any((item) => item.id == id))
+            id,
+    ];
+    final after = merged.playlists.firstWhere((item) => item.id == previous.id);
+    for (final id in previous.trackIds) {
+      if (tracks.contains(id) && !wasTakenOut.contains(id)) {
+        expect(
+          after.trackIds,
+          contains(id),
+          reason: '$reason, lista ${after.id}',
+        );
+      }
+    }
+  }
+}
+
 void main() {
   // Sequências sorteadas, com semente fixa: os dois lados sempre se igualam,
   // uma nova sincronização não muda nada e nenhum áudio se perde.
@@ -62,8 +97,10 @@ void main() {
       var pc = library();
       SyncLibrary? base;
       for (var round = 0; round < 5; round++) {
+        final before = base;
         phone = _edit(random, phone, 'cel');
         pc = _edit(random, pc, 'pc');
+        final edited = [phone, pc];
         final withAudio = [
           for (final side in [phone, pc])
             {
@@ -87,6 +124,7 @@ void main() {
           };
           expect(kept, containsAll(withAudio[index]), reason: reason);
         }
+        _expectDeletionKeptMembership(before, edited, result.pc, reason);
         final again = synchronize(base, phone, pc).plan;
         expect(again.phone.isEmpty && again.pc.isEmpty, isTrue, reason: reason);
       }

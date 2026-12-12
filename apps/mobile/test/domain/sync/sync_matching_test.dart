@@ -1,3 +1,7 @@
+import 'package:argy/domain/media/audio_output_format.dart';
+import 'package:argy/domain/media/media_category.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
+import 'package:argy/domain/sync/sync_library.dart';
 import 'package:argy/domain/sync/sync_matching.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,6 +52,34 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test('o hash decide antes da origem', () {
+    final renames = matchSameSongs(
+      [track('cel', hash: 'h', url: 'u')],
+      [track('mesmo-hash', hash: 'h', url: 'x'), track('mesma-url', url: 'u')],
+    );
+
+    expect(renames, {'cel': 'mesmo-hash'});
+  });
+
+  test('a mesma URL em provedores diferentes não é a mesma música', () {
+    final drive = SyncTrack(
+      id: 'pc',
+      title: 'Faixa',
+      author: 'Autor',
+      sourceUrl: 'u',
+      sourceProvider: MediaSourceProvider.googleDrive,
+      durationSeconds: 100,
+      category: MediaCategory.music,
+      isCategoryManual: false,
+      audioFormat: AudioOutputFormat.mp3,
+      bitrateKbps: 320,
+      createdAtEpochMs: 1,
+      hasAudio: true,
+    );
+
+    expect(matchSameSongs([track('cel', url: 'u')], [drive]), isEmpty);
   });
 
   test('o mesmo id já é a mesma faixa e não entra em outro par', () {

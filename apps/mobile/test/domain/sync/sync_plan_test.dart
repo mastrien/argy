@@ -217,4 +217,116 @@ void main() {
       expect(ids(round.phone), ['b', 'a', 'c']);
     });
   });
+
+  group('apagar uma faixa num aparelho', () {
+    final three = [track('a'), track('b'), track('c')];
+    final base = library(three, [
+      list('p', ['a', 'b', 'c']),
+    ]);
+    SyncLibrary without(String id, List<String> order) => library(
+      [
+        for (final item in three)
+          if (item.id != id) item,
+      ],
+      [list('p', order)],
+    );
+    List<String> ids(SyncLibrary side) => side.playlists.single.trackIds;
+
+    test('não a tira da playlist de ninguém', () {
+      for (final (phone, pc) in [
+        (without('b', ['a', 'c']), base),
+        (base, without('b', ['a', 'c'])),
+      ]) {
+        final round = synchronize(base, phone, pc);
+        expect(ids(round.phone), ['a', 'b', 'c']);
+        expect(ids(round.pc), ['a', 'b', 'c']);
+      }
+    });
+
+    test('mantém a ordem que o outro lado mudou', () {
+      final reordered = library(three, [
+        list('p', ['c', 'b', 'a']),
+      ]);
+
+      final round = synchronize(base, without('b', ['a', 'c']), reordered);
+
+      expect(ids(round.phone), ['c', 'b', 'a']);
+      expect(ids(round.pc), ['c', 'b', 'a']);
+    });
+
+    test('tirar da playlist sem apagar continua propagando', () {
+      final removed = library(three, [
+        list('p', ['a', 'c']),
+      ]);
+
+      final round = synchronize(base, removed, base);
+
+      expect(ids(round.pc), ['a', 'c']);
+    });
+
+    test('apagada nos dois, sai da playlist', () {
+      final gone = without('b', ['a', 'c']);
+
+      final round = synchronize(base, gone, gone);
+
+      expect(ids(round.pc), ['a', 'c']);
+      expect(round.plan.nextBase.playlists.single.trackIds, ['a', 'c']);
+    });
+  });
+
+  test('baixar de novo antes de sincronizar não apaga os ajustes do PC', () {
+    final tuned = track(
+      'y',
+      url: 'u',
+      title: 'Meu nome',
+      category: MediaCategory.podcast,
+      manual: true,
+      start: 30,
+      end: 90,
+      position: 50,
+    );
+    final base = library(
+      [tuned],
+      [
+        list('p', ['y']),
+      ],
+    );
+
+    final round = synchronize(
+      base,
+      library([track('z', url: 'u')], [list('p', [])]),
+      base,
+    );
+
+    expect(round.plan.renames, {'z': 'y'});
+    for (final side in [round.phone, round.pc]) {
+      expect(_only(side).editable, tuned.editable);
+      expect(side.playlists.single.trackIds, ['y']);
+    }
+  });
+
+  test('autor e data de reprodução também são mesclados', () {
+    final base = library([track('a')]);
+
+    final round = synchronize(
+      base,
+      library([track('a', author: 'Banda', playedAt: 30)]),
+      library([track('a', playedAt: 10)]),
+    );
+
+    expect(_only(round.pc).author, 'Banda');
+    expect(round.plan.nextBase.tracks.single.lastPlayedAtEpochMs, 30);
+  });
+
+  test('com base, um corte mudado nos dois fica com o do PC', () {
+    final base = library([track('a', start: 3)]);
+
+    final round = synchronize(
+      base,
+      library([track('a', start: 7)]),
+      library([track('a')]),
+    );
+
+    expect(_only(round.phone).playbackStartSeconds, 0);
+  });
 }

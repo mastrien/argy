@@ -35,7 +35,10 @@ SyncPlan planSync({
   final adopted = adoptSyncIds(phone, renames);
   final ours = SyncSideChanges();
   final theirs = SyncSideChanges();
-  final tracks = _planTracks(base, adopted, pc, ours, theirs);
+  // Um id adotado é um registro novo no celular (baixado de novo): a base não
+  // descreve ele, e comparar com ela faria os valores padrão vencerem.
+  final adoptedIds = renames.values.toSet();
+  final tracks = _planTracks(base, adopted, pc, ours, theirs, adoptedIds);
   final playlists = planSyncPlaylists(
     base: base?.playlists ?? const [],
     phone: adopted.playlists,
@@ -43,6 +46,8 @@ SyncPlan planSync({
     phoneChanges: ours,
     pcChanges: theirs,
     trackIds: {for (final track in tracks) track.id},
+    phoneLost: {..._missing(base, adopted), ...adoptedIds},
+    pcLost: _missing(base, pc),
   );
   return SyncPlan(
     renames: renames,
@@ -52,12 +57,22 @@ SyncPlan planSync({
   );
 }
 
+/// Faixas da base que este lado não tem mais.
+Set<String> _missing(SyncLibrary? base, SyncLibrary side) {
+  final present = {for (final track in side.tracks) track.id};
+  return {
+    for (final track in base?.tracks ?? <SyncTrack>[])
+      if (!present.contains(track.id)) track.id,
+  };
+}
+
 List<SyncTrack> _planTracks(
   SyncLibrary? base,
   SyncLibrary phone,
   SyncLibrary pc,
   SyncSideChanges ours,
   SyncSideChanges theirs,
+  Set<String> adoptedIds,
 ) {
   final before = _byId(base?.tracks ?? <SyncTrack>[], (track) => track.id);
   final onPhone = _byId(phone.tracks, (track) => track.id);
@@ -77,7 +92,8 @@ List<SyncTrack> _planTracks(
   for (final id in {...onPc.keys, ...onPhone.keys}) {
     switch ((onPhone[id], onPc[id])) {
       case (final SyncTrack mine, final SyncTrack other):
-        final merged = mergeSyncTrack(before[id], mine, other);
+        final previous = adoptedIds.contains(id) ? null : before[id];
+        final merged = mergeSyncTrack(previous, mine, other);
         if (merged.editable != mine.editable) {
           ours.updatedTracks.add(applyMergedTrack(mine, merged));
         }
