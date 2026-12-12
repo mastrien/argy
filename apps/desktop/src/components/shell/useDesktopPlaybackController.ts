@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { resolvePlayableMediaSrc } from "@/adapters/tauriDesktopLibraryAdapter";
 import type { PreviewPlayerTrack } from "@/components/shell/DesktopPlayerDockPreview";
 import type { LibraryMediaItem, PlaylistSummary } from "@/domain/mediaCategorization";
@@ -28,6 +28,7 @@ import {
 import type { DesktopLibraryPort } from "@/services/desktopLibraryPort";
 import { usePlaybackPaddingGuard } from "./usePlaybackPaddingGuard";
 import { usePodcastPositionPersistence } from "./usePodcastPositionPersistence";
+import { useQueueLibrarySync } from "./useQueueLibrarySync";
 import { useSimulatedPlaybackClock } from "./useSimulatedPlaybackClock";
 
 export interface UseDesktopPlaybackControllerOptions {
@@ -81,24 +82,22 @@ export function useDesktopPlaybackController({
     [queueState],
   );
 
-  useEffect(() => {
-    setQueueState((previous) => {
-      if (previous.tracks.length === 0) {
-        return previous;
+  useQueueLibrarySync({
+    items,
+    queueState,
+    setQueueState,
+    // A posição da faixa excluída não pode passar para a seguinte.
+    onCurrentReplaced: (next) => {
+      if (!next) {
+        setIsPlaying(false);
+        setCurrentSeconds(0);
+        return;
       }
-      const byId = new Map(items.map((item) => [item.id, item]));
-      let nextState = previous;
-      for (const queued of previous.tracks) {
-        const refreshed = byId.get(queued.id);
-        if (!refreshed) {
-          nextState = removeTrackFromPlaybackQueue(nextState, queued.id);
-        } else if (refreshed !== queued) {
-          nextState = updateTrackInPlaybackQueue(nextState, refreshed);
-        }
-      }
-      return nextState;
-    });
-  }, [items]);
+      const resumeAt = resolveInitialResumeSeconds(next);
+      markPersistedBaseline(next.id, resumeAt);
+      setCurrentSeconds(resumeAt);
+    },
+  });
 
   const activateTrack = useCallback(
     (nextQueue: PlaybackQueueState, autoPlay = true) => {
