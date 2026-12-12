@@ -5,7 +5,9 @@ const MAX_DIAGNOSTIC_LINES: usize = 20;
 const MAX_LINE_CHARS: usize = 300;
 /// Caminhos de URL maiores que isto costumam carregar tokens.
 const MAX_URL_PATH_CHARS: usize = 25;
-const SENSITIVE_KEYS: [&str; 10] = [
+const SENSITIVE_KEYS: [&str; 12] = [
+    "access_token",
+    "visitor_data",
     "ip",
     "sig",
     "signature",
@@ -19,7 +21,11 @@ const SENSITIVE_KEYS: [&str; 10] = [
 ];
 // Falha de DNS fica de fora: sem rede ela também acontece, e largar o IPv4
 // voltaria ao caminho lento.
-const UNREACHABLE_NETWORK: [&str; 8] = [
+const UNREACHABLE_NETWORK: [&str; 11] = [
+    // Windows: os códigos não mudam com o idioma do sistema.
+    "[winerror 10049]",
+    "[winerror 10051]",
+    "[winerror 10065]",
     "network is unreachable",
     "no route to host",
     "cannot assign requested address",
@@ -67,7 +73,7 @@ fn hide_parameters(line: &str) -> String {
         output.push_str(before);
         rest = after;
         let key_end = after
-            .find(|ch: char| !ch.is_ascii_alphabetic())
+            .find(|ch: char| !ch.is_ascii_alphabetic() && ch != '_')
             .unwrap_or(after.len());
         let key = after[..key_end].to_ascii_lowercase();
         let separator = after[key_end..].chars().next();
@@ -86,8 +92,34 @@ fn hide_parameters(line: &str) -> String {
     output
 }
 
+/// `usuario:senha@host` de um proxy.
+fn hide_credentials(line: &str) -> String {
+    line.split(' ')
+        .map(|word| match (word.find("://"), word.rfind('@')) {
+            (Some(scheme), Some(at)) if at > scheme + 3 && word[scheme + 3..at].contains(':') => {
+                format!("{}…{}", &word[..scheme + 3], &word[at..])
+            }
+            _ => word.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_ip_address(word: &str) -> bool {
+    word.trim_matches(|ch: char| !ch.is_ascii_hexdigit() && ch != ':')
+        .parse::<std::net::IpAddr>()
+        .is_ok()
+}
+
+fn hide_addresses(line: &str) -> String {
+    line.split(' ')
+        .map(|word| if is_ip_address(word) { "…" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn redact(line: &str) -> String {
-    let redacted = hide_parameters(&shorten_urls(line));
+    let redacted = hide_addresses(&hide_parameters(&shorten_urls(&hide_credentials(line))));
     match redacted.char_indices().nth(MAX_LINE_CHARS) {
         Some((cut, _)) => format!("{}…", &redacted[..cut]),
         None => redacted,
@@ -203,6 +235,34 @@ mod tests {
         assert!(report.details[0].contains("version"));
         assert_eq!(report.details[1], "WARNING: 22");
         assert_eq!(report.summary.chars().count(), 301);
+    }
+
+    #[test]
+    fn redacts_every_history_line_including_credentials_and_bare_addresses() {
+        let report = summarize_yt_dlp_failure(
+            "WARNING: proxy http://user:s3nha@10.0.0.5:8080 lento\n\
+             WARNING: blocked for IP 203.0.113.7, access_token nope\n\
+             WARNING: http://a.com/x?access_token=abc&visitor_data=xyz\n\
+             ERROR: versão 2026.01.01 às 10:30\n",
+        );
+        let all = report.details.join("\n");
+
+        for secret in ["s3nha", "203.0.113.7", "=abc", "=xyz"] {
+            assert!(!all.contains(secret), "{secret} em {all}");
+        }
+        assert!(all.contains("http://…@10.0.0.5:8080"));
+        assert!(all.contains("2026.01.01 às 10:30"), "{all}");
+    }
+
+    #[test]
+    fn recognizes_the_windows_socket_errors_in_any_language() {
+        for code in ["10049", "10051", "10065"] {
+            let line = format!(
+                "ERROR: [generic] x: Failed to establish a new connection: [WinError {code}] \
+                 Uma operação de soquete foi tentada em uma rede inacessível"
+            );
+            assert!(is_unreachable_network_failure(&line), "{code}");
+        }
     }
 
     #[test]

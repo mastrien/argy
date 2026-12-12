@@ -13,7 +13,7 @@ const FORCE_IPV4: &str = "--force-ipv4";
 pub type YtDlpAttempt<'a> = dyn Fn(&[String]) -> ArgyResult<Result<String, String>> + 'a;
 
 fn arguments(network: &[&str], args: &[String]) -> Vec<String> {
-    ["-v"]
+    ["-v", "--encoding", "utf-8"]
         .iter()
         .chain(network)
         .map(|arg| (*arg).to_string())
@@ -89,14 +89,17 @@ mod tests {
         let (result, calls) = run(vec![Ok("json")]);
 
         assert_eq!(result.expect("stdout"), "json");
-        assert_eq!(calls, [["-v", "--force-ipv4", "URL"]]);
+        assert_eq!(
+            calls,
+            [["-v", "--encoding", "utf-8", "--force-ipv4", "URL"]]
+        );
     }
 
     #[test]
     fn drops_ipv4_only_when_the_network_is_unreachable() {
         let (result, calls) = run(vec![Err("ERROR: Network is unreachable"), Ok("ok")]);
         assert_eq!(result.expect("stdout"), "ok");
-        assert_eq!(calls[1], ["-v", "URL"]);
+        assert_eq!(calls[1], ["-v", "--encoding", "utf-8", "URL"]);
 
         let (result, calls) = run(vec![Err("ERROR: vídeo privado")]);
         assert_eq!(calls.len(), 1);
