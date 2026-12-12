@@ -85,4 +85,57 @@ void main() {
 
     expect(round.pc.playlists.single.trackIds, ['k']);
   });
+
+  test('o que o PC fez depois de baixar de novo não se perde', () {
+    final base = library([track('y', url: 'u', position: 50, playedAt: 100)]);
+    final used = library([
+      track(
+        'w',
+        url: 'u',
+        category: MediaCategory.podcast,
+        manual: true,
+        start: 15,
+        end: 80,
+        position: 2400,
+        playedAt: 900,
+      ),
+    ]);
+
+    for (final phone in [
+      base,
+      library([
+        track('y', url: 'u', position: 50, playedAt: 100, audio: false),
+      ]),
+    ]) {
+      final merged = synchronize(base, phone, used).phone.tracks.single;
+      // Tudo o que se fez no PC, com o título que o celular já tinha.
+      final expected = used.tracks.single.copyWith(title: 'Faixa y');
+      expect(merged.editable, expected.editable);
+    }
+  });
+
+  test('a lista mudada no PC mantém o lugar da faixa baixada de novo', () {
+    final added = library(
+      [track('w', url: 'u'), _other, track('m')],
+      [
+        list('p', ['k', 'm']),
+      ],
+    );
+
+    final round = synchronize(_base, _base, added);
+
+    for (final side in [round.phone, round.pc]) {
+      expect(side.playlists.single.trackIds, ['w', 'k', 'm']);
+    }
+  });
+
+  test('na primeira vez um progresso vale sobre o começo', () {
+    final round = synchronize(
+      null,
+      library([track('a', position: 40)]),
+      library([track('a')]),
+    );
+
+    expect(round.pc.tracks.single.lastPositionSeconds, 40);
+  });
 }

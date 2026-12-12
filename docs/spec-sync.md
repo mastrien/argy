@@ -51,7 +51,9 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
   tirar da playlist, e ela volta ao lugar. (Tirar da playlist e apagar no mesmo
   aparelho, antes de sincronizar, também a traz de volta.)
 - Uma faixa apagada e baixada de novo num aparelho volta com os ajustes e as
-  playlists que o outro guardou.
+  playlists que o outro guardou; o que se ouviu ou ajustou depois de baixar
+  também vale. A exceção são título e autor, que ficam os do outro aparelho: os
+  do registro novo não se distinguem dos que vieram da origem.
 - Excluir uma **faixa** não propaga: apaga só naquele aparelho, e ela volta como
   entrada sem áudio. Assim, liberar espaço no celular nunca apaga nada no PC.
 - Uma entrada sem áudio cujo par foi excluído também sai: não há arquivo em lugar

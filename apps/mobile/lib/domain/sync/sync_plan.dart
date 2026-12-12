@@ -90,11 +90,17 @@ final class _SyncHistory {
   final Set<String> redownloadedOnPhone;
   final Set<String> redownloadedOnPc;
 
-  /// Com o que comparar os dois lados de uma faixa.
-  SyncTrack? previousOf(SyncTrack? recorded, SyncTrack pc) {
-    if (redownloadedOnPhone.contains(pc.id)) return null;
-    // Partindo do registro novo do PC, o que o celular tem conta como mudança.
-    return redownloadedOnPc.contains(pc.id) ? pc : recorded;
+  SyncTrack merge(SyncTrack? recorded, SyncTrack phone, SyncTrack pc) {
+    final onPhone = redownloadedOnPhone.contains(pc.id);
+    final onPc = redownloadedOnPc.contains(pc.id);
+    // Sem base, valem as regras entre os dois registros: nada que se fez
+    // depois de baixar de novo (ouvir, cortar, categorizar) se perde.
+    final merged = mergeSyncTrack(onPhone || onPc ? null : recorded, phone, pc);
+    // Título e autor do registro novo são os da origem; o PC vence sem base,
+    // então os do celular são repostos quando o novo é o dele.
+    return onPc
+        ? merged.copyWith(title: phone.title, author: phone.author)
+        : merged;
   }
 }
 
@@ -135,8 +141,7 @@ List<SyncTrack> _planTracks(
   for (final id in {...onPc.keys, ...onPhone.keys}) {
     switch ((onPhone[id], onPc[id])) {
       case (final SyncTrack mine, final SyncTrack other):
-        final previous = history.previousOf(before[id], other);
-        final merged = mergeSyncTrack(previous, mine, other);
+        final merged = history.merge(before[id], mine, other);
         if (merged.editable != mine.editable) {
           ours.updatedTracks.add(applyMergedTrack(mine, merged));
         }

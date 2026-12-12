@@ -35,12 +35,20 @@ SyncTrack mergeSyncTrack(SyncTrack? base, SyncTrack phone, SyncTrack pc) {
     category: category.$1,
     isCategoryManual: category.$2,
     padding: padding,
-    // Na posição vale quem ouviu por último.
+    // Na posição vale quem ouviu por último; sem base nem datas que desempatem,
+    // um progresso vale sobre o começo.
     lastPositionSeconds: pick(
       (track) => track.lastPositionSeconds,
-      conflict: () => phonePlayed > pcPlayed
-          ? phone.lastPositionSeconds
-          : pc.lastPositionSeconds,
+      conflict: () {
+        final isPhoneNewer = phonePlayed > pcPlayed;
+        final isOnlyPhoneStarted =
+            base == null &&
+            phonePlayed == pcPlayed &&
+            pc.lastPositionSeconds == 0;
+        return isPhoneNewer || isOnlyPhoneStarted
+            ? phone.lastPositionSeconds
+            : pc.lastPositionSeconds;
+      },
     ),
     lastPlayedAtEpochMs: phonePlayed > pcPlayed
         ? phone.lastPlayedAtEpochMs
