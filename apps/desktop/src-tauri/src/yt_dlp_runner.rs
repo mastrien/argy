@@ -1,10 +1,14 @@
 //! Execução do yt-dlp: IPv4 forçado, com volta ao padrão quando não há rota.
 
 use std::path::Path;
+use std::sync::RwLock;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::quiet_command::quiet_command;
 use crate::yt_dlp_diagnostics::{is_unreachable_network_failure, summarize_yt_dlp_failure};
+
+/// Cada execução lê; a atualização só troca o binário com escrita exclusiva.
+pub static YT_DLP_IN_USE: RwLock<()> = RwLock::new(());
 
 // Numa rede com IPv6 que não responde, o yt-dlp espera um endereço por vez.
 const FORCE_IPV4: &str = "--force-ipv4";
@@ -51,6 +55,10 @@ pub fn run_yt_dlp_with_fallback(
 }
 
 pub fn run_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
+    // Uma trava envenenada não impede rodar: ela não protege dado nenhum.
+    let _running = YT_DLP_IN_USE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     run_yt_dlp_with_fallback(label, args, &|attempt_args| {
         let output = quiet_command(bin)
             .args(attempt_args)

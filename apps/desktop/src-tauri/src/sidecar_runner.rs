@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use std::sync::OnceLock;
+
 use crate::error::{ArgyError, ArgyResult};
 use crate::ffmpeg_args_builder::{
     build_ffmpeg_audio_conversion_args, build_ffmpeg_frame_cover_args, build_ffprobe_inspect_args,
@@ -56,7 +58,14 @@ pub trait MediaToolsDriver: Send + Sync {
 
 pub struct SidecarCommandDriver;
 
-fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
+/// Cópia do yt-dlp mantida pelo próprio app; tem prioridade sobre a embutida.
+pub static MANAGED_YT_DLP: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn resolve_executable(tool_name: &str) -> ArgyResult<PathBuf> {
+    let managed = MANAGED_YT_DLP.get().filter(|_| tool_name == "yt-dlp");
+    if let Some(path) = managed.filter(|path| path.metadata().is_ok_and(|m| m.len() > 1024)) {
+        return Ok(path.clone());
+    }
     let exe_suffix = if cfg!(windows) { ".exe" } else { "" };
     if let Ok(current_exe) = std::env::current_exe() {
         if let Some(dir) = current_exe.parent() {
