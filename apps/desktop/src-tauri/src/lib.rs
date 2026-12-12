@@ -137,8 +137,12 @@ pub fn run() -> Result<(), tauri::Error> {
                     .map_err(|err| std::io::Error::other(err.to_string()))?,
                 yt_dlp_release::LATEST_RELEASE_URL,
                 managed_yt_dlp,
-                Box::new(|| sidecar_runner::resolve_executable("yt-dlp").ok()),
-                Box::new(download_source_stage::now_epoch_ms),
+                yt_dlp_update::UpdaterHost {
+                    current_binary: Box::new(|| sidecar_runner::resolve_executable("yt-dlp").ok()),
+                    clock: Box::new(download_source_stage::now_epoch_ms),
+                    can_run: Box::new(yt_dlp_update::runs_on_this_machine),
+                    in_use: &yt_dlp_runner::YT_DLP_IN_USE,
+                },
             ));
             app.manage(Arc::clone(&updater));
             // Em segundo plano: a abertura do app não espera a rede.

@@ -95,6 +95,8 @@ async fn copy_response(
         }
         file.write_all(&chunk).await?;
     }
+    // O arquivo pode virar executável: precisa estar inteiro no disco.
     file.flush().await?;
+    file.sync_all().await?;
     Ok(())
 }

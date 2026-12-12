@@ -1,11 +1,12 @@
 //! Execução do yt-dlp: IPv4 forçado, com volta ao padrão quando não há rota.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::quiet_command::quiet_command;
 use crate::yt_dlp_diagnostics::{is_unreachable_network_failure, summarize_yt_dlp_failure};
+use crate::yt_dlp_update::LAST_CHECK_FILE;
 
 /// Cada execução lê; a atualização só troca o binário com escrita exclusiva.
 pub static YT_DLP_IN_USE: RwLock<()> = RwLock::new(());
@@ -35,10 +36,15 @@ fn failure(label: &str, stderr: &str, mut earlier: Vec<String>) -> ArgyError {
 }
 
 pub fn run_yt_dlp_with_fallback(
+    in_use: &RwLock<()>,
     label: &str,
     args: &[String],
     attempt: &YtDlpAttempt<'_>,
 ) -> ArgyResult<String> {
+    // Uma trava envenenada não impede rodar: ela não protege dado nenhum.
+    let _running = in_use
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let stderr = match attempt(&arguments(&[FORCE_IPV4], args))? {
         Ok(stdout) => return Ok(stdout),
         Err(stderr) => stderr,
@@ -55,11 +61,7 @@ pub fn run_yt_dlp_with_fallback(
 }
 
 pub fn run_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String> {
-    // Uma trava envenenada não impede rodar: ela não protege dado nenhum.
-    let _running = YT_DLP_IN_USE
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    run_yt_dlp_with_fallback(label, args, &|attempt_args| {
+    run_yt_dlp_with_fallback(&YT_DLP_IN_USE, label, args, &|attempt_args| {
         let output = quiet_command(bin)
             .args(attempt_args)
             .output()
@@ -74,6 +76,25 @@ pub fn run_yt_dlp(bin: &Path, args: &[String], label: &str) -> ArgyResult<String
     })
 }
 
+/// A cópia atualizada que não abre (corrompida, bloqueada) é descartada e a
+/// embutida assume, sem esperar a próxima checagem.
+pub fn run_or_discard_managed<T>(
+    binary: &Path,
+    managed: Option<&Path>,
+    run: &dyn Fn(&Path) -> ArgyResult<T>,
+    bundled: &dyn Fn() -> ArgyResult<PathBuf>,
+) -> ArgyResult<T> {
+    match run(binary) {
+        Err(ArgyError::SidecarUnavailable(reason)) if managed == Some(binary) => {
+            eprintln!("yt-dlp atualizado descartado: {reason}");
+            let _ = std::fs::remove_file(binary);
+            let _ = std::fs::remove_file(binary.with_file_name(LAST_CHECK_FILE));
+            run(&bundled()?)
+        }
+        outcome => outcome,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -84,7 +105,9 @@ mod tests {
     fn run(outcomes: Vec<Result<&str, &str>>) -> (Result<String, ArgyError>, Vec<Vec<String>>) {
         let calls = RefCell::new(Vec::new());
         let pending = RefCell::new(outcomes.into_iter());
-        let result = run_yt_dlp_with_fallback("yt-dlp", &["URL".to_string()], &|args| {
+        let in_use = std::sync::RwLock::new(());
+        let result = run_yt_dlp_with_fallback(&in_use, "yt-dlp", &["URL".to_string()], &|args| {
+            assert!(in_use.try_write().is_err(), "a troca precisa esperar");
             calls.borrow_mut().push(args.to_vec());
             let next = pending.borrow_mut().next().expect("chamada esperada");
             Ok(next.map(String::from).map_err(String::from))
@@ -134,5 +157,30 @@ mod tests {
         assert_eq!(message, "yt-dlp falhou: ERROR: outra coisa");
         assert_eq!(diagnostics[0], "Com --force-ipv4: ERROR: No route to host");
         assert_eq!(diagnostics.len(), 3);
+    }
+
+    #[test]
+    fn discards_a_managed_copy_that_cannot_start_and_uses_the_bundled_one() {
+        let folder = std::env::temp_dir().join("argy_ytdlp_broken");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let managed = folder.join("yt-dlp.exe");
+        std::fs::write(&managed, vec![0u8; 4096]).expect("broken");
+        std::fs::write(folder.join("yt-dlp.last-check"), "1").expect("check");
+        let run = |binary: &std::path::Path| {
+            if binary == managed {
+                Err(ArgyError::SidecarUnavailable("os error 193".into()))
+            } else {
+                Ok("embutido")
+            }
+        };
+        let bundled = || Ok(folder.join("bundled"));
+
+        let outcome = super::run_or_discard_managed(&managed, Some(&managed), &run, &bundled);
+
+        assert_eq!(outcome.expect("fallback"), "embutido");
+        assert!(!managed.exists() && !folder.join("yt-dlp.last-check").exists());
+        let other = super::run_or_discard_managed(&managed, None, &run, &bundled);
+        assert!(other.is_err(), "só a cópia do app é descartada");
+        let _ = std::fs::remove_dir_all(folder);
     }
 }

@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -8,16 +8,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::yt_dlp_release::{
-    find_sha256_checksum, release_asset_name, sha256_of_file, LATEST_RELEASE_URL,
+    download_limited, find_sha256_checksum, release_asset_name, sha256_of_file, LATEST_RELEASE_URL,
 };
-use crate::yt_dlp_runner::YT_DLP_IN_USE;
-use crate::yt_dlp_update::{managed_yt_dlp_path, release_client, YtDlpUpdater};
+use crate::yt_dlp_update::{
+    managed_yt_dlp_path, refresh_before_download, release_client, UpdaterHost, YtDlpUpdater,
+};
 
 const NEW_BINARY: &[u8] = b"novo yt-dlp";
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-
-// A trava de execução é global: os testes que a usam rodam um por vez.
-static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn digest(content: &[u8]) -> String {
     Sha256::digest(content)
@@ -66,6 +64,7 @@ async fn serve(checksums: Vec<u8>, binary: Vec<u8>) -> (String, Arc<Mutex<Vec<St
 struct Fixture {
     root: PathBuf,
     now: Arc<AtomicI64>,
+    in_use: &'static RwLock<()>,
 }
 
 impl Fixture {
@@ -77,6 +76,8 @@ impl Fixture {
         Self {
             root,
             now: Arc::new(AtomicI64::new(10 * DAY_MS)),
+            // Uma trava por teste: eles rodam em paralelo.
+            in_use: Box::leak(Box::default()),
         }
     }
 
@@ -85,6 +86,10 @@ impl Fixture {
     }
 
     fn updater(&self, base_url: &str) -> Arc<YtDlpUpdater> {
+        self.updater_that(base_url, |_| true)
+    }
+
+    fn updater_that(&self, base_url: &str, can_run: fn(&Path) -> bool) -> Arc<YtDlpUpdater> {
         let (managed, bundled) = (self.managed(), self.root.join("bundled"));
         let now = Arc::clone(&self.now);
         let current = move || {
@@ -98,8 +103,12 @@ impl Fixture {
             reqwest::Client::new(),
             base_url,
             self.managed(),
-            Box::new(current),
-            Box::new(move || now.load(Ordering::SeqCst)),
+            UpdaterHost {
+                current_binary: Box::new(current),
+                clock: Box::new(move || now.load(Ordering::SeqCst)),
+                can_run: Box::new(can_run),
+                in_use: self.in_use,
+            },
         ))
     }
 
@@ -142,7 +151,6 @@ fn reads_the_checksum_of_the_right_asset() {
 
 #[tokio::test]
 async fn installs_a_verified_release_and_checks_again_only_after_a_day() {
-    let _serial = SERIAL.lock().await;
     let fx = Fixture::new("install");
     let (url, requests) = serve(sums(NEW_BINARY), NEW_BINARY.to_vec()).await;
     let updater = fx.updater(&url);
@@ -170,7 +178,6 @@ async fn installs_a_verified_release_and_checks_again_only_after_a_day() {
 
 #[tokio::test]
 async fn rejects_a_binary_that_does_not_match_and_waits_before_retrying() {
-    let _serial = SERIAL.lock().await;
     let fx = Fixture::new("mismatch");
     let (url, requests) = serve(sums(NEW_BINARY), b"adulterado".to_vec()).await;
     let updater = fx.updater(&url);
@@ -187,12 +194,11 @@ async fn rejects_a_binary_that_does_not_match_and_waits_before_retrying() {
 #[allow(clippy::await_holding_lock)]
 #[tokio::test]
 async fn never_swaps_while_a_yt_dlp_is_running() {
-    let _serial = SERIAL.lock().await;
     let fx = Fixture::new("in_use");
     let (url, requests) = serve(sums(NEW_BINARY), NEW_BINARY.to_vec()).await;
     let updater = fx.updater(&url);
 
-    let running = YT_DLP_IN_USE.read().expect("lock");
+    let running = fx.in_use.read().expect("lock");
     updater.update_if_due().await.expect("staged");
     assert!(!fx.managed().exists());
     drop(running);
@@ -204,7 +210,6 @@ async fn never_swaps_while_a_yt_dlp_is_running() {
 
 #[tokio::test]
 async fn a_slow_release_does_not_hold_the_download() {
-    let _serial = SERIAL.lock().await;
     let fx = Fixture::new("slow");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let url = format!("http://{}", listener.local_addr().expect("address"));
@@ -226,4 +231,72 @@ async fn the_release_client_refuses_plain_http() {
 
     assert!(response.is_err());
     assert!(requests.lock().expect("requests").is_empty());
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn a_staged_file_changed_on_disk_is_never_installed() {
+    let fx = Fixture::new("tampered");
+    let (url, requests) = serve(sums(NEW_BINARY), NEW_BINARY.to_vec()).await;
+    let updater = fx.updater(&url);
+    let running = fx.in_use.read().expect("lock");
+    updater.update_if_due().await.expect("staged");
+    let staged = std::fs::read_dir(fx.root.join("tools"))
+        .expect("tools")
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.to_string_lossy().ends_with(".update"))
+        .expect("staged file");
+    std::fs::write(&staged, "parcial").expect("tamper");
+    drop(running);
+
+    assert!(updater.update_if_due().await.is_err());
+
+    assert!(!fx.managed().exists() && !staged.exists());
+    assert_eq!(count(&requests, "binary"), 1);
+}
+
+#[tokio::test]
+async fn a_binary_that_does_not_start_is_not_installed() {
+    let fx = Fixture::new("blocked");
+    let (url, _) = serve(sums(NEW_BINARY), NEW_BINARY.to_vec()).await;
+
+    let outcome = fx.updater_that(&url, |_| false).update_if_due().await;
+
+    assert!(outcome.is_err());
+    assert!(!fx.managed().exists());
+    assert_eq!(fx.leftovers(), 0);
+}
+
+#[tokio::test]
+async fn a_download_over_the_limit_or_cut_short_leaves_no_file() {
+    let fx = Fixture::new("limit");
+    let (url, _) = serve(sums(NEW_BINARY), vec![7u8; 4096]).await;
+    let target = fx.root.join("out.bin");
+    let client = reqwest::Client::new();
+    let asset = format!("{url}/{}", release_asset_name());
+
+    let too_big = download_limited(&client, &asset, &target, 100).await;
+
+    assert!(too_big.is_err());
+    assert!(!target.exists());
+    let fits = download_limited(&client, &asset, &target, 4096).await;
+    assert!(fits.is_ok() && target.exists());
+}
+
+#[tokio::test]
+async fn only_youtube_downloads_wait_for_the_update() {
+    let fx = Fixture::new("providers");
+    let (url, requests) = serve(sums(NEW_BINARY), NEW_BINARY.to_vec()).await;
+    let updater = fx.updater(&url);
+
+    refresh_before_download(&updater, "https://drive.google.com/file/d/a/view")
+        .await
+        .expect("drive");
+    assert_eq!(count(&requests, "sums"), 0);
+    refresh_before_download(&updater, "https://youtu.be/a")
+        .await
+        .expect("youtube");
+    assert_eq!(count(&requests, "sums"), 1);
+    assert!(refresh_before_download(&updater, "nada").await.is_err());
 }
