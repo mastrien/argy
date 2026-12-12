@@ -135,7 +135,7 @@ fn removes_a_copy_and_moves_its_playlist_places_to_the_kept_one() {
         }
     }
 
-    let freed = remove_duplicate_media(&fx.db, "keep", "copy").expect("remove");
+    let freed = remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).expect("remove");
 
     assert_eq!(freed, 4);
     assert_eq!(fx.ids(), ["keep"]);
@@ -157,27 +157,122 @@ fn refuses_to_delete_when_the_tracks_differ_or_the_kept_file_is_gone() {
     fx.hash("keep");
     fx.hash("copy");
 
-    assert!(
-        remove_duplicate_media(&fx.db, "keep", "other").is_err(),
-        "sem hash"
-    );
     fx.hash("other");
     assert!(
-        remove_duplicate_media(&fx.db, "keep", "other").is_err(),
+        remove_duplicate_media(&fx.db, "keep", "other", &content_hash).is_err(),
         "áudio diferente"
     );
     assert!(
-        remove_duplicate_media(&fx.db, "keep", "keep").is_err(),
+        remove_duplicate_media(&fx.db, "keep", "keep", &content_hash).is_err(),
         "a própria"
     );
     std::fs::remove_file(kept).expect("remove kept");
     assert!(
-        remove_duplicate_media(&fx.db, "keep", "copy").is_err(),
+        remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).is_err(),
         "mantida sumiu"
     );
 
     assert!(copy.exists());
     assert_eq!(fx.ids().len(), 3);
+}
+
+#[test]
+fn rereads_the_files_before_deleting_anything() {
+    let fx = Fixture::new("stale");
+    let kept = fx.add("keep", "beat");
+    let copy = fx.add("copy", "beat");
+    fx.hash("keep");
+    fx.hash("copy");
+    // Outro programa alterou o arquivo que seria mantido.
+    std::fs::write(&kept, "cut!").expect("overwrite");
+
+    let result = remove_duplicate_media(&fx.db, "keep", "copy", &content_hash);
+
+    assert!(result.is_err());
+    assert!(copy.exists(), "a única cópia íntegra fica");
+    assert_eq!(
+        fx.db.get_audio_hash("keep").expect("hash").as_deref(),
+        Some("cut!")
+    );
+    let found = find_duplicate_media(&fx.db, "beat", AudioOutputFormat::Mp3, 180, &content_hash)
+        .expect("find")
+        .map(|item| item.id);
+    assert_eq!(
+        found.as_deref(),
+        Some("copy"),
+        "a alterada não vale como existente"
+    );
+}
+
+#[test]
+fn keeps_a_cover_the_kept_copy_did_not_have_and_a_shared_one() {
+    let fx = Fixture::new("covers");
+    fx.add("keep", "beat");
+    fx.add("copy", "beat");
+    fx.db
+        .with_connection(|conn| {
+            conn.execute(
+                "UPDATE media_items SET cover_art_path = NULL WHERE id = 'keep'",
+                [],
+            )?;
+            Ok(())
+        })
+        .expect("no cover");
+
+    remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).expect("remove");
+
+    let cover = fx.db.get_media_item("keep").expect("kept").cover_art_path;
+    assert!(cover.is_some_and(|path| Path::new(&path).exists()));
+}
+
+#[tokio::test]
+async fn a_download_that_cannot_be_hashed_leaves_no_files() {
+    let fx = Fixture::new("hash_fails");
+    let driver: Arc<dyn MediaToolsDriver> = Arc::new(FakeToolsDriver {
+        fail_convert: false,
+    });
+    let request = EnqueueDownloadRequest {
+        url: "https://youtu.be/one".into(),
+        audio_format: None,
+        bitrate_kbps: None,
+        manual_category: None,
+    };
+    // Uma faixa antiga sem hash cuja leitura quebra o banco no meio.
+    fx.db
+        .with_connection(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER block_hash BEFORE UPDATE OF audio_hash ON media_items
+                 BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+            )?;
+            Ok(())
+        })
+        .expect("trigger");
+    fx.add("legacy", "Temp");
+    let queued = enqueue_download_jobs(&fx.db, &driver, &request)
+        .await
+        .expect("enqueue");
+    let id = queued[0].0.id.clone();
+    process_download_job(
+        Arc::clone(&fx.db),
+        driver,
+        reqwest::Client::new(),
+        fx.root.join("staging"),
+        fx.root.join("covers"),
+        queued[0].0.clone(),
+        None,
+    )
+    .await;
+
+    let job = fx.db.get_download_job(&id).expect("job");
+    assert_eq!(fx.ids(), ["legacy"]);
+    for folder in ["out", "covers"] {
+        let files = std::fs::read_dir(fx.root.join(folder)).map_or(0, |dir| dir.count());
+        assert_eq!(
+            files,
+            usize::from(job.stage == DownloadJobStage::Completed),
+            "{folder}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -216,6 +311,11 @@ async fn a_download_of_known_audio_points_to_the_existing_track() {
     assert_eq!(second.stage, DownloadJobStage::Completed);
     assert_eq!(second.result_media_id, first.result_media_id);
     assert!(second.status_message.contains("já existia"));
+    let kept = first.result_media_id.as_deref().expect("media");
+    assert!(
+        fx.db.get_audio_hash(kept).expect("hash").is_some(),
+        "hash gravado no download"
+    );
     assert_eq!(fx.ids().len(), 1);
     for folder in ["out", "covers"] {
         let files = std::fs::read_dir(fx.root.join(folder)).map_or(0, |dir| dir.count());

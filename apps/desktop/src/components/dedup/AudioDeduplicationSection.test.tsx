@@ -78,4 +78,21 @@ describe("AudioDeduplicationSection", () => {
     click("Verificar duplicatas");
     expect(await screen.findByText("ffmpeg indisponível")).toBeInTheDocument();
   });
+
+  it("only undoes the confirmation on cancel, and stops removing when asked", async () => {
+    const { remove } = renderSection();
+    remove.mockImplementation(() => new Promise((done) => setTimeout(() => done(1), 10)));
+
+    click("Verificar duplicatas");
+    await screen.findByText(/1 cópias a remover/);
+    click("Remover duplicatas (1)");
+    click("Cancelar");
+    expect(screen.getByRole("button", { name: "Remover duplicatas (1)" })).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+
+    click("Remover duplicatas (1)");
+    click("Confirmar remoção");
+    click("Cancelar");
+    expect(await screen.findByText(/^1 cópias removidas/)).toBeInTheDocument();
+  });
 });

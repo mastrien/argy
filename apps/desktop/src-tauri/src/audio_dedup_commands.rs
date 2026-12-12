@@ -15,20 +15,26 @@ pub async fn resolve_library_audio_hash(
     media_id: String,
 ) -> ArgyResult<Option<HashedAudio>> {
     let db = Arc::clone(&db);
-    tokio::task::spawn_blocking(move || {
-        resolve_media_hash(&db, &media_id, &|path: &Path| {
-            SidecarCommandDriver.compute_audio_stream_hash(path)
-        })
-    })
-    .await
-    .map_err(|err| ArgyError::Internal(format!("Falha ao ler o áudio: {err}")))?
+    tokio::task::spawn_blocking(move || resolve_media_hash(&db, &media_id, &hash_with_sidecar))
+        .await
+        .map_err(|err| ArgyError::Internal(format!("Falha ao ler o áudio: {err}")))?
 }
 
+// Relê os dois arquivos antes de apagar, por isso também é assíncrono.
 #[tauri::command]
-pub fn remove_duplicate_library_item(
+pub async fn remove_duplicate_library_item(
     db: State<'_, Arc<LibraryDatabase>>,
     kept_id: String,
     duplicate_id: String,
 ) -> ArgyResult<u64> {
-    remove_duplicate_media(&db, &kept_id, &duplicate_id)
+    let db = Arc::clone(&db);
+    tokio::task::spawn_blocking(move || {
+        remove_duplicate_media(&db, &kept_id, &duplicate_id, &hash_with_sidecar)
+    })
+    .await
+    .map_err(|err| ArgyError::Internal(format!("Falha ao remover a cópia: {err}")))?
+}
+
+fn hash_with_sidecar(path: &Path) -> ArgyResult<String> {
+    SidecarCommandDriver.compute_audio_stream_hash(path)
 }

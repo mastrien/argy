@@ -106,7 +106,11 @@ function ReviewStep({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <SmoothButton onClick={onClose} size="sm" variant="ghost">
+        <SmoothButton
+          onClick={() => (isConfirming ? setIsConfirming(false) : onClose())}
+          size="sm"
+          variant="ghost"
+        >
           {isConfirming || count > 0 ? "Cancelar" : "Fechar"}
         </SmoothButton>
         {count > 0 ? (

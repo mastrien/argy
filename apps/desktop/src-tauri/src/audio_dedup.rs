@@ -50,11 +50,28 @@ impl LibraryDatabase {
         })
     }
 
-    /// A cópia mantida herda o lugar da removida nas playlists, e a removida
-    /// sai da biblioteca, tudo ou nada.
+    /// A cópia mantida herda o lugar da removida nas playlists (e a capa, se
+    /// não tiver uma), e a removida sai da biblioteca, tudo ou nada.
     fn replace_media_item(&self, removed_id: &str, kept_id: &str) -> ArgyResult<()> {
         self.with_connection(|conn| {
             let transaction = conn.unchecked_transaction()?;
+            // Os arquivos foram lidos antes: a mantida ainda precisa existir.
+            let kept_exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM media_items WHERE id = ?1)",
+                params![kept_id],
+                |row| row.get(0),
+            )?;
+            if !kept_exists {
+                return Err(ArgyError::NotFound(
+                    "A faixa que seria mantida não existe mais.".to_string(),
+                ));
+            }
+            transaction.execute(
+                "UPDATE media_items SET cover_art_path =
+                     (SELECT cover_art_path FROM media_items WHERE id = ?2)
+                 WHERE id = ?1 AND cover_art_path IS NULL",
+                params![kept_id, removed_id],
+            )?;
             transaction.execute(
                 "UPDATE OR IGNORE playlist_tracks SET media_id = ?1 WHERE media_id = ?2",
                 params![kept_id, removed_id],
@@ -69,6 +86,23 @@ impl LibraryDatabase {
             Ok(())
         })
     }
+}
+
+/// Lê o arquivo de novo e atualiza o hash gravado: o arquivo pode ter sido
+/// alterado fora do app. `None` quando não dá para ler.
+fn reread_media_hash(
+    db: &LibraryDatabase,
+    item: &MediaItem,
+    hash_file: &HashFile<'_>,
+) -> ArgyResult<Option<String>> {
+    if file_size(&item.file_path) == 0 {
+        return Ok(None);
+    }
+    let Ok(audio_hash) = hash_file(Path::new(&item.file_path)) else {
+        return Ok(None);
+    };
+    db.set_audio_hash(&item.id, &audio_hash)?;
+    Ok(Some(audio_hash))
 }
 
 /// Hash e tamanho de uma faixa, calculando e gravando o que faltar. `None`
@@ -118,41 +152,43 @@ pub fn find_duplicate_media(
         if stored.as_deref() != Some(audio_hash) && !is_candidate {
             continue;
         }
-        let resolved = resolve_media_hash(db, &item.id, hash_file)?;
-        if resolved.is_some_and(|found| found.audio_hash == audio_hash) {
+        // Antes de descartar um download novo, a antiga é lida de verdade.
+        if reread_media_hash(db, &item, hash_file)?.as_deref() == Some(audio_hash) {
             return Ok(Some(item));
         }
     }
     Ok(None)
 }
 
-/// Remove uma cópia e devolve os bytes liberados. Só age quando as duas têm o
-/// mesmo hash e o arquivo que fica está no disco.
+/// Remove uma cópia e devolve os bytes liberados. Só age quando os dois
+/// arquivos, lidos agora, têm o mesmo áudio.
 pub fn remove_duplicate_media(
     db: &LibraryDatabase,
     kept_id: &str,
     duplicate_id: &str,
+    hash_file: &HashFile<'_>,
 ) -> ArgyResult<u64> {
     let kept = db.get_media_item(kept_id)?;
     let duplicate = db.get_media_item(duplicate_id)?;
-    let kept_hash = db.get_audio_hash(kept_id)?;
-    if kept_id == duplicate_id
-        || kept_hash.is_none()
-        || kept_hash != db.get_audio_hash(duplicate_id)?
-    {
+    if kept_id == duplicate_id {
         return Err(ArgyError::InvalidInput(
-            "As faixas não têm o mesmo áudio.".to_string(),
+            "Uma faixa não é cópia de si mesma.".to_string(),
         ));
     }
-    if file_size(&kept.file_path) == 0 {
+    let Some(kept_hash) = reread_media_hash(db, &kept, hash_file)? else {
         return Err(ArgyError::NotFound(format!(
-            "O arquivo de \"{}\", que seria mantido, não está no disco.",
+            "Não foi possível ler o arquivo de \"{}\", que seria mantido.",
             kept.title
         )));
+    };
+    if reread_media_hash(db, &duplicate, hash_file)? != Some(kept_hash) {
+        return Err(ArgyError::InvalidInput(
+            "Os arquivos não têm mais o mesmo áudio. Verifique de novo.".to_string(),
+        ));
     }
     db.replace_media_item(duplicate_id, kept_id)?;
     if let Some(cover) = &duplicate.cover_art_path {
-        if kept.cover_art_path.as_ref() != Some(cover) {
+        if db.get_media_item(kept_id)?.cover_art_path.as_ref() != Some(cover) {
             let _ = std::fs::remove_file(cover);
         }
     }
