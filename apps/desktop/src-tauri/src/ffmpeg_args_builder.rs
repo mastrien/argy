@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::error::{ArgyError, ArgyResult};
 use crate::media_domain::AudioOutputFormat;
 
 #[derive(Debug, Clone)]
@@ -78,6 +79,25 @@ pub fn build_ffmpeg_frame_cover_args(
     ]
 }
 
+/// `-c copy` no primeiro stream de áudio: o container não entra no hash.
+pub fn build_ffmpeg_audio_hash_args(audio_path: &std::path::Path) -> Vec<String> {
+    let input = audio_path.to_string_lossy().into_owned();
+    [
+        "-v", "error", "-i", &input, "-map", "0:a:0", "-c", "copy", "-f", "hash", "-",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+pub fn parse_audio_hash_output(output: &str) -> ArgyResult<String> {
+    output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("SHA256="))
+        .filter(|hash| hash.len() == 64 && hash.chars().all(|ch| ch.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| ArgyError::Internal("O ffmpeg não retornou o hash do áudio.".to_string()))
+}
+
 pub fn build_ffmpeg_audio_conversion_args(spec: &AudioConversionSpec) -> Vec<String> {
     let mut args = vec![
         "-y".to_string(),
@@ -144,6 +164,19 @@ mod tests {
         AudioConversionSpec,
     };
     use crate::media_domain::AudioOutputFormat;
+
+    #[test]
+    fn hashes_only_the_audio_stream_and_reads_the_digest() {
+        let args = super::build_ffmpeg_audio_hash_args(&PathBuf::from("a.mp3"));
+        assert!(args
+            .windows(4)
+            .any(|w| w == ["-map", "0:a:0", "-c", "copy"]));
+        let digest = "AB".repeat(32);
+        let parsed = super::parse_audio_hash_output(&format!("SHA256={digest}\n"));
+        assert_eq!(parsed.expect("digest"), digest.to_lowercase());
+        assert!(super::parse_audio_hash_output("SHA256=123").is_err());
+        assert!(super::parse_audio_hash_output("").is_err());
+    }
 
     #[test]
     fn passes_ffmpeg_location_to_yt_dlp_when_provided() {
