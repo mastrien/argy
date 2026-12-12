@@ -32,6 +32,16 @@ export const ChoosingImport: Story = {
     state: { phase: "choosingImport", path: "p.zip", tracks: SAMPLE_PACKAGE_TRACKS },
   },
 };
+export const Reading: Story = { args: { state: { phase: "reading" } } };
+export const ImportCancelled: Story = {
+  args: {
+    state: {
+      phase: "done",
+      summary: "Importação cancelada: nada foi adicionado.",
+      notes: [],
+    },
+  },
+};
 export const Working: Story = {
   args: { state: { phase: "working", label: "Importando", done: 1, total: 4 } },
 };
@@ -39,7 +49,7 @@ export const Done: Story = {
   args: {
     state: {
       phase: "done",
-      summary: "1 faixas importadas.",
+      summary: "1 faixa importada.",
       notes: ['Night Drive: já existe como "Night Drive"'],
     },
   },

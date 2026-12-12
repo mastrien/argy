@@ -1,12 +1,17 @@
 //! Seletores de arquivo do sistema para os pacotes de música.
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 
 use crate::error::{ArgyError, ArgyResult};
 
 fn package_dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
-    app.dialog().file().add_filter("Pacote do Argy", &["zip"])
+    let dialog = app.dialog().file().add_filter("Pacote do Argy", &["zip"]);
+    // Com janela pai o seletor fica à frente e bloqueia a janela do app.
+    match app.get_webview_window("main") {
+        Some(window) => dialog.set_parent(&window),
+        None => dialog,
+    }
 }
 
 /// `None` quando o usuário fecha o seletor.

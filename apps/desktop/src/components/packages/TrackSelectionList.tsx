@@ -5,6 +5,8 @@ export interface SelectableTrack {
   id: string;
   title: string;
   detail: string;
+  /** Padrão: marcada. */
+  initiallySelected?: boolean;
 }
 
 export interface TrackSelectionListProps {
@@ -21,7 +23,8 @@ export function TrackSelectionList({
   onCancel,
 }: TrackSelectionListProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(tracks.map((track) => track.id)),
+    () =>
+      new Set(tracks.filter((track) => track.initiallySelected !== false).map((t) => t.id)),
   );
   const isAllSelected = tracks.length > 0 && selected.size === tracks.length;
 

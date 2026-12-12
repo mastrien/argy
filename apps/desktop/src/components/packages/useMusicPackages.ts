@@ -7,6 +7,7 @@ import type { MusicPackagePort } from "@/services/musicPackagePort";
 export type PackageState =
   | { phase: "idle"; errorMessage?: string }
   | { phase: "choosingExport" }
+  | { phase: "reading" }
   | { phase: "choosingImport"; path: string; tracks: readonly PackageTrackPreview[] }
   | { phase: "working"; label: string; done: number; total: number }
   | { phase: "done"; summary: string; notes: readonly string[] };
@@ -18,6 +19,13 @@ export interface UseMusicPackagesOptions {
   initialState?: PackageState;
 }
 
+export type MusicPackagesController = ReturnType<typeof useMusicPackages>;
+
+function describeTrackCount(count: number): string {
+  return count === 1 ? "1 faixa" : `${count} faixas`;
+}
+
+/** Vive no shell: trocar de seção não interrompe nem desfaz a operação. */
 export function useMusicPackages({
   port,
   items,
@@ -70,8 +78,14 @@ export function useMusicPackages({
           missing.push(`${title}: arquivo de áudio não encontrado`);
         }
       }
+      // Cancelado durante a última faixa: o arquivo escolhido fica como estava.
+      if (isCancelledRef.current) {
+        await port.abortExport();
+        return setState({ phase: "idle" });
+      }
       const count = await port.finishExport();
-      setState({ phase: "done", summary: `${count} faixas em ${target}`, notes: missing });
+      const summary = `${describeTrackCount(count)} em ${target}`;
+      setState({ phase: "done", summary, notes: missing });
     } catch (error) {
       await port.abortExport();
       throw error;
@@ -81,6 +95,7 @@ export function useMusicPackages({
   async function chooseImport() {
     const path = await port.pickPackage();
     if (path) {
+      setState({ phase: "reading" });
       const tracks = await port.inspectPackage(path);
       setState({ phase: "choosingImport", path, tracks });
     }
@@ -120,7 +135,7 @@ export function useMusicPackages({
     }
     const summary = wasCancelled
       ? "Importação cancelada: nada foi adicionado."
-      : `${imported.length} faixas importadas.`;
+      : `${describeTrackCount(imported.length)} ${imported.length === 1 ? "importada" : "importadas"}.`;
     setState({ phase: "done", summary, notes: wasCancelled ? [] : notes });
   }
 
@@ -139,6 +154,10 @@ export function useMusicPackages({
     },
     cancel: () => {
       isCancelledRef.current = true;
+      // A faixa em andamento ainda termina: a tela diz que o pedido valeu.
+      setState((current) =>
+        current.phase === "working" ? { ...current, label: "Cancelando" } : current,
+      );
     },
     close: () => setState({ phase: "idle" }),
   };

@@ -1,20 +1,13 @@
 import type { LibraryMediaItem } from "@/domain/mediaCategorization";
-import type { MusicPackagePort } from "@/services/musicPackagePort";
 import { MusicPackagesView } from "./MusicPackagesView";
-import { useMusicPackages } from "./useMusicPackages";
+import type { MusicPackagesController } from "./useMusicPackages";
 
 export interface MusicPackagesSectionProps {
-  port: MusicPackagePort;
+  packages: MusicPackagesController;
   items: readonly LibraryMediaItem[];
-  onLibraryChanged: () => void;
 }
 
-export function MusicPackagesSection({
-  port,
-  items,
-  onLibraryChanged,
-}: MusicPackagesSectionProps) {
-  const packages = useMusicPackages({ port, items, onLibraryChanged });
+export function MusicPackagesSection({ packages, items }: MusicPackagesSectionProps) {
   return (
     <MusicPackagesView
       items={items}

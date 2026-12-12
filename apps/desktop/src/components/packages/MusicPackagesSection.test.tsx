@@ -1,19 +1,30 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryMusicPackageAdapter } from "@/adapters/musicPackageAdapters";
+import type { MusicPackagePort } from "@/services/musicPackagePort";
 import { buildPickerSampleTrack } from "@/components/library/pickerSampleTracks";
 import { defaultPackageName } from "@/domain/musicPackage";
 import { MusicPackagesSection } from "./MusicPackagesSection";
+import { useMusicPackages } from "./useMusicPackages";
 import { SAMPLE_PACKAGE_TRACKS } from "./samplePackageTracks";
 
 const ITEMS = [buildPickerSampleTrack("a", "Alfa"), buildPickerSampleTrack("b", "Beta")];
 
+function Harness({
+  port,
+  onLibraryChanged,
+}: {
+  port: MusicPackagePort;
+  onLibraryChanged: () => void;
+}) {
+  const packages = useMusicPackages({ port, items: ITEMS, onLibraryChanged });
+  return <MusicPackagesSection items={ITEMS} packages={packages} />;
+}
+
 function renderSection() {
   const port = new InMemoryMusicPackageAdapter(SAMPLE_PACKAGE_TRACKS);
   const onLibraryChanged = vi.fn();
-  render(
-    <MusicPackagesSection items={ITEMS} onLibraryChanged={onLibraryChanged} port={port} />,
-  );
+  render(<Harness onLibraryChanged={onLibraryChanged} port={port} />);
   return { port, onLibraryChanged };
 }
 
@@ -53,6 +64,8 @@ describe("MusicPackagesSection", () => {
 
     await click("Importar pacote");
     expect(screen.getByText(/parece já estar na biblioteca/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Night Drive/ })).not.toBeChecked();
+    await click("Selecionar tudo");
     await click("Importar (2)");
 
     expect(screen.getByRole("status")).toHaveTextContent("0 faixas importadas.");
@@ -72,8 +85,10 @@ describe("MusicPackagesSection", () => {
     );
 
     await click("Importar pacote");
+    await click("Selecionar tudo");
     await click("Importar (2)");
     await click("Cancelar");
+    expect(screen.getByText(/Cancelando/)).toBeInTheDocument();
     await act(async () => release());
 
     expect(port.discardedIds).toEqual(["media-t1"]);
@@ -113,5 +128,51 @@ describe("MusicPackagesSection", () => {
     });
     await click("Importar pacote");
     expect(screen.getByText("não é um pacote")).toBeInTheDocument();
+  });
+
+  it("does not write the file when cancelled during the last track", async () => {
+    const { port } = renderSection();
+    const finish = vi.spyOn(port, "finishExport");
+    const abort = vi.spyOn(port, "abortExport");
+    let release: () => void = () => undefined;
+    vi.spyOn(port, "addExportTrack")
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(true);
+          }),
+      );
+
+    await click("Exportar faixas");
+    await click("Exportar (2)");
+    await click("Cancelar");
+    await act(async () => release());
+
+    expect(finish).not.toHaveBeenCalled();
+    expect(abort).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens one picker at a time and shows that it is reading", async () => {
+    const { port } = renderSection();
+    let release: () => void = () => undefined;
+    const inspect = vi.spyOn(port, "inspectPackage").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve([]);
+        }),
+    );
+    const pick = vi.spyOn(port, "pickPackage");
+
+    const button = screen.getByRole("button", { name: "Importar pacote" });
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(screen.getByText("Lendo pacote...")).toBeInTheDocument();
+    await act(async () => release());
+
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(inspect).toHaveBeenCalledTimes(1);
   });
 });

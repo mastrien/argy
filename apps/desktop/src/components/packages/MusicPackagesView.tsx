@@ -41,6 +41,9 @@ function PackageStep(props: MusicPackagesViewProps) {
   if (state.phase === "idle") {
     return <IdleStep {...props} errorMessage={state.errorMessage} />;
   }
+  if (state.phase === "reading") {
+    return <SmoothProgressBar indeterminate label="Lendo pacote..." />;
+  }
   if (state.phase === "choosingExport") {
     return (
       <TrackSelectionList
@@ -66,6 +69,8 @@ function PackageStep(props: MusicPackagesViewProps) {
         tracks={state.tracks.map((track) => ({
           id: track.id,
           title: track.title,
+          // Importar de novo o que já parece estar lá duplicaria a faixa.
+          initiallySelected: !track.alreadyInLibrary,
           detail: `${track.author} • ${formatBytesCompact(track.audioBytes)}${
             track.alreadyInLibrary ? " • parece já estar na biblioteca" : ""
           }`,

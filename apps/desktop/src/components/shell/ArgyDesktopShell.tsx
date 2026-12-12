@@ -6,6 +6,7 @@ import { PlaylistsManagerView } from "@/components/library/PlaylistsManagerView"
 import { PlayerQueueDrawer } from "@/components/player/PlayerQueueDrawer";
 import { AudioDeduplicationSection } from "@/components/dedup/AudioDeduplicationSection";
 import { MusicPackagesSection } from "@/components/packages/MusicPackagesSection";
+import { useMusicPackages } from "@/components/packages/useMusicPackages";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
 import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
 import { createDefaultAudioDeduplicationPort } from "@/adapters/audioDeduplicationAdapters";
@@ -112,6 +113,12 @@ export function ArgyDesktopShell({
     libraryPort: port,
     interactionPort,
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
+  });
+  const musicPackages = useMusicPackages({
+    port: packagePort,
+    items: ctrl.libraryItems,
+    onLibraryChanged: () =>
+      void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar."),
   });
   const flushListening = useListeningTimeTracker({
     statsPort,
@@ -301,13 +308,7 @@ export function ArgyDesktopShell({
           ) : null}
 
           {ctrl.activeSection === "settings" ? (
-            <MusicPackagesSection
-              items={ctrl.libraryItems}
-              onLibraryChanged={() =>
-                void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.")
-              }
-              port={packagePort}
-            />
+            <MusicPackagesSection items={ctrl.libraryItems} packages={musicPackages} />
           ) : null}
 
           {ctrl.activeSection === "settings" ? (
