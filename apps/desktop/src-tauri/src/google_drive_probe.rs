@@ -1,11 +1,21 @@
-use std::path::Path;
+//! Baixa um vídeo público do Drive, validando antes de gravar e retomando de
+//! onde parou quando a rede cai.
 
-use futures_util::StreamExt;
+use std::path::Path;
+use std::time::Duration;
+
+use futures_util::{Stream, StreamExt};
+use reqwest::header::{CONTENT_DISPOSITION, CONTENT_RANGE, CONTENT_TYPE, RANGE};
+use reqwest::{Response, StatusCode};
 use tokio::io::AsyncWriteExt;
-use url::Url;
 
 use crate::download_domain::{has_video_container_signature, is_video_mime_type};
+use crate::drive_confirmation::extract_google_drive_confirmation_url;
 use crate::error::{ArgyError, ArgyResult};
+
+/// Avanço que zera a contagem de falhas seguidas.
+const MIN_RETRY_PROGRESS_BYTES: u64 = 1024 * 1024;
+const SIGNATURE_PROBE_BYTES: usize = 12;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoogleDriveFetchOutcome {
@@ -19,342 +29,321 @@ pub enum GoogleDriveFetchOutcome {
     },
 }
 
-fn extract_html_attr(tag: &str, attr: &str) -> Option<String> {
-    let lower = tag.to_ascii_lowercase();
-    for quote in ['"', '\''] {
-        let needle = format!("{attr}={quote}");
-        if let Some(start) = lower.find(&needle) {
-            let value_start = start + needle.len();
-            if let Some(end_rel) = tag[value_start..].find(quote) {
-                return Some(tag[value_start..value_start + end_rel].replace("&amp;", "&"));
-            }
-        }
-    }
-    None
+#[derive(Debug, Clone)]
+pub struct DriveRetryPolicy {
+    /// Esperas entre falhas seguidas; acabaram, o download desiste.
+    pub delays: Vec<Duration>,
+    /// Teto total, para uma rede que cai sempre não prender o job.
+    pub max_attempts: u32,
+    /// Sem bytes novos por este tempo, a conexão é dada como perdida.
+    pub stall_limit: Duration,
 }
 
-// Google Drive serves an HTML confirmation page for public files >100 MB instead of
-// streaming the file directly; parsing the form action + hidden inputs preserves UUID/confirm tokens.
-pub fn extract_google_drive_confirmation_url(
-    html: &str,
-    fallback_base_url: &str,
-) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let form_start = lower.find("<form")?;
-    let form_open_end = lower[form_start..].find('>')? + form_start;
-    let form_tag = &html[form_start..=form_open_end];
-    let action_raw = extract_html_attr(form_tag, "action")?;
-    let form_close = lower[form_open_end..]
-        .find("</form>")
-        .map(|rel| form_open_end + rel)
-        .unwrap_or(html.len());
-    let form_body = &html[form_open_end..form_close];
-
-    let mut target_url = Url::parse(&action_raw)
-        .or_else(|_| Url::parse(fallback_base_url).and_then(|base| base.join(&action_raw)))
-        .ok()?;
-
-    let mut cursor = 0;
-    while let Some(rel_idx) = form_body[cursor..].to_ascii_lowercase().find("<input") {
-        let tag_start = cursor + rel_idx;
-        let Some(tag_end_rel) = form_body[tag_start..].find('>') else {
-            break;
-        };
-        let input_tag = &form_body[tag_start..=tag_start + tag_end_rel];
-        if let (Some(name), Some(value)) = (
-            extract_html_attr(input_tag, "name"),
-            extract_html_attr(input_tag, "value"),
-        ) {
-            target_url.query_pairs_mut().append_pair(&name, &value);
-        }
-        cursor = tag_start + tag_end_rel + 1;
-    }
-
-    Some(target_url.to_string())
-}
-
-fn extract_filename_from_disposition(header_value: Option<&str>) -> Option<String> {
-    let raw = header_value?;
-    for part in raw.split(';') {
-        let trimmed = part.trim();
-        if let Some(rest) = trimmed.strip_prefix("filename=") {
-            return Some(rest.trim_matches('"').trim().to_string());
+impl Default for DriveRetryPolicy {
+    fn default() -> Self {
+        Self {
+            delays: [2, 4, 8, 16, 30].map(Duration::from_secs).to_vec(),
+            max_attempts: 30,
+            stall_limit: Duration::from_secs(60),
         }
     }
-    None
 }
 
-async fn stream_validated_video_response(
-    response: reqwest::Response,
-    temp_file_path: &Path,
+/// Estado que atravessa as tentativas de um mesmo download.
+#[derive(Default)]
+struct DriveTransfer {
+    /// Só vale para o que este download gravou.
+    has_partial: bool,
+    has_accepted_video: bool,
+    total_bytes: Option<u64>,
+    file_name: Option<String>,
     confirmed_virus_scan: bool,
-) -> ArgyResult<GoogleDriveFetchOutcome> {
-    let status = response.status();
-    if !status.is_success() {
-        return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-            reason: format!(
-                "Link do Google Drive inacessível ou privado (HTTP {}).",
-                status.as_u16()
-            ),
-        });
-    }
+}
 
-    let content_type = response
+struct DriveRequest<'a> {
+    client: &'a reqwest::Client,
+    url: &'a str,
+    target: &'a Path,
+    stall_limit: Duration,
+}
+
+fn network(context: &str, err: impl std::fmt::Display) -> ArgyError {
+    ArgyError::Network(format!("{context}: {err}"))
+}
+
+fn header(response: &Response, name: reqwest::header::HeaderName) -> &str {
+    response
         .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
+        .get(name)
+        .and_then(|value| value.to_str().ok())
         .unwrap_or("")
-        .to_string();
-    let disposition_name = extract_filename_from_disposition(
-        response
-            .headers()
-            .get(reqwest::header::CONTENT_DISPOSITION)
-            .and_then(|v| v.to_str().ok()),
-    );
+}
 
-    let mut stream = response.bytes_stream();
-    let mut header_buffer: Vec<u8> = Vec::with_capacity(64);
-    while header_buffer.len() < 12 {
-        match stream.next().await {
-            Some(Ok(chunk)) => header_buffer.extend_from_slice(&chunk),
-            Some(Err(err)) => {
-                return Err(ArgyError::Internal(format!(
-                    "Falha ao ler stream do Drive: {err}"
-                )))
-            }
-            None => break,
+fn rejected(reason: impl Into<String>) -> GoogleDriveFetchOutcome {
+    GoogleDriveFetchOutcome::RejectedNonVideo {
+        reason: reason.into(),
+    }
+}
+
+fn inaccessible(status: StatusCode) -> GoogleDriveFetchOutcome {
+    rejected(format!(
+        "Link do Google Drive inacessível ou privado (HTTP {}).",
+        status.as_u16()
+    ))
+}
+
+fn file_name_from_disposition(raw: &str) -> Option<String> {
+    raw.split(';')
+        .find_map(|part| part.trim().strip_prefix("filename="))
+        .map(|name| name.trim_matches('"').trim().to_string())
+}
+
+/// `bytes início-fim/total` de um trecho que vai até o fim do arquivo.
+fn parse_tail_content_range(raw: &str) -> Option<(u64, u64)> {
+    let (range, total) = raw.trim().strip_prefix("bytes ")?.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    let (start, end, total): (u64, u64, u64) =
+        (start.parse().ok()?, end.parse().ok()?, total.parse().ok()?);
+    (start <= end && end.checked_add(1) == Some(total)).then_some((start, total))
+}
+
+async fn partial_bytes(transfer: &DriveTransfer, target: &Path) -> u64 {
+    if !transfer.has_partial {
+        return 0;
+    }
+    tokio::fs::metadata(target)
+        .await
+        .map_or(0, |meta| meta.len())
+}
+
+async fn next_chunk<S, B>(stream: &mut S, stall_limit: Duration) -> ArgyResult<Option<B>>
+where
+    S: Stream<Item = reqwest::Result<B>> + Unpin,
+{
+    match tokio::time::timeout(stall_limit, stream.next()).await {
+        Err(_) => Err(network("Download do Drive parado", "sem novos dados")),
+        Ok(Some(Err(err))) => Err(network("Erro durante download do Drive", err)),
+        Ok(chunk) => Ok(chunk.and_then(Result::ok)),
+    }
+}
+
+async fn send(request: &DriveRequest<'_>, url: &str, offset: u64) -> ArgyResult<Response> {
+    let mut builder = request.client.get(url);
+    if offset > 0 {
+        builder = builder.header(RANGE, format!("bytes={offset}-"));
+    }
+    tokio::time::timeout(request.stall_limit, builder.send())
+        .await
+        .map_err(|_| network("Falha ao consultar Google Drive", "tempo esgotado"))?
+        .map_err(|err| network("Falha ao consultar Google Drive", err))
+}
+
+fn is_video_response(content_type: &str, head: &[u8]) -> bool {
+    let lower = content_type.to_ascii_lowercase();
+    let is_octet =
+        lower.starts_with("application/octet-stream") || lower.starts_with("binary/octet-stream");
+    is_video_mime_type(content_type) || (is_octet && has_video_container_signature(head))
+}
+
+async fn write_rest<S, B>(
+    mut file: tokio::fs::File,
+    stream: &mut S,
+    stall_limit: Duration,
+) -> ArgyResult<()>
+where
+    S: Stream<Item = reqwest::Result<B>> + Unpin,
+    B: AsRef<[u8]>,
+{
+    let result = loop {
+        match next_chunk(stream, stall_limit).await {
+            Ok(Some(chunk)) => file.write_all(chunk.as_ref()).await?,
+            Ok(None) => break Ok(()),
+            Err(err) => break Err(err),
         }
-    }
-
-    if header_buffer.is_empty() {
-        return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-            reason: "O arquivo do Google Drive está vazio.".to_string(),
-        });
-    }
-
-    let lower_ct = content_type.to_ascii_lowercase();
-    let is_octet = lower_ct.starts_with("application/octet-stream")
-        || lower_ct.starts_with("binary/octet-stream");
-    let valid_video = is_video_mime_type(&content_type)
-        || (is_octet && has_video_container_signature(&header_buffer));
-
-    if !valid_video {
-        let reported = if content_type.trim().is_empty() {
-            "desconhecido"
-        } else {
-            content_type.trim()
-        };
-        return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-            reason: format!(
-                "Download cancelado: o link do Google Drive não é um vídeo (Content-Type: {reported})."
-            ),
-        });
-    }
-
-    if let Some(parent) = temp_file_path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-    let mut file = tokio::fs::File::create(temp_file_path).await?;
-    file.write_all(&header_buffer).await?;
-    let mut bytes_written = u64::try_from(header_buffer.len()).unwrap_or(0);
-
-    while let Some(chunk_res) = stream.next().await {
-        let chunk = chunk_res
-            .map_err(|err| ArgyError::Internal(format!("Erro durante download do Drive: {err}")))?;
-        file.write_all(&chunk).await?;
-        bytes_written += u64::try_from(chunk.len()).unwrap_or(0);
-    }
+    };
+    // O que chegou antes da queda fica no disco para a retomada.
     file.flush().await?;
+    result
+}
 
+async fn completed(
+    transfer: &mut DriveTransfer,
+    target: &Path,
+) -> ArgyResult<GoogleDriveFetchOutcome> {
+    let written = partial_bytes(transfer, target).await;
+    if let Some(total) = transfer.total_bytes.filter(|total| *total != written) {
+        // Bytes a mais significam um trecho errado: continuar não conserta.
+        transfer.has_partial = written < total;
+        return Err(network(
+            "Download incompleto do Drive",
+            format!("{written} de {total} bytes"),
+        ));
+    }
     Ok(GoogleDriveFetchOutcome::DownloadedVideo {
-        file_name: disposition_name,
-        bytes_written,
-        confirmed_virus_scan,
+        file_name: transfer.file_name.clone(),
+        bytes_written: written,
+        confirmed_virus_scan: transfer.confirmed_virus_scan,
     })
 }
 
+/// Resposta completa: só grava depois de confirmar que é vídeo.
+async fn store_from_start(
+    request: &DriveRequest<'_>,
+    response: Response,
+    transfer: &mut DriveTransfer,
+    confirmed_virus_scan: bool,
+) -> ArgyResult<GoogleDriveFetchOutcome> {
+    if !response.status().is_success() {
+        return Ok(inaccessible(response.status()));
+    }
+    let content_type = header(&response, CONTENT_TYPE).to_string();
+    let file_name = file_name_from_disposition(header(&response, CONTENT_DISPOSITION));
+    let total_bytes = response.content_length();
+    let mut stream = response.bytes_stream();
+    let mut head: Vec<u8> = Vec::with_capacity(64);
+    while head.len() < SIGNATURE_PROBE_BYTES {
+        match next_chunk(&mut stream, request.stall_limit).await? {
+            Some(chunk) => head.extend_from_slice(&chunk),
+            None => break,
+        }
+    }
+    if head.is_empty() {
+        return Ok(rejected("O arquivo do Google Drive está vazio."));
+    }
+    if !is_video_response(&content_type, &head) {
+        let reported = match content_type.trim() {
+            "" => "desconhecido",
+            other => other,
+        };
+        return Ok(rejected(format!(
+            "Download cancelado: o link do Google Drive não é um vídeo (Content-Type: {reported})."
+        )));
+    }
+    if let Some(parent) = request.target.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let mut file = tokio::fs::File::create(request.target).await?;
+    file.write_all(&head).await?;
+    *transfer = DriveTransfer {
+        has_partial: true,
+        has_accepted_video: true,
+        total_bytes,
+        file_name,
+        confirmed_virus_scan,
+    };
+    write_rest(file, &mut stream, request.stall_limit).await?;
+    completed(transfer, request.target).await
+}
+
+/// Resposta a um pedido de trecho: só anexa se continuar exatamente dali.
+async fn append_tail(
+    request: &DriveRequest<'_>,
+    response: Response,
+    transfer: &mut DriveTransfer,
+    offset: u64,
+) -> ArgyResult<GoogleDriveFetchOutcome> {
+    let status = response.status();
+    let range = parse_tail_content_range(header(&response, CONTENT_RANGE));
+    let matches = status == StatusCode::PARTIAL_CONTENT
+        && range.is_some_and(|(start, total)| {
+            start == offset && transfer.total_bytes.is_none_or(|known| known == total)
+        });
+    if !matches {
+        // 206 incompatível ou 416: o parcial não serve mais.
+        if status == StatusCode::PARTIAL_CONTENT || status == StatusCode::RANGE_NOT_SATISFIABLE {
+            transfer.has_partial = false;
+        }
+        return Err(network("O Google Drive não retomou o download", status));
+    }
+    transfer.total_bytes = range.map(|(_, total)| total);
+    let file = tokio::fs::OpenOptions::new()
+        .append(true)
+        .open(request.target)
+        .await?;
+    let mut stream = response.bytes_stream();
+    write_rest(file, &mut stream, request.stall_limit).await?;
+    completed(transfer, request.target).await
+}
+
+async fn request_video(
+    request: &DriveRequest<'_>,
+    transfer: &mut DriveTransfer,
+) -> ArgyResult<GoogleDriveFetchOutcome> {
+    let offset = partial_bytes(transfer, request.target).await;
+    let mut response = send(request, request.url, offset).await?;
+    let mut confirmed = false;
+    let is_html = header(&response, CONTENT_TYPE)
+        .to_ascii_lowercase()
+        .starts_with("text/html");
+    if response.status().is_success() && is_html {
+        let html = response
+            .text()
+            .await
+            .map_err(|err| network("Falha ao ler resposta HTML do Drive", err))?;
+        let Some(confirm_url) = extract_google_drive_confirmation_url(&html, request.url) else {
+            return Ok(rejected(
+                "O link do Google Drive exige login ou não aponta para um vídeo público.",
+            ));
+        };
+        response = send(request, &confirm_url, offset).await?;
+        confirmed = true;
+    }
+    // Um 200 depois de pedir um trecho é o arquivo inteiro: regrava do zero.
+    if offset > 0 && response.status() != StatusCode::OK {
+        return append_tail(request, response, transfer, offset).await;
+    }
+    store_from_start(request, response, transfer, confirmed).await
+}
+
+// Depois de um vídeo aceito, uma recusa é passageira (cota, erro do servidor)
+// e não pode virar "não é um vídeo".
+async fn attempt(
+    request: &DriveRequest<'_>,
+    transfer: &mut DriveTransfer,
+) -> ArgyResult<GoogleDriveFetchOutcome> {
+    match request_video(request, transfer).await? {
+        GoogleDriveFetchOutcome::RejectedNonVideo { reason } if transfer.has_accepted_video => {
+            Err(ArgyError::Network(reason))
+        }
+        outcome => Ok(outcome),
+    }
+}
+
+/// `on_retry` recebe o número da próxima tentativa e os bytes já no disco.
 pub async fn fetch_validated_google_drive_temp_video(
     client: &reqwest::Client,
     initial_download_url: &str,
     temp_file_path: &Path,
+    policy: &DriveRetryPolicy,
+    on_retry: &(dyn Fn(u32, u64) + Send + Sync),
 ) -> ArgyResult<GoogleDriveFetchOutcome> {
-    let response = client
-        .get(initial_download_url)
-        .send()
-        .await
-        .map_err(|err| ArgyError::Internal(format!("Falha ao consultar Google Drive: {err}")))?;
-
-    if !response.status().is_success() {
-        return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-            reason: format!(
-                "Link do Google Drive inacessível ou privado (HTTP {}).",
-                response.status().as_u16()
-            ),
-        });
-    }
-
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-
-    if content_type.starts_with("text/html") {
-        let html = response.text().await.map_err(|err| {
-            ArgyError::Internal(format!("Falha ao ler resposta HTML do Drive: {err}"))
-        })?;
-        let Some(confirm_url) = extract_google_drive_confirmation_url(&html, initial_download_url)
-        else {
-            return Ok(GoogleDriveFetchOutcome::RejectedNonVideo {
-                reason: "O link do Google Drive exige login ou não aponta para um vídeo público."
-                    .to_string(),
-            });
+    let request = DriveRequest {
+        client,
+        url: initial_download_url,
+        target: temp_file_path,
+        stall_limit: policy.stall_limit,
+    };
+    let mut transfer = DriveTransfer::default();
+    let mut failures = 0;
+    let mut bytes_at_last_reset = 0;
+    let mut attempt_number = 1;
+    loop {
+        let message = match attempt(&request, &mut transfer).await {
+            Err(ArgyError::Network(message)) => message,
+            other => return other,
         };
-        let confirmed_resp = client.get(&confirm_url).send().await.map_err(|err| {
-            ArgyError::Internal(format!("Falha ao confirmar download no Drive: {err}"))
-        })?;
-        return stream_validated_video_response(confirmed_resp, temp_file_path, true).await;
-    }
-
-    stream_validated_video_response(response, temp_file_path, false).await
-}
-
-#[cfg(test)]
-mod tests {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    use super::{fetch_validated_google_drive_temp_video, GoogleDriveFetchOutcome};
-
-    async fn spawn_mock_drive_server(
-        responses: Vec<(&'static str, Vec<u8>)>,
-    ) -> (String, tokio::task::JoinHandle<()>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let addr = listener.local_addr().expect("addr");
-        let handle = tokio::spawn(async move {
-            for (headers, body) in responses {
-                if let Ok((mut socket, _)) = listener.accept().await {
-                    let mut buf = [0u8; 2048];
-                    let _ = socket.read(&mut buf).await;
-                    let head = format!(
-                        "HTTP/1.1 200 OK\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
-                        body.len()
-                    );
-                    let _ = socket.write_all(head.as_bytes()).await;
-                    let _ = socket.write_all(&body).await;
-                }
-            }
-        });
-        (format!("http://{addr}"), handle)
-    }
-
-    #[tokio::test]
-    async fn cancels_immediately_without_writing_temp_file_when_drive_returns_non_video() {
-        let (base_url, handle) = spawn_mock_drive_server(vec![(
-            "Content-Type: application/pdf\r\n",
-            b"%PDF-1.7 fake".to_vec(),
-        )])
-        .await;
-        let temp_path = std::env::temp_dir().join("argy_test_drive_pdf.tmp");
-        let _ = std::fs::remove_file(&temp_path);
-
-        let client = reqwest::Client::new();
-        let outcome = fetch_validated_google_drive_temp_video(
-            &client,
-            &format!("{base_url}/uc?id=1"),
-            &temp_path,
-        )
-        .await
-        .expect("probe returns outcome");
-        handle.abort();
-
-        assert!(matches!(
-            outcome,
-            GoogleDriveFetchOutcome::RejectedNonVideo { .. }
-        ));
-        assert!(!temp_path.exists());
-    }
-
-    #[tokio::test]
-    async fn follows_virus_warning_html_form_and_downloads_mp4() {
-        let html = r#"<html><form action="/download" method="get"><input type="hidden" name="id" value="abc"><input type="hidden" name="confirm" value="t"></form></html>"#;
-        let mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".to_vec();
-        let (base_url, handle) = spawn_mock_drive_server(vec![
-            (
-                "Content-Type: text/html; charset=utf-8\r\n",
-                html.as_bytes().to_vec(),
-            ),
-            (
-                "Content-Type: video/mp4\r\nContent-Disposition: attachment; filename=\"aula.mp4\"\r\n",
-                mp4_bytes,
-            ),
-        ])
-        .await;
-        let temp_path = std::env::temp_dir().join("argy_test_drive_video.mp4");
-        let _ = std::fs::remove_file(&temp_path);
-
-        let client = reqwest::Client::new();
-        let outcome = fetch_validated_google_drive_temp_video(
-            &client,
-            &format!("{base_url}/uc?id=abc"),
-            &temp_path,
-        )
-        .await
-        .expect("download mp4");
-        handle.abort();
-
-        assert_eq!(
-            outcome,
-            GoogleDriveFetchOutcome::DownloadedVideo {
-                file_name: Some("aula.mp4".to_string()),
-                bytes_written: 24,
-                confirmed_virus_scan: true,
-            }
-        );
-        assert!(temp_path.exists());
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[tokio::test]
-    async fn buffers_small_chunks_before_checking_octet_stream_signature() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let addr = listener.local_addr().expect("addr");
-        let handle = tokio::spawn(async move {
-            if let Ok((mut socket, _)) = listener.accept().await {
-                let mut buf = [0u8; 1024];
-                let _ = socket.read(&mut buf).await;
-                let payload = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    payload.len()
-                );
-                let _ = socket.write_all(head.as_bytes()).await;
-                let _ = socket.write_all(&payload[..4]).await;
-                let _ = socket.flush().await;
-                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                let _ = socket.write_all(&payload[4..]).await;
-            }
-        });
-        let temp_path = std::env::temp_dir().join("argy_test_drive_chunked.mp4");
-        let _ = std::fs::remove_file(&temp_path);
-
-        let outcome = fetch_validated_google_drive_temp_video(
-            &reqwest::Client::new(),
-            &format!("http://{addr}/uc?id=chunked"),
-            &temp_path,
-        )
-        .await
-        .expect("download chunked mp4");
-        handle.abort();
-
-        assert!(matches!(
-            outcome,
-            GoogleDriveFetchOutcome::DownloadedVideo {
-                bytes_written: 24,
-                ..
-            }
-        ));
-        let _ = std::fs::remove_file(&temp_path);
+        let bytes = partial_bytes(&transfer, temp_file_path).await;
+        if bytes.saturating_sub(bytes_at_last_reset) >= MIN_RETRY_PROGRESS_BYTES {
+            failures = 0;
+            bytes_at_last_reset = bytes;
+        }
+        let delay = policy.delays.get(failures);
+        let Some(delay) = delay.filter(|_| attempt_number < policy.max_attempts) else {
+            return Err(ArgyError::Network(message));
+        };
+        attempt_number += 1;
+        on_retry(attempt_number, bytes);
+        tokio::time::sleep(*delay).await;
+        failures += 1;
     }
 }
