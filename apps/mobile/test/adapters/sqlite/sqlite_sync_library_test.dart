@@ -66,6 +66,61 @@ void main() {
     expect((event['media_id'], event['previous_media_id']), ('pc', 'pc'));
   });
 
+  test('escutas dos dois ids no mesmo dia são somadas', () async {
+    Future<void> listened(String day, String id, int ms) =>
+        database.insert('listening_daily', {
+          'day': day,
+          'media_id': id,
+          'title': 't',
+          'author': 'a',
+          'source_provider': 'youtube',
+          'category': 'podcast',
+          'listened_ms': ms,
+        });
+    // 'pc' é o registro apagado, cujo histórico ficou.
+    await listened('2026-12-12', 'cel', 30);
+    await listened('2026-12-12', 'pc', 70);
+    await listened('2026-12-11', 'cel', 5);
+    await listened('2026-12-10', 'pc', 9);
+
+    await sync.apply({'cel': 'pc'}, SyncSideChanges());
+
+    final rows = await database.query('listening_daily', orderBy: 'day');
+    expect(
+      [
+        for (final row in rows)
+          (row['day'], row['media_id'], row['listened_ms']),
+      ],
+      [
+        ('2026-12-10', 'pc', 9),
+        ('2026-12-11', 'pc', 5),
+        ('2026-12-12', 'pc', 100),
+      ],
+    );
+  });
+
+  test('o download concluído passa a apontar para o id novo', () async {
+    await database.insert('download_jobs', {
+      'id': 'dl',
+      'source_url': 'u',
+      'source_provider': 'youtube',
+      'title': 't',
+      'author': 'a',
+      'audio_format': 'mp3',
+      'bitrate_kbps': 320,
+      'stage': 'completed',
+      'status_message': 'ok',
+      'result_media_id': 'cel',
+      'created_at_epoch_ms': 1,
+      'updated_at_epoch_ms': 1,
+    });
+
+    await sync.apply({'cel': 'pc'}, SyncSideChanges());
+
+    final job = (await database.query('download_jobs')).single;
+    expect(job['result_media_id'], 'pc');
+  });
+
   test('cria entradas, atualiza e grava playlists', () async {
     final changes = SyncSideChanges()
       ..newTracks.add(track('nova', title: 'Do PC', audio: false))

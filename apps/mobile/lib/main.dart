@@ -39,6 +39,7 @@ import 'components/argy_mobile_app.dart';
 import 'components/player/playback_controller.dart';
 import 'components/update/update_controller.dart';
 import 'components/theme/appearance_controller.dart';
+import 'domain/media/media_item.dart';
 import 'domain/mobile_runtime_health.dart';
 import 'services/argy_local_services.dart';
 import 'services/audio_deduplication_service.dart';
@@ -186,7 +187,7 @@ Future<void> bootstrapArgyApp(
         ),
         stats: stats,
         interactions: interactions,
-        sync: _buildSync(database, syncPairings, syncBases),
+        sync: _buildSync(database, syncPairings, syncBases, playback, media),
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,
@@ -204,6 +205,8 @@ SyncRunner _buildSync(
   Database database,
   SyncPairingStorePort pairings,
   SyncBaseStorePort bases,
+  PlaybackController playback,
+  SqliteMediaLibrary media,
 ) {
   final client = IoSyncServerClient();
   return SyncRunner(
@@ -211,6 +214,11 @@ SyncRunner _buildSync(
     client: client,
     library: SqliteSyncLibrary(database),
     bases: bases,
+    beforeRead: playback.flushPosition,
+    afterApply: (renames) async => playback.adoptLibrary(
+      renames,
+      await media.listMediaItems(const MediaLibraryFilter()),
+    ),
   );
 }
 

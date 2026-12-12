@@ -31,12 +31,20 @@ final class SyncRunner {
     required this.client,
     required this.library,
     required this.bases,
+    this.beforeRead,
+    this.afterApply,
   });
 
   final SyncConnection connection;
   final SyncServerClientPort client;
   final SyncLibraryPort library;
   final SyncBaseStorePort bases;
+
+  /// Grava o que ainda está só em memória (a posição que toca).
+  final Future<void> Function()? beforeRead;
+
+  /// Avisa quem guarda cópias das faixas, com os `id` trocados.
+  final Future<void> Function(Map<String, String> renames)? afterApply;
 
   Future<SyncSummary> run() async {
     final pairing = await connection.reconnect();
@@ -46,6 +54,7 @@ final class SyncRunner {
       throw const ArgySyncRejectedError('Pareie o computador de novo.');
     }
     final computer = await client.fetchSnapshot(server, pairing.token);
+    await beforeRead?.call();
     final plan = planSync(
       base: await bases.read(serverId),
       phone: await library.read(),
@@ -62,6 +71,7 @@ final class SyncRunner {
       isComplete = unknown.isEmpty;
     }
     await library.apply(plan.renames, plan.phone);
+    await afterApply?.call(plan.renames);
     // A base só avança quando os dois lados têm o mesmo.
     if (isComplete) await bases.save(serverId, plan.nextBase);
     return _summarize(plan, isComplete);

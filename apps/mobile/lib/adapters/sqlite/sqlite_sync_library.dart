@@ -133,6 +133,7 @@ final class SqliteSyncLibrary implements SyncLibraryPort {
         where: 'id = ?',
         whereArgs: [from],
       );
+      await _foldListeningDays(txn, from: from, to: to);
       for (final (table, column) in _mediaIdReferences) {
         await txn.update(
           table,
@@ -142,6 +143,29 @@ final class SqliteSyncLibrary implements SyncLibraryPort {
         );
       }
     }
+  }
+
+  /// A chave é (dia, faixa) e o histórico sobrevive à exclusão: os dois `id`
+  /// podem ter escutas no mesmo dia. Soma antes de trocar. Sem UPSERT, que o
+  /// SQLite do Android antigo não tem.
+  Future<void> _foldListeningDays(
+    Transaction txn, {
+    required String from,
+    required String to,
+  }) async {
+    await txn.rawUpdate(
+      'UPDATE listening_daily SET listened_ms = listened_ms + '
+      '(SELECT s.listened_ms FROM listening_daily s '
+      'WHERE s.day = listening_daily.day AND s.media_id = ?) '
+      'WHERE media_id = ? AND day IN '
+      '(SELECT day FROM listening_daily WHERE media_id = ?)',
+      [from, to, from],
+    );
+    await txn.rawDelete(
+      'DELETE FROM listening_daily WHERE media_id = ? AND day IN '
+      '(SELECT day FROM listening_daily WHERE media_id = ?)',
+      [from, to],
+    );
   }
 
   Map<String, Object?> _editable(SyncTrack track) => {

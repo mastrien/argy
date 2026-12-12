@@ -8,12 +8,15 @@ import '../../domain/media/media_item.dart';
 import '../../domain/media/media_playback_padding.dart';
 import '../../domain/playback/playback_queue.dart';
 import '../../domain/playback/playback_queue_engine.dart';
+import '../../domain/playback/playback_queue_reconcile.dart';
 import '../../domain/playback/podcast_playback.dart';
 import '../../services/audio_player_port.dart';
 import '../../services/playback_audio_session.dart';
 import '../../services/playback_interaction_sink.dart';
 import '../../services/playback_position_saver.dart';
 import '../shared/dispose_safe_notifier.dart';
+
+part 'playback_library_adoption.dart';
 
 class PlaybackController extends ChangeNotifier with DisposeSafeNotifier {
   PlaybackController({

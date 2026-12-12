@@ -74,6 +74,25 @@ void main() {
     expect(client.applied, isEmpty);
   });
 
+  test('grava o que toca antes de ler e avisa depois de aplicar', () async {
+    final order = <String>[];
+    final runner = SyncRunner(
+      connection: buildFakeSyncRunner(
+        client: client,
+        pairings: pairings,
+      ).connection,
+      client: client,
+      library: phone,
+      bases: bases,
+      beforeRead: () async => order.add('grava ${phone.applied.length}'),
+      afterApply: (renames) async => order.add('avisa ${phone.applied.length}'),
+    );
+
+    await runner.run();
+
+    expect(order, ['grava 0', 'avisa 1']);
+  });
+
   test('sem pareamento não há o que sincronizar', () async {
     await runner.connection.unpair();
 
