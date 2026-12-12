@@ -47,6 +47,11 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
   mão vale sobre a automática e um corte ajustado, sobre nenhum corte.
 - Playlists: excluir ou remover faixa propaga. Se os dois mudaram a lista, fica a
   ordem do PC, seguida das adições do celular.
+- Apagar uma faixa a tira das playlists daquele aparelho; isso não conta como
+  tirar da playlist, e ela volta ao lugar. (Tirar da playlist e apagar no mesmo
+  aparelho, antes de sincronizar, também a traz de volta.)
+- Uma faixa apagada e baixada de novo num aparelho volta com os ajustes e as
+  playlists que o outro guardou.
 - Excluir uma **faixa** não propaga: apaga só naquele aparelho, e ela volta como
   entrada sem áudio. Assim, liberar espaço no celular nunca apaga nada no PC.
 - Uma entrada sem áudio cujo par foi excluído também sai: não há arquivo em lugar

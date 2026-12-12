@@ -33,21 +33,22 @@ SyncPlan planSync({
 }) {
   final renames = matchSameSongs(phone.tracks, pc.tracks);
   final adopted = adoptSyncIds(phone, renames);
+  final history = _SyncHistory.of(base, renames);
   final ours = SyncSideChanges();
   final theirs = SyncSideChanges();
-  // Um id adotado é um registro novo no celular (baixado de novo): a base não
-  // descreve ele, e comparar com ela faria os valores padrão vencerem.
-  final adoptedIds = renames.values.toSet();
-  final tracks = _planTracks(base, adopted, pc, ours, theirs, adoptedIds);
+  final tracks = _planTracks(history, adopted, pc, ours, theirs);
   final playlists = planSyncPlaylists(
-    base: base?.playlists ?? const [],
+    base: history.base?.playlists ?? const [],
     phone: adopted.playlists,
     pc: pc.playlists,
     phoneChanges: ours,
     pcChanges: theirs,
     trackIds: {for (final track in tracks) track.id},
-    phoneLost: {..._missing(base, adopted), ...adoptedIds},
-    pcLost: _missing(base, pc),
+    phoneLost: {
+      ..._missing(history.base, adopted),
+      ...history.redownloadedOnPhone,
+    },
+    pcLost: {..._missing(history.base, pc), ...history.redownloadedOnPc},
   );
   return SyncPlan(
     renames: renames,
@@ -55,6 +56,46 @@ SyncPlan planSync({
     pc: theirs,
     nextBase: SyncLibrary(tracks: tracks, playlists: playlists),
   );
+}
+
+/// A base vista com os `id` de agora, e quem baixou uma faixa de novo desde
+/// então. Um registro baixado de novo tem só valores padrão: comparado com a
+/// base, apagaria os ajustes do outro aparelho.
+final class _SyncHistory {
+  const _SyncHistory(
+    this.base,
+    this.redownloadedOnPhone,
+    this.redownloadedOnPc,
+  );
+
+  factory _SyncHistory.of(SyncLibrary? base, Map<String, String> renames) {
+    final known = {for (final track in base?.tracks ?? <SyncTrack>[]) track.id};
+    final onPhone = <String>{};
+    final onPc = <String, String>{};
+    for (final MapEntry(key: phoneId, value: pcId) in renames.entries) {
+      if (known.contains(pcId)) onPhone.add(pcId);
+      // O celular ainda tem o registro da base; o PC é que tem um novo.
+      if (known.contains(phoneId) && !known.contains(pcId)) {
+        onPc[phoneId] = pcId;
+      }
+    }
+    return _SyncHistory(
+      base == null ? null : adoptSyncIds(base, onPc),
+      onPhone,
+      onPc.values.toSet(),
+    );
+  }
+
+  final SyncLibrary? base;
+  final Set<String> redownloadedOnPhone;
+  final Set<String> redownloadedOnPc;
+
+  /// Com o que comparar os dois lados de uma faixa.
+  SyncTrack? previousOf(SyncTrack? recorded, SyncTrack pc) {
+    if (redownloadedOnPhone.contains(pc.id)) return null;
+    // Partindo do registro novo do PC, o que o celular tem conta como mudança.
+    return redownloadedOnPc.contains(pc.id) ? pc : recorded;
+  }
 }
 
 /// Faixas da base que este lado não tem mais.
@@ -67,14 +108,16 @@ Set<String> _missing(SyncLibrary? base, SyncLibrary side) {
 }
 
 List<SyncTrack> _planTracks(
-  SyncLibrary? base,
+  _SyncHistory history,
   SyncLibrary phone,
   SyncLibrary pc,
   SyncSideChanges ours,
   SyncSideChanges theirs,
-  Set<String> adoptedIds,
 ) {
-  final before = _byId(base?.tracks ?? <SyncTrack>[], (track) => track.id);
+  final before = _byId(
+    history.base?.tracks ?? <SyncTrack>[],
+    (track) => track.id,
+  );
   final onPhone = _byId(phone.tracks, (track) => track.id);
   final onPc = _byId(pc.tracks, (track) => track.id);
   final result = <SyncTrack>[];
@@ -92,7 +135,7 @@ List<SyncTrack> _planTracks(
   for (final id in {...onPc.keys, ...onPhone.keys}) {
     switch ((onPhone[id], onPc[id])) {
       case (final SyncTrack mine, final SyncTrack other):
-        final previous = adoptedIds.contains(id) ? null : before[id];
+        final previous = history.previousOf(before[id], other);
         final merged = mergeSyncTrack(previous, mine, other);
         if (merged.editable != mine.editable) {
           ours.updatedTracks.add(applyMergedTrack(mine, merged));

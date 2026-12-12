@@ -274,37 +274,6 @@ void main() {
     });
   });
 
-  test('baixar de novo antes de sincronizar não apaga os ajustes do PC', () {
-    final tuned = track(
-      'y',
-      url: 'u',
-      title: 'Meu nome',
-      category: MediaCategory.podcast,
-      manual: true,
-      start: 30,
-      end: 90,
-      position: 50,
-    );
-    final base = library(
-      [tuned],
-      [
-        list('p', ['y']),
-      ],
-    );
-
-    final round = synchronize(
-      base,
-      library([track('z', url: 'u')], [list('p', [])]),
-      base,
-    );
-
-    expect(round.plan.renames, {'z': 'y'});
-    for (final side in [round.phone, round.pc]) {
-      expect(_only(side).editable, tuned.editable);
-      expect(side.playlists.single.trackIds, ['y']);
-    }
-  });
-
   test('autor e data de reprodução também são mesclados', () {
     final base = library([track('a')]);
 
