@@ -11,6 +11,7 @@ import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { formatDurationTimestamp } from "@/domain/formatDurationTimestamp";
+import { hasLocalAudio, MISSING_AUDIO_LABEL } from "@/domain/localAudio";
 import type {
   LibraryMediaItem,
   PlaylistSummary,
@@ -175,6 +176,7 @@ export function PlaylistsManagerView({
               {activePlaylist && selectedTracks.length > 0 && onPlayPlaylist ? (
                 <SmoothButton
                   color="accent"
+                  disabled={!selectedTracks.some(hasLocalAudio)}
                   onClick={() => onPlayPlaylist(activePlaylist, selectedTracks)}
                   prefix={<Play />}
                   size="xs"
@@ -207,6 +209,7 @@ export function PlaylistsManagerView({
                           {track.title}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
+                          {hasLocalAudio(track) ? "" : `${MISSING_AUDIO_LABEL} • `}
                           {track.author} •{" "}
                           {formatDurationTimestamp(track.durationSeconds)}
                         </p>
@@ -215,6 +218,7 @@ export function PlaylistsManagerView({
                     <div className="flex items-center gap-1.5">
                       <SmoothButton
                         aria-label={`Tocar ${track.title}`}
+                        disabled={!hasLocalAudio(track)}
                         color="accent"
                         onClick={() => onPlayTrack(track)}
                         size="icon-sm"
@@ -226,6 +230,7 @@ export function PlaylistsManagerView({
                         <>
                           <SmoothButton
                             aria-label={`Tocar ${track.title} em seguida`}
+                            disabled={!hasLocalAudio(track)}
                             onClick={() => onEnqueueTrack(track, "next")}
                             size="icon-sm"
                             title="Tocar em seguida"
@@ -235,6 +240,7 @@ export function PlaylistsManagerView({
                           </SmoothButton>
                           <SmoothButton
                             aria-label={`Adicionar ${track.title} à fila`}
+                            disabled={!hasLocalAudio(track)}
                             onClick={() => onEnqueueTrack(track, "end")}
                             size="icon-sm"
                             title="Adicionar à fila"

@@ -14,6 +14,7 @@ import { useState } from "react";
 import { SmoothAlert } from "@/components/smoothui/SmoothAlert";
 import { SmoothAnimatedTabs } from "@/components/smoothui/SmoothAnimatedTabs";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
+import { hasLocalAudio, MISSING_AUDIO_HINT, MISSING_AUDIO_LABEL } from "@/domain/localAudio";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { formatDurationTimestamp } from "@/domain/formatDurationTimestamp";
 import {
@@ -189,6 +190,11 @@ export function LibraryMediaListView({
                           ? "YouTube"
                           : "Google Drive"}
                       </SmoothBadge>
+                      {hasLocalAudio(item) ? null : (
+                        <SmoothBadge size="sm" variant="outline">
+                          {MISSING_AUDIO_LABEL}
+                        </SmoothBadge>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -196,9 +202,11 @@ export function LibraryMediaListView({
                 <div className="flex flex-wrap items-center gap-2">
                   <SmoothButton
                     color="accent"
+                    disabled={!hasLocalAudio(item)}
                     onClick={() => onPlayItem(item)}
                     prefix={<Play />}
                     size="sm"
+                    title={hasLocalAudio(item) ? undefined : MISSING_AUDIO_HINT}
                     variant="candy"
                   >
                     Reproduzir
@@ -207,6 +215,7 @@ export function LibraryMediaListView({
                   {onEnqueueItem ? (
                     <SmoothButton
                       aria-label={`Adicionar ${item.title} à fila`}
+                      disabled={!hasLocalAudio(item)}
                       onClick={() => onEnqueueItem(item)}
                       prefix={<ListPlus />}
                       size="sm"

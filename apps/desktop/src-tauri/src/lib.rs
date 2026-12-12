@@ -50,6 +50,8 @@ mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
 mod sync_commands;
+#[cfg(test)]
+mod sync_entry_tests;
 mod sync_http;
 mod sync_pairing;
 mod sync_protocol;
@@ -67,7 +69,7 @@ mod yt_dlp_update;
 mod yt_dlp_update_tests;
 
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub use download_domain::{
     detect_download_source_provider, extract_google_drive_file_id, has_video_container_signature,
@@ -144,6 +146,13 @@ pub fn run() -> Result<(), tauri::Error> {
             let sync = Arc::new(sync_commands::SyncService::new(
                 Arc::clone(&database),
                 std::net::Ipv4Addr::UNSPECIFIED,
+                {
+                    let handle = app.handle().clone();
+                    // A interface recarrega quando o celular muda a biblioteca.
+                    Arc::new(move || {
+                        let _ = handle.emit("sync-applied", ());
+                    })
+                },
             ));
             if let Err(err) = sync.resume() {
                 eprintln!("Sincronização não foi ligada: {err}");

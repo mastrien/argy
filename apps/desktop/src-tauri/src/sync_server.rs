@@ -54,9 +54,13 @@ pub fn host_name() -> String {
         .unwrap_or_else(|_| "Argy".to_string())
 }
 
+/// Chamado depois de cada mudança vinda do celular.
+pub type OnApplied = Arc<dyn Fn() + Send + Sync>;
+
 pub fn start_sync_server(
     database: Arc<LibraryDatabase>,
     address: SocketAddr,
+    on_applied: OnApplied,
 ) -> ArgyResult<SyncServer> {
     let unavailable = |err: std::io::Error| {
         ArgyError::Network(format!(
@@ -76,7 +80,7 @@ pub fn start_sync_server(
         runtime.block_on(async {
             tokio::select! {
                 _ = stopped => {}
-                () = accept_connections(listener, database) => {}
+                () = accept_connections(listener, database, on_applied) => {}
             }
         });
     });
@@ -87,7 +91,11 @@ pub fn start_sync_server(
     })
 }
 
-async fn accept_connections(listener: std::net::TcpListener, database: Arc<LibraryDatabase>) {
+async fn accept_connections(
+    listener: std::net::TcpListener,
+    database: Arc<LibraryDatabase>,
+    on_applied: OnApplied,
+) {
     let Ok(listener) = TcpListener::from_std(listener) else {
         return;
     };
@@ -102,19 +110,27 @@ async fn accept_connections(listener: std::net::TcpListener, database: Arc<Libra
             continue;
         };
         let database = Arc::clone(&database);
+        let on_applied = Arc::clone(&on_applied);
         tokio::spawn(async move {
-            serve_connection(&database, stream).await;
+            serve_connection(&database, stream, &on_applied).await;
             drop(slot);
         });
     }
 }
 
-async fn serve_connection(database: &LibraryDatabase, mut stream: TcpStream) {
+async fn serve_connection(
+    database: &LibraryDatabase,
+    mut stream: TcpStream,
+    on_applied: &OnApplied,
+) {
     let Ok(Some((head, body_start))) = timeout(HEAD_TIMEOUT, read_head(&mut stream)).await else {
         return;
     };
     let outcome = respond(database, &head, body_start, &mut stream).await;
     let (status, body) = outcome.unwrap_or_else(|err| failure(&err));
+    if status == 200 && head.path == "/sync/apply" {
+        on_applied();
+    }
     write_response(&mut stream, status, &body).await;
 }
 

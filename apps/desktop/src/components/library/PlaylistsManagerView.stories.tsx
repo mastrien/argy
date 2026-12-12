@@ -69,6 +69,15 @@ export const PopulatedPlaylistWithTracks: Story = {
   },
 };
 
+export const PlaylistOnlyOnThePhone: Story = {
+  args: {
+    playlists: SAMPLE_PLAYLISTS,
+    selectedPlaylistId: "pl-1",
+    selectedTracks: SAMPLE_TRACKS.map((track) => ({ ...track, filePath: "" })),
+    onPlayPlaylist: () => undefined,
+  },
+};
+
 export const ErrorState: Story = {
   args: {
     playlists: SAMPLE_PLAYLISTS,

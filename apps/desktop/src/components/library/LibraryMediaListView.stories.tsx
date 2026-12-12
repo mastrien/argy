@@ -100,6 +100,14 @@ export const PopulatedMixedLibrary: Story = {
   },
 };
 
+export const EntryOnlyOnThePhone: Story = {
+  args: {
+    items: SAMPLE_ITEMS.map((item) => ({ ...item, filePath: "", coverArtPath: null })),
+    playlists: SAMPLE_PLAYLISTS,
+    onEnqueueItem: () => undefined,
+  },
+};
+
 export const PodcastsOver20Minutes: Story = {
   args: {
     items: SAMPLE_ITEMS,

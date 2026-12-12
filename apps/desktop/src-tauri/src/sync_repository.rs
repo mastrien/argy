@@ -126,6 +126,39 @@ fn sync_tracks(conn: &Connection) -> ArgyResult<Vec<SyncTrack>> {
     Ok(tracks.collect::<Result<_, _>>()?)
 }
 
+/// Sem arquivo (`file_path` vazio). Um `id` que já existe é deixado como está.
+fn insert_entry(conn: &Connection, track: &SyncTrack) -> ArgyResult<usize> {
+    let created = conn.execute(
+        "INSERT OR IGNORE INTO media_items (
+             id, title, author, source_url, source_provider, duration_seconds, category,
+             is_category_manual, audio_format, bitrate_kbps, file_path, audio_hash,
+             playback_start_seconds, playback_end_seconds, last_position_seconds,
+             created_at_epoch_ms
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, '', ?11, ?12, ?13, ?14, ?15)",
+        params![
+            track.id,
+            track.title.trim(),
+            track.author.trim(),
+            track.source_url,
+            track.source_provider.as_str(),
+            track.duration_seconds,
+            track.category.as_str(),
+            track.is_category_manual,
+            track.audio_format.as_str(),
+            track.bitrate_kbps,
+            track
+                .audio_hash
+                .as_ref()
+                .map(|hash| hash.to_ascii_lowercase()),
+            track.playback_start_seconds,
+            track.playback_end_seconds,
+            track.last_position_seconds,
+            track.created_at_epoch_ms,
+        ],
+    )?;
+    Ok(created)
+}
+
 fn update_track(conn: &Connection, change: &SyncTrackChange) -> ArgyResult<bool> {
     let changed = conn.execute(
         "UPDATE media_items SET title = ?2, author = ?3, category = ?4,
@@ -228,6 +261,16 @@ impl LibraryDatabase {
         self.with_connection(|conn| {
             let transaction = conn.unchecked_transaction()?;
             let mut report = SyncApplyReport::default();
+            // Entradas antes das playlists, que podem citá-las.
+            for media_id in &changes.removed_entry_ids {
+                report.removed_entries += transaction.execute(
+                    "DELETE FROM media_items WHERE id = ?1 AND file_path = ''",
+                    params![media_id],
+                )?;
+            }
+            for track in &changes.new_tracks {
+                report.created_entries += insert_entry(&transaction, track)?;
+            }
             for change in &changes.tracks {
                 if update_track(&transaction, change)? {
                     report.updated_tracks += 1;
