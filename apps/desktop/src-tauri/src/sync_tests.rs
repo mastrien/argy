@@ -157,7 +157,20 @@ fn turns_the_server_on_and_off_and_remembers_the_choice() {
     drop(busy);
     let on = service.set_enabled(true).expect("on");
     assert_eq!((on.is_enabled, on.port), (true, Some(port)));
+    // Sem rede não há QR; com rede, ele aponta para a porta aberta.
+    if let Some(pairing) = &on.pairing {
+        assert!(pairing
+            .urls
+            .iter()
+            .all(|url| url.ends_with(&format!(":{port}"))));
+        let renewed = service.reset_pairing().expect("reset").pairing;
+        assert_ne!(renewed.expect("code").qr_svg, pairing.qr_svg);
+    }
+    let token = fx.db.get_sync_config().expect("config").token;
+    service.reset_pairing().expect("reset");
+    assert_ne!(fx.db.get_sync_config().expect("config").token, token);
     let off = service.set_enabled(false).expect("off");
+    assert_eq!(off.pairing, None);
     assert_eq!((off.is_enabled, off.port), (false, None));
     assert!(
         TcpStream::connect(("127.0.0.1", port)).is_err(),

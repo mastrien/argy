@@ -51,6 +51,7 @@ mod sidecar_runner;
 mod sqlite_schema;
 mod sync_commands;
 mod sync_http;
+mod sync_pairing;
 mod sync_protocol;
 mod sync_repository;
 mod sync_server;
