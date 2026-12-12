@@ -58,6 +58,7 @@ void main() {
     expect(rig.controller.currentTrack?.id, 'pc');
     expect(rig.controller.currentTrack?.title, 'Do PC');
     expect(rig.controller.positionSeconds, 2000);
+    expect(rig.player.seeks.last, const Duration(seconds: 2000));
     await rig.controller.selectFromQueue(rig.controller.queue.tracks.last);
     expect(library.items.first.lastPositionSeconds, 2000);
   });
@@ -69,6 +70,50 @@ void main() {
     await adopt([_podcast('cel', position: 2000), _podcast('b')]);
 
     expect(rig.controller.positionSeconds, listening);
+  });
+
+  test('o intervalo de gravação conta da posição adotada', () async {
+    await adopt([_podcast('pc', position: 2000), _podcast('b')], {'cel': 'pc'});
+    await rig.controller.togglePlay();
+
+    rig.player.emitPosition(2001);
+    await Future<void>.delayed(Duration.zero);
+
+    // Um segundo depois ainda não é hora de gravar.
+    expect(library.items.first.lastPositionSeconds, 2000);
+  });
+
+  test('entrada sem áudio não fica na fila', () async {
+    final ghost = entryItem('b');
+
+    await adopt([_podcast('cel'), ghost]);
+
+    expect(rig.controller.queue.tracks.map((track) => track.id), ['cel']);
+  });
+
+  test('a faixa carregada que virou entrada continua a mesma', () async {
+    await adopt([entryItem('cel'), _podcast('b')]);
+
+    expect(rig.controller.currentTrack?.filePath, '/cel.mp3');
+    expect(rig.controller.queue.tracks, hasLength(2));
+  });
+
+  test('tocando, a faixa apagada dá lugar à próxima', () async {
+    await rig.controller.togglePlay();
+
+    await adopt([_podcast('b')]);
+
+    expect(rig.controller.currentTrack?.id, 'b');
+    expect(rig.player.loadedFiles.last, '/b.mp3');
+    expect(rig.controller.isPlaying, isTrue);
+  });
+
+  test('parado, a faixa apagada desfaz a fila', () async {
+    await adopt([_podcast('b')]);
+
+    expect(rig.controller.currentTrack, isNull);
+    expect(rig.controller.queue.tracks, isEmpty);
+    expect(rig.player.loadedFiles, ['/cel.mp3']);
   });
 
   test('faixa que saiu da biblioteca sai da fila', () async {

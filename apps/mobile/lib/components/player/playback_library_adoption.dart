@@ -35,6 +35,14 @@ extension PlaybackLibraryAdoption on PlaybackController {
     });
   }
 
-  // A faixa carregada saiu da biblioteca: não há o que continuar tocando.
-  Future<void> _loadedTrackIsGone() => _guard(() async => _stopPlayback());
+  // A faixa carregada saiu da biblioteca. O player ainda tem o arquivo dela:
+  // tocando, passa para a próxima; parado, a fila se desfaz, para o play não
+  // tocar uma coisa mostrando outra.
+  Future<void> _loadedTrackIsGone() async {
+    if (_isPlaying && !_queue.isEmpty) return _loadCurrentAndPlay();
+    await _guard(() async {
+      _queue = PlaybackQueue(shuffleEnabled: _queue.shuffleEnabled);
+      _stopPlayback();
+    });
+  }
 }
