@@ -27,6 +27,8 @@ import 'adapters/sqlite/sqlite_listening_stats.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playback_interactions.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
+import 'adapters/sync/file_sync_pairing_store.dart';
+import 'adapters/sync/io_sync_server_client.dart';
 import 'adapters/update/github_android_manifest_source.dart';
 import 'adapters/update/http_apk_downloader.dart';
 import 'adapters/update/method_channel_apk_installer.dart';
@@ -57,6 +59,8 @@ import 'services/media_metadata_editor.dart';
 import 'services/media_tools_port.dart';
 import 'services/retained_downloads.dart';
 import 'services/retained_source_store.dart';
+import 'services/sync/sync_connection.dart';
+import 'services/sync/sync_ports.dart';
 
 const String argyDatabaseFileName = 'argy.db';
 
@@ -82,6 +86,8 @@ Future<void> main() async {
     ),
     attachMediaSession: _attachAndroidMediaSession,
     keepAlive: MethodChannelDownloadKeepAlive(),
+    // Fora do backup do Android (backup_rules.xml): guarda o token.
+    syncPairings: FileSyncPairingStore('${support.path}/argy_sync'),
     updates: UpdateController(
       currentVersion: argyMobileAppVersion,
       source: GitHubAndroidManifestSource(),
@@ -110,6 +116,7 @@ Future<void> bootstrapArgyApp(
   required MediaToolsPort tools,
   required UpdateController updates,
   required DownloadKeepAlivePort keepAlive,
+  required SyncPairingStorePort syncPairings,
   required Future<void> Function(PlaybackController playback)
   attachMediaSession,
 }) async {
@@ -173,6 +180,7 @@ Future<void> bootstrapArgyApp(
         ),
         stats: stats,
         interactions: interactions,
+        sync: SyncConnection(client: IoSyncServerClient(), store: syncPairings),
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,

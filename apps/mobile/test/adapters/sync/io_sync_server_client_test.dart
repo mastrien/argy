@@ -1,0 +1,87 @@
+import 'dart:io';
+
+import 'package:argy/adapters/sync/io_sync_server_client.dart';
+import 'package:argy/domain/argy_error.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<(Uri, List<HttpRequest>)> _serve(
+  Future<void> Function(HttpRequest request) answer,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  final requests = <HttpRequest>[];
+  server.listen((request) async {
+    requests.add(request);
+    await answer(request);
+  });
+  return (Uri.parse('http://127.0.0.1:${server.port}'), requests);
+}
+
+Future<void> Function(HttpRequest) _reply(int status, String body) =>
+    (request) async {
+      request.response
+        ..statusCode = status
+        ..write(body);
+      await request.response.close();
+    };
+
+const String _info = '{"serverId":"pc-1","name":"PC","protocolVersion":1}';
+
+void main() {
+  test('envia o token e lê a identificação do computador', () async {
+    final (url, requests) = await _serve(_reply(200, _info));
+
+    final info = await IoSyncServerClient().fetchInfo(url, 'segredo');
+
+    expect((info.serverId, info.name, info.protocolVersion), ('pc-1', 'PC', 1));
+    expect(requests.single.uri.path, '/sync/info');
+    expect(requests.single.headers.value('authorization'), 'Bearer segredo');
+  });
+
+  test('distingue pareamento recusado de computador com problema', () async {
+    final (refusing, _) = await _serve(_reply(401, '{}'));
+    await expectLater(
+      IoSyncServerClient().fetchInfo(refusing, 't'),
+      throwsA(isA<ArgySyncRejectedError>()),
+    );
+    for (final (status, body) in [
+      (500, _info),
+      (200, 'não é json'),
+      (200, '{"name":"PC"}'),
+      (200, '$_info${' ' * 70000}'),
+    ]) {
+      final (url, _) = await _serve(_reply(status, body));
+      await expectLater(
+        IoSyncServerClient().fetchInfo(url, 't'),
+        throwsA(isA<ArgyNetworkError>()),
+      );
+    }
+  });
+
+  test('não leva o token para onde um redirecionamento mandar', () async {
+    final (target, reached) = await _serve(_reply(200, _info));
+    final (url, _) = await _serve((request) async {
+      await request.response.redirect(target.replace(path: '/sync/info'));
+    });
+
+    await expectLater(
+      IoSyncServerClient().fetchInfo(url, 't'),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+    expect(reached, isEmpty);
+  });
+
+  test('computador mudo ou desligado vira erro de rede', () async {
+    final (silent, _) = await _serve((request) async {});
+    final client = IoSyncServerClient(
+      timeout: const Duration(milliseconds: 100),
+    );
+
+    for (final url in [silent, Uri.parse('http://127.0.0.1:1')]) {
+      await expectLater(
+        client.fetchInfo(url, 't'),
+        throwsA(isA<ArgyNetworkError>()),
+      );
+    }
+  });
+}

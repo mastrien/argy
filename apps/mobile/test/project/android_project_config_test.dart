@@ -87,6 +87,22 @@ void main() {
     );
   });
 
+  test('o token do pareamento fica fora do backup', () {
+    const resources = 'android/app/src/main/res/xml';
+    const exclusion = '<exclude domain="file" path="argy_sync/" />';
+    final legacy = readXmlWithoutComments('$resources/backup_rules.xml');
+    final current = readXmlWithoutComments(
+      '$resources/data_extraction_rules.xml',
+    );
+
+    expect(legacy, contains(exclusion));
+    expect(exclusion.allMatches(current), hasLength(2));
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains("FileSyncPairingStore('${r'${support.path}'}/argy_sync')"),
+    );
+  });
+
   test('escrita em armazenamento externo fica restrita até a API 28', () {
     final storagePermission = RegExp(
       r'android\.permission\.WRITE_EXTERNAL_STORAGE"\s+'

@@ -20,6 +20,7 @@ import 'fake_update_ports.dart';
 import 'fake_drive_http.dart';
 import 'fake_media_tools.dart';
 import 'fake_music_package_ports.dart';
+import 'fake_sync_ports.dart';
 import 'in_memory_download_job_repository.dart';
 import 'in_memory_download_workspace.dart';
 import 'in_memory_library_ports.dart';
@@ -112,6 +113,7 @@ class TestServices {
       files: audioFiles,
     ),
     stats: InMemoryListeningStats(),
+    sync: buildFakeSyncConnection(),
     interactions: interactions,
     packages: buildFakeMusicPackageServices(library, settings),
     deduplication: AudioDeduplicationService(

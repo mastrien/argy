@@ -8,6 +8,7 @@ import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
 import 'support/fake_download_keep_alive.dart';
 import 'support/fake_media_tools.dart';
+import 'support/fake_sync_ports.dart';
 import 'support/fake_update_ports.dart';
 import 'support/in_memory_download_workspace.dart';
 import 'package:argy/main.dart' as app;
@@ -56,6 +57,7 @@ void main() {
         updates: UpdateRig().controller,
         attachMediaSession: (_) async {},
         keepAlive: keepAlive,
+        syncPairings: InMemorySyncPairingStore(),
       ),
     );
     await tester.pump();
@@ -114,6 +116,7 @@ void main() {
         updates: UpdateRig().controller,
         attachMediaSession: (_) async {},
         keepAlive: MethodChannelDownloadKeepAlive(),
+        syncPairings: InMemorySyncPairingStore(),
       ),
     );
     await tester.pump();

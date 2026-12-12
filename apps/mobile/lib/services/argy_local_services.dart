@@ -9,6 +9,7 @@ import 'media_metadata_editor.dart';
 import 'music_package_services.dart';
 import 'playback_interaction_port.dart';
 import 'playlist_library_port.dart';
+import 'sync/sync_connection.dart';
 
 final class ArgyLocalServices {
   const ArgyLocalServices({
@@ -22,6 +23,7 @@ final class ArgyLocalServices {
     required this.stats,
     required this.packages,
     required this.deduplication,
+    required this.sync,
     this.interactions,
   });
 
@@ -35,5 +37,6 @@ final class ArgyLocalServices {
   final ListeningStatsPort stats;
   final MusicPackageServices packages;
   final AudioDeduplicationService deduplication;
+  final SyncConnection sync;
   final PlaybackInteractionPort? interactions;
 }

@@ -1,6 +1,6 @@
 //! Liga e desliga o servidor de sincronização.
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -24,6 +24,7 @@ pub struct SyncStatus {
 pub struct SyncService {
     database: Arc<LibraryDatabase>,
     ip: Ipv4Addr,
+    interfaces: fn() -> Vec<(String, IpAddr)>,
     server: Mutex<Option<SyncServer>>,
 }
 
@@ -32,8 +33,15 @@ impl SyncService {
         Self {
             database,
             ip,
+            interfaces: local_interfaces,
             server: Mutex::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_interfaces(mut self, interfaces: fn() -> Vec<(String, IpAddr)>) -> Self {
+        self.interfaces = interfaces;
+        self
     }
 
     fn server(&self) -> ArgyResult<MutexGuard<'_, Option<SyncServer>>> {
@@ -48,7 +56,7 @@ impl SyncService {
         let pairing = match port {
             Some(port) => pairing_code(
                 &host_name(),
-                lan_urls(&local_interfaces(), port),
+                lan_urls(&(self.interfaces)(), port),
                 &config.token,
             )?,
             None => None,
