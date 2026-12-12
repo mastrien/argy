@@ -56,6 +56,9 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
   do registro novo não se distinguem dos que vieram da origem.
 - Excluir uma **faixa** não propaga: apaga só naquele aparelho, e ela volta como
   entrada sem áudio. Assim, liberar espaço no celular nunca apaga nada no PC.
+- Quando o PC obtém a música de uma entrada sem áudio (baixando ou importando
+  um `.zip`), o arquivo vai para a própria entrada: `id`, playlists e ajustes
+  ficam. Só vale com um par único, por hash ou por origem e duração.
 - Uma entrada sem áudio cujo par foi excluído também sai: não há arquivo em lugar
   nenhum. A sincronização nunca apaga um arquivo de áudio.
 - Estatísticas: cada aparelho é dono das próprias contagens; o outro as guarda à

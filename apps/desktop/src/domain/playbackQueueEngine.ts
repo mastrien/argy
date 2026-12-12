@@ -1,3 +1,4 @@
+import { hasLocalAudio } from "./localAudio";
 import {
   customPlaybackEndSeconds,
   effectivePlaybackStartSeconds,
@@ -154,7 +155,7 @@ export function startPlaybackQueue({
   activePlaylistName = null,
   randomSource = Math.random,
 }: StartPlaybackQueueOptions): PlaybackQueueState {
-  const uniqueTracks = deduplicateTracks(tracks);
+  const uniqueTracks = deduplicateTracks(tracks.filter(hasLocalAudio));
   if (uniqueTracks.length === 0) {
     return {
       ...createEmptyPlaybackQueueState(),
@@ -199,6 +200,9 @@ export function enqueueTrackNextOrEnd(
   track: LibraryMediaItem,
   placement: "next" | "end",
 ): PlaybackQueueState {
+  if (!hasLocalAudio(track)) {
+    return state;
+  }
   if (state.tracks.length === 0) {
     return startPlaybackQueue({
       tracks: [track],

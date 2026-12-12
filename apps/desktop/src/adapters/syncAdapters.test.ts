@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.fn();
+const listenMock = vi.fn();
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (...args: unknown[]) => listenMock(...args),
+}));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
@@ -22,5 +27,21 @@ describe("TauriSyncAdapter", () => {
       ["set_sync_enabled", { isEnabled: true }],
       ["reset_sync_pairing"],
     ]);
+  });
+
+  it("listens for changes from the phone until it stops", async () => {
+    const unlisten = vi.fn();
+    listenMock.mockResolvedValue(unlisten);
+    const listener = vi.fn();
+
+    const stop = new TauriSyncAdapter().onLibraryChanged(listener);
+    const [event, handler] = listenMock.mock.calls[0] as [string, () => void];
+    handler();
+    stop();
+    await Promise.resolve();
+
+    expect(event).toBe("sync-applied");
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(unlisten).toHaveBeenCalledTimes(1);
   });
 });

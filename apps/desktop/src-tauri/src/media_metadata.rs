@@ -173,7 +173,9 @@ fn apply_edit(
     let item = db.get_media_item(media_id)?;
     // Validado antes de tocar no arquivo: um corte inválido não regrava nada.
     edit.padding = validate_playback_padding(edit.padding, item.duration_seconds)?;
-    if item.title != edit.title || item.author != edit.author {
+    // Uma entrada sem áudio (só no celular) não tem tags para regravar.
+    let is_renamed = item.title != edit.title || item.author != edit.author;
+    if is_renamed && !item.file_path.is_empty() {
         rewrite_tags(&item, &edit, rewrite)?;
     }
     // Se o banco falhar aqui, salvar de novo conclui: a escrita é repetível.

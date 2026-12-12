@@ -9,7 +9,7 @@ use tauri::State;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::sync_pairing::{lan_urls, local_interfaces, pairing_code, PairingCode};
-use crate::sync_server::{host_name, start_sync_server, SyncServer};
+use crate::sync_server::{host_name, start_sync_server, OnApplied, SyncServer};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,15 +25,17 @@ pub struct SyncService {
     database: Arc<LibraryDatabase>,
     ip: Ipv4Addr,
     interfaces: fn() -> Vec<(String, IpAddr)>,
+    on_applied: OnApplied,
     server: Mutex<Option<SyncServer>>,
 }
 
 impl SyncService {
-    pub fn new(database: Arc<LibraryDatabase>, ip: Ipv4Addr) -> Self {
+    pub fn new(database: Arc<LibraryDatabase>, ip: Ipv4Addr, on_applied: OnApplied) -> Self {
         Self {
             database,
             ip,
             interfaces: local_interfaces,
+            on_applied,
             server: Mutex::default(),
         }
     }
@@ -80,7 +82,11 @@ impl SyncService {
         let mut server = self.server()?;
         if config.is_enabled && server.is_none() {
             let address = SocketAddr::from((self.ip, config.port));
-            *server = Some(start_sync_server(Arc::clone(&self.database), address)?);
+            *server = Some(start_sync_server(
+                Arc::clone(&self.database),
+                address,
+                Arc::clone(&self.on_applied),
+            )?);
         }
         Ok(())
     }

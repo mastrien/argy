@@ -2,6 +2,9 @@ mod audio_dedup;
 mod audio_dedup_commands;
 #[cfg(test)]
 mod audio_dedup_tests;
+mod audio_entry;
+#[cfg(test)]
+mod audio_entry_tests;
 mod download_artifacts;
 mod download_commands;
 mod download_domain;
@@ -50,6 +53,8 @@ mod runtime_health;
 mod sidecar_runner;
 mod sqlite_schema;
 mod sync_commands;
+#[cfg(test)]
+mod sync_entry_tests;
 mod sync_http;
 mod sync_pairing;
 mod sync_protocol;
@@ -67,7 +72,7 @@ mod yt_dlp_update;
 mod yt_dlp_update_tests;
 
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub use download_domain::{
     detect_download_source_provider, extract_google_drive_file_id, has_video_container_signature,
@@ -144,6 +149,13 @@ pub fn run() -> Result<(), tauri::Error> {
             let sync = Arc::new(sync_commands::SyncService::new(
                 Arc::clone(&database),
                 std::net::Ipv4Addr::UNSPECIFIED,
+                {
+                    let handle = app.handle().clone();
+                    // A interface recarrega quando o celular muda a biblioteca.
+                    Arc::new(move || {
+                        let _ = handle.emit("sync-applied", ());
+                    })
+                },
             ));
             if let Err(err) = sync.resume() {
                 eprintln!("Sincronização não foi ligada: {err}");
@@ -169,6 +181,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 updater.ensure_current(yt_dlp_update::MAX_UPDATE_WAIT).await;
             });
             app.manage(Arc::new(package_commands::PackageExportState::default()));
+            app.manage(Arc::new(package_commands::FilledEntries::default()));
             app.manage(Arc::new(media_metadata::MetadataEditLocks::default()));
             app.manage(download_commands::DownloadRuntimePaths {
                 staging_root,

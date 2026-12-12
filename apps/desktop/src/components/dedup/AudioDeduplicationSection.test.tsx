@@ -15,7 +15,7 @@ const HASHES = {
   b: { audioHash: "x", sizeBytes: 1024 },
 };
 
-function renderSection() {
+function renderSection(items = ITEMS) {
   const port = new InMemoryAudioDeduplicationAdapter(
     new InMemoryDesktopLibraryAdapter({ initialItems: ITEMS }),
     HASHES,
@@ -23,7 +23,7 @@ function renderSection() {
   const remove = vi.spyOn(port, "removeDuplicate");
   const onLibraryChanged = vi.fn();
   render(
-    <AudioDeduplicationSection items={ITEMS} onLibraryChanged={onLibraryChanged} port={port} />,
+    <AudioDeduplicationSection items={items} onLibraryChanged={onLibraryChanged} port={port} />,
   );
   return { port, remove, onLibraryChanged };
 }
@@ -31,6 +31,16 @@ function renderSection() {
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AudioDeduplicationSection", () => {
+  it("leaves entries without audio out instead of calling them unreadable", async () => {
+    const onlyOnPhone = { ...buildPickerSampleTrack("d", "Delta"), filePath: "" };
+    renderSection([...ITEMS, onlyOnPhone]);
+
+    click("Verificar duplicatas");
+
+    // Só "c" fica sem hash: a entrada vazia nem é lida.
+    expect(await screen.findByText(/1 arquivos não puderam ser lidos/)).toBeInTheDocument();
+  });
+
   it("scans, keeps the chosen copy and removes only after confirming", async () => {
     const { remove, onLibraryChanged } = renderSection();
 

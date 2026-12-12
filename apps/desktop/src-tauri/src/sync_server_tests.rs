@@ -79,6 +79,7 @@ async fn serves_the_library_and_applies_changes_over_http() {
         tracks: vec![change("a", "  Novo título "), change("sumiu", "x")],
         playlists: vec![playlist("p2", &["b", "sumiu", "a"])],
         removed_playlist_ids: vec!["p1".to_string()],
+        ..SyncChanges::default()
     };
     let apply = client
         .post(format!("{url}/sync/apply"))

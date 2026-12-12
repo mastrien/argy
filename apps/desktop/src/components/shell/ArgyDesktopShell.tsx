@@ -9,6 +9,7 @@ import { MusicPackagesSection } from "@/components/packages/MusicPackagesSection
 import { useMusicPackages } from "@/components/packages/useMusicPackages";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
 import { SyncPairingSection } from "@/components/sync/SyncPairingSection";
+import { useSyncLibraryRefresh } from "@/components/sync/useSyncLibraryRefresh";
 import { createDefaultSyncPort } from "@/adapters/syncAdapters";
 import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
 import { createDefaultAudioDeduplicationPort } from "@/adapters/audioDeduplicationAdapters";
@@ -120,6 +121,9 @@ export function ArgyDesktopShell({
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
   });
   const phoneSyncPort = useMemo(() => syncPort ?? createDefaultSyncPort(), [syncPort]);
+  useSyncLibraryRefresh(phoneSyncPort, () => {
+    void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.");
+  });
   const musicPackages = useMusicPackages({
     port: packagePort,
     items: ctrl.libraryItems,

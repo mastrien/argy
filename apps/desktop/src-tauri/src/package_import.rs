@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::audio_dedup::{find_duplicate_media, HashFile};
+use crate::audio_entry::{find_empty_entry, FilledAudio, WantedAudio};
 use crate::download_orchestrator::sanitize_filename;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
@@ -70,6 +71,10 @@ pub fn preview_package(db: &LibraryDatabase, path: &Path) -> ArgyResult<Vec<Pack
     let mut package = open_package(path)?;
     let mut existing = Vec::new();
     for item in db.list_media_items(Default::default())? {
+        // Sem arquivo aqui, importar é justamente o que falta.
+        if item.file_path.is_empty() {
+            continue;
+        }
         let hash = db.get_audio_hash(&item.id)?;
         existing.push((item, hash));
     }
@@ -161,9 +166,40 @@ fn store_track(
             existing_title: existing.title,
         });
     }
+    let entry = find_empty_entry(
+        db,
+        &WantedAudio {
+            audio_hash: Some(&audio_hash),
+            source_provider: track.source_provider,
+            source_url: &track.source_url,
+            duration_seconds: track.duration_seconds,
+        },
+    )?;
     let audio_path = target.output_directory.join(target.file_name(track));
     std::fs::rename(temporary, &audio_path)?;
     let cover = extract_cover(package, track, target);
+    if let Some(entry) = entry {
+        let audio = FilledAudio {
+            file_path: audio_path.to_string_lossy().into_owned(),
+            cover_art_path: cover.map(|path| path.to_string_lossy().into_owned()),
+            audio_format: track.audio_format,
+            bitrate_kbps: track.bitrate_kbps,
+            duration_seconds: track.duration_seconds,
+            audio_hash,
+            // A categoria da entrada é do usuário; o pacote não a troca, e
+            // assim cancelar não tem o que devolver.
+            category: None,
+        };
+        if !matches!(db.fill_empty_entry(&entry.id, &audio), Ok(true)) {
+            if let Some(cover) = &audio.cover_art_path {
+                let _ = std::fs::remove_file(cover);
+            }
+            return Err(ArgyError::InvalidInput(
+                "A faixa mudou durante a importação. Tente de novo.".to_string(),
+            ));
+        }
+        return Ok(PackageImportOutcome::Imported { media_id: entry.id });
+    }
     let inserted = db.insert_media_item(NewMediaItemRecord {
         id: target.media_id.to_string(),
         title: track.title.clone(),
