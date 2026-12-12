@@ -94,6 +94,7 @@ class _MusicPackagesScreenState extends State<MusicPackagesScreen> {
         builder: (context) => PlaylistTrackPickerPage(
           library: widget.library,
           title: 'Exportar músicas',
+          onlyWithAudio: true,
           confirmLabelFor: describeTracksToExport,
         ),
       ),

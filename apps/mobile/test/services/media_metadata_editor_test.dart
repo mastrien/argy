@@ -6,6 +6,7 @@ import 'package:argy/domain/media/media_metadata_edit.dart';
 import 'package:argy/services/media_metadata_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/entry_test_data.dart';
 import '../support/fake_audio_file_store.dart';
 import '../support/fake_media_tools.dart';
 import '../support/in_memory_download_workspace.dart';
@@ -42,6 +43,19 @@ void main() {
     expect(files.files.keys, [_path]);
     expect(library.items.single.title, 'Antigo');
   }
+
+  test('uma entrada sem áudio muda só no banco', () async {
+    library = InMemoryMediaLibrary([entryItem('cel')]);
+    editor = MediaMetadataEditor(library: library, tools: tools, files: files);
+
+    await editor.apply(
+      library.items.single,
+      MediaMetadataEdit(title: 'Novo', author: 'Outra'),
+    );
+
+    expect(library.items.single.title, 'Novo');
+    expect(files.files.keys, [_path]);
+  });
 
   test('regrava o arquivo e depois a biblioteca', () async {
     final updated = await apply();

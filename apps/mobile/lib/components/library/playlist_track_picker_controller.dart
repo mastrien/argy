@@ -12,10 +12,12 @@ class PlaylistTrackPickerController extends ChangeNotifier
   PlaylistTrackPickerController({
     required this._library,
     required this._idsInPlaylist,
+    this._onlyWithAudio = false,
   });
 
   final MediaLibraryPort _library;
   final Set<String> _idsInPlaylist;
+  final bool _onlyWithAudio;
 
   // A ordem de inserção é a ordem em que as faixas entram na playlist.
   final Set<String> _selectedIds = <String>{};
@@ -48,7 +50,11 @@ class PlaylistTrackPickerController extends ChangeNotifier
 
   Future<void> load() async {
     try {
-      _tracks = await _library.listMediaItems(const MediaLibraryFilter());
+      final all = await _library.listMediaItems(const MediaLibraryFilter());
+      _tracks = [
+        for (final track in all)
+          if (!_onlyWithAudio || track.hasLocalAudio) track,
+      ];
       _errorMessage = null;
     } on ArgyError catch (error) {
       _errorMessage = error.message;

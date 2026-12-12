@@ -11,7 +11,10 @@ PlaybackQueue startPlaybackQueue({
   String? activePlaylistName,
   RandomSource? randomSource,
 }) {
-  final unique = _deduplicate(tracks);
+  final unique = _deduplicate([
+    for (final track in tracks)
+      if (track.hasLocalAudio) track,
+  ]);
   PlaybackQueue empty() => PlaybackQueue(
     shuffleEnabled: shuffleEnabled,
     activePlaylistId: activePlaylistId,
@@ -43,6 +46,7 @@ PlaybackQueue enqueueTrack(
   MediaItem track,
   QueuePlacement placement,
 ) {
+  if (!track.hasLocalAudio) return queue;
   if (queue.isEmpty) {
     return startPlaybackQueue(
       tracks: [track],

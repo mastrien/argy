@@ -53,6 +53,7 @@ MediaItem _copyMediaItem(
   MediaCategory? category,
   bool? isCategoryManual,
   String? audioHash,
+  String? filePath,
   int? playbackStartSeconds,
   int? playbackEndSeconds,
   bool clearPlaybackEnd = false,
@@ -68,7 +69,7 @@ MediaItem _copyMediaItem(
   isCategoryManual: isCategoryManual ?? old.isCategoryManual,
   audioFormat: old.audioFormat,
   bitrateKbps: old.bitrateKbps,
-  filePath: old.filePath,
+  filePath: filePath ?? old.filePath,
   coverArtPath: old.coverArtPath,
   audioHash: audioHash ?? old.audioHash,
   playbackStartSeconds: playbackStartSeconds ?? old.playbackStartSeconds,
@@ -123,7 +124,7 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
   Future<MediaItem?> findByAudioHash(String audioHash) async {
     final matches = [
       for (final item in items)
-        if (item.audioHash == audioHash) item,
+        if (item.audioHash == audioHash && item.hasLocalAudio) item,
     ];
     if (matches.isEmpty) return null;
     matches.sort((a, b) {
@@ -131,6 +132,28 @@ class InMemoryMediaLibrary implements MediaLibraryPort, PlaylistLibraryPort {
       return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
     });
     return matches.first;
+  }
+
+  @override
+  Future<bool> fillEmptyEntry(String mediaId, NewMediaItemRecord record) async {
+    final index = items.indexWhere((item) => item.id == mediaId);
+    if (index < 0 || items[index].hasLocalAudio) return false;
+    items[index] = _copyMediaItem(
+      items[index],
+      filePath: record.filePath,
+      audioHash: record.audioHash,
+      category: record.manualCategory,
+      isCategoryManual: record.manualCategory == null ? null : true,
+    );
+    return true;
+  }
+
+  @override
+  Future<void> emptyEntry(String mediaId) async {
+    final index = items.indexWhere((item) => item.id == mediaId);
+    if (index >= 0) {
+      items[index] = _copyMediaItem(items[index], filePath: '');
+    }
   }
 
   @override

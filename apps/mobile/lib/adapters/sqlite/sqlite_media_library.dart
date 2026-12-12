@@ -55,13 +55,47 @@ final class SqliteMediaLibrary implements MediaLibraryPort {
         final rows = await _database.query(
           'media_items',
           columns: mediaItemColumns.split(', '),
-          where: 'audio_hash = ?',
+          where: "audio_hash = ? AND file_path != ''",
           whereArgs: [audioHash],
           orderBy: 'created_at_epoch_ms ASC, id ASC',
           limit: 1,
         );
         if (rows.isEmpty) return null;
         return mapMediaItemRow(rows.single);
+      });
+
+  @override
+  Future<bool> fillEmptyEntry(String mediaId, NewMediaItemRecord record) =>
+      guardSqliteOperation('Falha ao guardar o áudio da faixa', () async {
+        final affected = await _database.update(
+          'media_items',
+          {
+            'file_path': record.filePath,
+            'cover_art_path': record.coverArtPath,
+            'audio_format': record.audioFormat.name,
+            'bitrate_kbps': record.bitrateKbps,
+            'duration_seconds': record.durationSeconds,
+            'audio_hash': record.audioHash,
+            if (record.manualCategory case final category?) ...{
+              'category': category.name,
+              'is_category_manual': 1,
+            },
+          },
+          where: "id = ? AND file_path = ''",
+          whereArgs: [mediaId],
+        );
+        return affected > 0;
+      });
+
+  @override
+  Future<void> emptyEntry(String mediaId) =>
+      guardSqliteOperation('Falha ao esvaziar a faixa', () async {
+        await _database.update(
+          'media_items',
+          {'file_path': '', 'cover_art_path': null},
+          where: 'id = ?',
+          whereArgs: [mediaId],
+        );
       });
 
   @override

@@ -6,6 +6,7 @@ import 'package:argy/services/audio_deduplication_service.dart';
 import 'package:argy/services/download_cancel_token.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/entry_test_data.dart';
 import '../support/fake_audio_file_store.dart';
 import '../support/fake_media_tools.dart';
 import '../support/in_memory_download_workspace.dart';
@@ -54,6 +55,14 @@ void main() {
       files: files,
       workspace: workspace,
     );
+  });
+
+  test('uma entrada sem áudio nem entra na verificação', () async {
+    library.items.add(entryItem('cel'));
+
+    final result = await service.scan(cancelToken: DownloadCancelToken());
+
+    expect((result.totalItems, result.unreadableCount), (0, 0));
   });
 
   test(

@@ -5,6 +5,7 @@ import '../domain/downloads/audio_output_path.dart';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
 import '../domain/downloads/media_tool_arguments.dart';
+import '../domain/media/empty_entry.dart';
 import '../domain/media/media_item.dart';
 import 'app_settings_port.dart';
 import 'audio_hash_catalog.dart';
@@ -158,8 +159,8 @@ class DownloadPipeline {
       final persistentCover = coverPath == null
           ? null
           : await _workspace.persistCover(coverPath, mediaId);
-      await _recorder.mediaPending(job.id, mediaId);
-      await _library.insertMediaItem(
+      final storedId = await _store(
+        job,
         NewMediaItemRecord(
           id: mediaId,
           title: source.title,
@@ -179,7 +180,7 @@ class DownloadPipeline {
       return (
         title: source.title,
         author: source.author,
-        mediaId: mediaId,
+        mediaId: storedId,
         completionMessage: null,
       );
     } on Object {
@@ -187,6 +188,32 @@ class DownloadPipeline {
       rethrow;
     }
   }
+
+  /// Preenche a entrada que esperava este áudio ou cria a faixa.
+  Future<String> _store(DownloadJob job, NewMediaItemRecord record) async {
+    final entry = await _emptyEntryFor(job, record.durationSeconds, record);
+    if (entry != null && await _library.fillEmptyEntry(entry.id, record)) {
+      // Só depois de preencher: até lá, refazer o download é o certo. A
+      // entrada já aponta para o arquivo, então uma falha aqui não sobe.
+      await _recorder.mediaPending(job.id, entry.id).catchError((Object _) {});
+      return entry.id;
+    }
+    await _recorder.mediaPending(job.id, record.id);
+    await _library.insertMediaItem(record);
+    return record.id;
+  }
+
+  Future<MediaItem?> _emptyEntryFor(
+    DownloadJob job,
+    int durationSeconds, [
+    NewMediaItemRecord? record,
+  ]) async => findEmptyEntry(
+    await _library.listMediaItems(const MediaLibraryFilter()),
+    sourceProvider: job.sourceProvider,
+    sourceUrl: job.sourceUrl,
+    durationSeconds: durationSeconds,
+    audioHash: record?.audioHash,
+  );
 
   Future<String?> _extractCover(String jobId, DownloadedSource source) =>
       _tools.extractFrameCover(
@@ -215,13 +242,15 @@ class DownloadPipeline {
       format: job.audioFormat,
     );
     await _workspace.ensureDirectory(settings.outputDirectory);
+    // A faixa que já existe sem áudio empresta título e autor às tags.
+    final entry = await _emptyEntryFor(job, source.durationSeconds);
     await _tools.convertToAudio(
       AudioConversionSpec(
         inputVideoPath: source.videoPath,
         outputAudioPath: output,
         coverJpgPath: coverPath,
-        title: source.title,
-        author: source.author,
+        title: entry?.title ?? source.title,
+        author: entry?.author ?? source.author,
         audioFormat: job.audioFormat,
         bitrateKbps: job.bitrateKbps,
       ),

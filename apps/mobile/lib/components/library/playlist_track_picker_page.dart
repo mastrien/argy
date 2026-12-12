@@ -35,6 +35,7 @@ class PlaylistTrackPickerPage extends StatefulWidget {
     required this.title,
     required this.confirmLabelFor,
     this.idsInPlaylist = const {},
+    this.onlyWithAudio = false,
     super.key,
   });
 
@@ -42,6 +43,9 @@ class PlaylistTrackPickerPage extends StatefulWidget {
   final String title;
   final String Function(int count) confirmLabelFor;
   final Set<String> idsInPlaylist;
+
+  /// Para exportar: sem o arquivo aqui não há o que pôr no pacote.
+  final bool onlyWithAudio;
 
   @override
   State<PlaylistTrackPickerPage> createState() =>
@@ -53,6 +57,7 @@ class _PlaylistTrackPickerPageState extends State<PlaylistTrackPickerPage> {
       PlaylistTrackPickerController(
         library: widget.library,
         idsInPlaylist: widget.idsInPlaylist,
+        onlyWithAudio: widget.onlyWithAudio,
       );
 
   @override

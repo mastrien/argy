@@ -34,7 +34,8 @@ class MediaMetadataEditor {
         endSeconds: edit.playbackEndSeconds,
         durationSeconds: item.durationSeconds,
       );
-      if (edit.hasAudioTagChangesFor(item)) {
+      // Uma entrada sem áudio não tem tags para regravar.
+      if (item.hasLocalAudio && edit.hasAudioTagChangesFor(item)) {
         await _rewriteFile(item, edit);
       }
       // Se o banco falhar aqui, salvar de novo conclui: a escrita é repetível.
