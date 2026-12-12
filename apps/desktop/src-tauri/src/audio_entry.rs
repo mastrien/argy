@@ -4,12 +4,13 @@
 use rusqlite::params;
 
 use crate::download_source_stage::now_epoch_ms;
-use crate::error::ArgyResult;
+use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{
     AudioOutputFormat, MediaCategory, MediaItem, MediaLibraryFilter, MediaSourceProvider,
     NewMediaItemRecord,
 };
+use crate::package_import::discard_imported_tracks;
 
 /// Diferença de duração ainda aceita entre duas cópias da mesma origem.
 const DURATION_TOLERANCE_SECONDS: u64 = 2;
@@ -89,8 +90,12 @@ pub fn save_downloaded_audio(
     if let Some(entry) = find_empty_entry(db, &wanted)? {
         let audio = FilledAudio::from_record(&record, audio_hash);
         if db.fill_empty_entry(&entry.id, &audio)? {
-            // Só depois de preencher: até lá, refazer o download é o certo.
-            db.link_download_result_media(job_id, &entry.id, now_epoch_ms())?;
+            // Só depois de preencher: até lá, refazer o download é o certo. A
+            // entrada já aponta para o arquivo, então uma falha aqui não pode
+            // subir: quem chama apagaria o áudio.
+            if let Err(err) = db.link_download_result_media(job_id, &entry.id, now_epoch_ms()) {
+                eprintln!("Download não vinculado à faixa: {err}");
+            }
             return Ok(entry.id);
         }
     }
@@ -104,6 +109,43 @@ pub fn save_downloaded_audio(
         eprintln!("Hash do áudio não gravado: {err}");
     }
     Ok(media_id)
+}
+
+/// Entradas sem áudio que uma importação preencheu nesta sessão.
+pub type FilledIds = std::collections::HashSet<String>;
+
+/// Anota quando a faixa foi para uma entrada que já existia (outro `id` que não
+/// o novo).
+pub fn note_filled_entry(filled: &mut FilledIds, new_id: &str, stored_id: &str) {
+    if stored_id != new_id {
+        filled.insert(stored_id.to_string());
+    }
+}
+
+/// Cancelar uma importação: a entrada preenchida esvazia, a faixa criada é
+/// apagada. Uma falha não impede o resto de ser desfeito.
+pub fn discard_import(
+    db: &LibraryDatabase,
+    filled: &mut FilledIds,
+    media_ids: &[String],
+) -> ArgyResult<()> {
+    let mut first_error = None;
+    let mut created = Vec::new();
+    for media_id in media_ids {
+        if !filled.remove(media_id) {
+            created.push(media_id.clone());
+            continue;
+        }
+        match revert_filled_entry(db, media_id) {
+            // Excluída durante a importação: não há o que desfazer.
+            Ok(()) | Err(ArgyError::NotFound(_)) => {}
+            Err(err) => {
+                first_error.get_or_insert(err);
+            }
+        }
+    }
+    let discarded = discard_imported_tracks(db, &created);
+    first_error.map_or(discarded, Err)
 }
 
 /// Desfaz o preenchimento de uma importação cancelada: apaga os arquivos e a

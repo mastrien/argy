@@ -3,7 +3,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::audio_entry::{find_empty_entry, revert_filled_entry, WantedAudio};
+use crate::audio_entry::{
+    discard_import, find_empty_entry, note_filled_entry, revert_filled_entry,
+    save_downloaded_audio, FilledAudio, FilledIds, WantedAudio,
+};
 use crate::download_domain::EnqueueDownloadRequest;
 use crate::download_orchestrator::{enqueue_download_jobs, process_download_job};
 use crate::download_orchestrator_tests::FakeToolsDriver;
@@ -43,21 +46,42 @@ impl Drop for Folder {
 }
 
 fn add(db: &LibraryDatabase, id: &str, url: &str, duration: u64, file: &str) {
-    db.insert_media_item(NewMediaItemRecord {
+    add_as(db, id, url, duration, file, MediaCategory::Podcast);
+}
+
+fn add_as(
+    db: &LibraryDatabase,
+    id: &str,
+    url: &str,
+    duration: u64,
+    file: &str,
+    category: MediaCategory,
+) {
+    db.insert_media_item(record(id, url, duration, file, category))
+        .expect("insert");
+}
+
+fn record(
+    id: &str,
+    url: &str,
+    duration: u64,
+    file: &str,
+    category: MediaCategory,
+) -> NewMediaItemRecord {
+    NewMediaItemRecord {
         id: id.to_string(),
         title: "Meu nome".to_string(),
         author: "Minha banda".to_string(),
         source_url: url.to_string(),
         source_provider: MediaSourceProvider::Youtube,
         duration_seconds: duration,
-        manual_category: Some(MediaCategory::Podcast),
+        manual_category: Some(category),
         audio_format: AudioOutputFormat::Mp3,
         bitrate_kbps: 320,
         file_path: file.to_string(),
         cover_art_path: None,
         created_at_epoch_ms: 1,
-    })
-    .expect("insert");
+    }
 }
 
 fn entry_in_playlist(db: &LibraryDatabase, url: &str, duration: u64) {
@@ -167,12 +191,13 @@ fn importing_a_package_fills_the_entry_and_cancelling_empties_it_again() {
     let other = folder.database("other");
     let audio = folder.0.join("origem.mp3");
     std::fs::write(&audio, "som").expect("audio");
-    add(
+    add_as(
         &other,
         "pc",
         "https://youtu.be/a",
         100,
         &audio.to_string_lossy(),
+        MediaCategory::Music,
     );
     let package = folder.0.join("pacote.zip");
     let mut export = PackageExport::begin(package.clone()).expect("begin");
@@ -207,4 +232,67 @@ fn importing_a_package_fills_the_entry_and_cancelling_empties_it_again() {
     assert!(!PathBuf::from(file).exists());
     assert_eq!(all(&db)[0].file_path, "");
     assert_eq!(db.list_playlist_tracks("p").expect("playlist").len(), 1);
+}
+
+#[test]
+fn cancelling_empties_filled_entries_and_deletes_only_what_was_created() {
+    let folder = Folder::new("cancel");
+    let db = folder.database("db");
+    let file = |name: &str| {
+        let path = folder.0.join(name);
+        std::fs::write(&path, "som").expect("audio");
+        path
+    };
+    let filled_file = file("preenchida.mp3");
+    let created_file = file("criada.mp3");
+    add(&db, "preenchida", "u1", 100, &filled_file.to_string_lossy());
+    add(&db, "criada", "u2", 100, &created_file.to_string_lossy());
+    let mut filled = FilledIds::new();
+    note_filled_entry(&mut filled, "novo-1", "preenchida");
+    note_filled_entry(&mut filled, "criada", "criada");
+    // Excluída durante a importação: o resto ainda precisa ser desfeito.
+    note_filled_entry(&mut filled, "novo-2", "sumiu");
+    let ids = ["sumiu", "preenchida", "criada"].map(String::from);
+
+    discard_import(&db, &mut filled, &ids).expect("discard");
+
+    let items = all(&db);
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        (items[0].id.as_str(), items[0].file_path.as_str()),
+        ("preenchida", "")
+    );
+    assert!(!filled_file.exists() && !created_file.exists());
+    assert!(filled.is_empty());
+}
+
+#[test]
+fn a_track_that_has_audio_is_never_overwritten() {
+    let folder = Folder::new("guard");
+    let db = folder.database("db");
+    add(&db, "a", "u", 100, "C:/original.mp3");
+    let new = record("x", "u", 100, "C:/outro.mp3", MediaCategory::Music);
+    let audio = FilledAudio::from_record(&new, "h");
+
+    assert!(!db.fill_empty_entry("a", &audio).expect("fill"));
+
+    assert_eq!(all(&db)[0].file_path, "C:/original.mp3");
+}
+
+#[test]
+fn a_filled_download_keeps_its_file_when_the_job_cannot_be_linked() {
+    let folder = Folder::new("unlinked");
+    let db = folder.database("db");
+    add(&db, "cel", "u", 100, "");
+    db.with_connection(|conn| {
+        conn.execute_batch("DROP TABLE download_job_events; DROP TABLE download_jobs;")?;
+        Ok(())
+    })
+    .expect("break jobs");
+    let new = record("novo", "u", 100, "C:/baixado.mp3", MediaCategory::Music);
+
+    let stored = save_downloaded_audio(&db, "job", new, "h").expect("saved");
+
+    assert_eq!(stored, "cel");
+    assert_eq!(all(&db)[0].file_path, "C:/baixado.mp3");
 }

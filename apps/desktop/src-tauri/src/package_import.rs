@@ -186,9 +186,14 @@ fn store_track(
             bitrate_kbps: track.bitrate_kbps,
             duration_seconds: track.duration_seconds,
             audio_hash,
-            category: track.is_category_manual.then_some(track.category),
+            // A categoria da entrada é do usuário; o pacote não a troca, e
+            // assim cancelar não tem o que devolver.
+            category: None,
         };
-        if !db.fill_empty_entry(&entry.id, &audio)? {
+        if !matches!(db.fill_empty_entry(&entry.id, &audio), Ok(true)) {
+            if let Some(cover) = &audio.cover_art_path {
+                let _ = std::fs::remove_file(cover);
+            }
             return Err(ArgyError::InvalidInput(
                 "A faixa mudou durante a importação. Tente de novo.".to_string(),
             ));

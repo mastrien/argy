@@ -1,10 +1,9 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
-use crate::audio_entry::revert_filled_entry;
+use crate::audio_entry::{discard_import, note_filled_entry, FilledIds};
 use crate::download_commands::DownloadRuntimePaths;
 use crate::download_orchestrator::next_id;
 use crate::download_source_stage::now_epoch_ms;
@@ -12,18 +11,16 @@ use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::package_export::PackageExport;
 use crate::package_import::{
-    discard_imported_tracks, import_package_track, preview_package, ImportTarget,
-    PackageImportOutcome, PackageTrackPreview,
+    import_package_track, preview_package, ImportTarget, PackageImportOutcome, PackageTrackPreview,
 };
 use crate::sidecar_runner::{MediaToolsDriver, SidecarCommandDriver};
 
-/// Entradas sem áudio que uma importação preencheu nesta sessão: cancelar as
-/// esvazia de novo, em vez de apagá-las.
+/// Guarda entre um comando e outro o que a importação preencheu.
 #[derive(Default)]
-pub struct FilledEntries(pub Mutex<HashSet<String>>);
+pub struct FilledEntries(pub Mutex<FilledIds>);
 
 impl FilledEntries {
-    fn ids(&self) -> ArgyResult<std::sync::MutexGuard<'_, HashSet<String>>> {
+    fn ids(&self) -> ArgyResult<std::sync::MutexGuard<'_, FilledIds>> {
         self.0
             .lock()
             .map_err(|_| ArgyError::Internal("Importação indisponível.".to_string()))
@@ -150,11 +147,8 @@ pub async fn import_music_package_track(
             import_package_track(&db, Path::new(&package_path), &track_id, &target, &|path| {
                 SidecarCommandDriver.compute_audio_stream_hash(path)
             })?;
-        // Outro id que não o novo: a faixa foi para uma entrada que já existia.
         if let PackageImportOutcome::Imported { media_id: stored } = &outcome {
-            if stored != &media_id {
-                filled.ids()?.insert(stored.clone());
-            }
+            note_filled_entry(&mut *filled.ids()?, &media_id, stored);
         }
         Ok(outcome)
     })
@@ -169,16 +163,5 @@ pub async fn discard_imported_music_tracks(
 ) -> ArgyResult<()> {
     let db = Arc::clone(&db);
     let filled = Arc::clone(&filled);
-    blocking(move || {
-        let mut created = Vec::new();
-        for media_id in media_ids {
-            if filled.ids()?.remove(&media_id) {
-                revert_filled_entry(&db, &media_id)?;
-            } else {
-                created.push(media_id);
-            }
-        }
-        discard_imported_tracks(&db, &created)
-    })
-    .await
+    blocking(move || discard_import(&db, &mut *filled.ids()?, &media_ids)).await
 }
