@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../domain/argy_error.dart';
+import '../../domain/stats/listening_record.dart';
 import '../../domain/sync/sync_library.dart';
+import '../../domain/sync/sync_listening_wire.dart';
 import '../../domain/sync/sync_wire.dart';
 import '../../services/sync/sync_ports.dart';
 
@@ -57,6 +59,19 @@ final class IoSyncServerClient implements SyncServerClientPort {
     body: utf8.encode(jsonEncode(changes)),
     maxBytes: _maxLibraryBytes,
     parse: _parseUnknownIds,
+  );
+
+  @override
+  Future<List<ListeningRecord>> exchangeListening(
+    Uri server,
+    String token,
+    Map<String, Object?> listening,
+  ) => _exchange(
+    server.replace(path: '/sync/listening'),
+    token,
+    body: utf8.encode(jsonEncode(listening)),
+    maxBytes: _maxLibraryBytes,
+    parse: (body) => parseSyncListening(jsonDecode(body)),
   );
 
   Future<T> _exchange<T>(

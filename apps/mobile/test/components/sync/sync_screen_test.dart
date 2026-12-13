@@ -191,6 +191,20 @@ void main() {
     expect(find.textContaining('Outras mudanças: 1'), findsOneWidget);
   });
 
+  testWidgets('avisa quando só o tempo ouvido ficou de fora', (tester) async {
+    await SyncConnection(client: client, store: store).pair(sampleSyncQr);
+    await pumpScreen(tester);
+    client.listeningFailure = const ArgyNetworkError('caiu');
+
+    await tap(tester, 'Sincronizar agora');
+
+    expect(find.text('Sincronizado'), findsOneWidget);
+    expect(
+      find.textContaining('O tempo ouvido não foi sincronizado'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('mostra a falha da sincronização', (tester) async {
     await SyncConnection(client: client, store: store).pair(sampleSyncQr);
     await pumpScreen(tester);

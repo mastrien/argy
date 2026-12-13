@@ -1,9 +1,22 @@
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/media/media_category.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
+import 'package:argy/domain/stats/listening_record.dart';
 import 'package:argy/services/sync/sync_runner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../domain/sync/sync_test_support.dart';
 import '../support/fake_sync_ports.dart';
+
+ListeningRecord _heard(String mediaId) => ListeningRecord(
+  day: '2026-12-01',
+  mediaId: mediaId,
+  title: 'T',
+  author: 'A',
+  provider: MediaSourceProvider.youtube,
+  category: MediaCategory.music,
+  listenedMs: 10,
+);
 
 void main() {
   late FakeSyncServerClient client;
@@ -11,6 +24,7 @@ void main() {
   late InMemorySyncBaseStore bases;
   late InMemorySyncPairingStore pairings;
   late SyncRunner runner;
+  late InMemorySyncListening listening;
 
   setUp(() async {
     client = FakeSyncServerClient()
@@ -19,11 +33,13 @@ void main() {
     client.snapshot = library([track('pc')]);
     bases = InMemorySyncBaseStore();
     pairings = InMemorySyncPairingStore();
+    listening = InMemorySyncListening()..own = [_heard('cel')];
     runner = buildFakeSyncRunner(
       client: client,
       pairings: pairings,
       library: phone,
       bases: bases,
+      listening: listening,
     );
     await runner.connection.pair(sampleSyncQr);
   });
@@ -84,6 +100,7 @@ void main() {
       client: client,
       library: phone,
       bases: bases,
+      listening: InMemorySyncListening(),
       beforeRead: () async => order.add('grava ${phone.applied.length}'),
       afterApply: (renames) async => order.add('avisa ${phone.applied.length}'),
     );
@@ -91,6 +108,30 @@ void main() {
     await runner.run();
 
     expect(order, ['grava 0', 'avisa 1']);
+  });
+
+  test('troca o tempo ouvido e guarda o do PC à parte', () async {
+    client.computerListening = [_heard('pc')];
+
+    final summary = await runner.run();
+
+    final sent = client.sentListening.single;
+    expect(sent['deviceId'], 'cel-1');
+    expect(((sent['records']! as List).single as Map)['mediaId'], 'cel');
+    expect(listening.peers['pc-1']?.single.mediaId, 'pc');
+    expect(summary.hasSyncedListening, isTrue);
+  });
+
+  test('falha só no tempo ouvido não desfaz a biblioteca', () async {
+    client.listeningFailure = const ArgyNetworkError('caiu');
+
+    final summary = await runner.run();
+
+    expect(summary.hasSyncedListening, isFalse);
+    expect(summary.isComplete, isTrue);
+    expect(phone.applied, hasLength(1));
+    expect(bases.bases, contains('pc-1'));
+    expect(listening.peers, isEmpty);
   });
 
   test('sem pareamento não há o que sincronizar', () async {

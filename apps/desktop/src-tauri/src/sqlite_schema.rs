@@ -132,6 +132,18 @@ pub fn initialize_sqlite_schema(
             PRIMARY KEY (day, media_id)
         );
 
+        CREATE TABLE IF NOT EXISTS listening_peer (
+            peer_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            media_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            source_provider TEXT NOT NULL,
+            category TEXT NOT NULL,
+            listened_ms INTEGER NOT NULL,
+            PRIMARY KEY (peer_id, day, media_id)
+        );
+
         CREATE TABLE IF NOT EXISTS playback_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             occurred_at_epoch_ms INTEGER NOT NULL,

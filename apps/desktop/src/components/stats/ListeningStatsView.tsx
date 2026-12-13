@@ -84,7 +84,8 @@ function ClearHistoryButton({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-muted-foreground">
-        Apagar o tempo ouvido? As mídias não são afetadas.
+        Apagar o tempo ouvido? As mídias não são afetadas. O que se ouviu no celular pareado
+        volta na próxima sincronização.
       </span>
       <SmoothButton autoFocus onClick={() => setIsConfirming(false)} size="sm" variant="ghost">
         Cancelar

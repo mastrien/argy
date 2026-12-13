@@ -62,15 +62,20 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
 - Uma entrada sem áudio cujo par foi excluído também sai: não há arquivo em lugar
   nenhum. A sincronização nunca apaga um arquivo de áudio.
 - Estatísticas: cada aparelho é dono das próprias contagens; o outro as guarda à
-  parte e as telas somam as duas. Não há conflito.
+  parte e as telas somam as duas. Não há conflito. A cada sincronização cada um
+  manda o histórico inteiro (até 20 000 registros, os dias mais recentes) e o
+  outro troca o que guardava dele, então apagar o histórico num aparelho também o
+  tira do outro. Apagar limpa as duas partes; a do par volta na próxima vez.
+  Uma falha só nesta troca não desfaz o resto da sincronização.
 
 ## 5. Protocolo
 
 | Rota | Uso |
 |---|---|
 | `GET /sync/info` | identifica o servidor |
-| `GET /sync/snapshot` | faixas, playlists e escutas do PC |
-| `POST /sync/apply` | mudanças que o PC deve aplicar, e escutas do celular |
+| `GET /sync/snapshot` | faixas e playlists do PC |
+| `POST /sync/apply` | mudanças que o PC deve aplicar |
+| `POST /sync/listening` | entrega as escutas do celular e devolve as do PC |
 | `GET /sync/media/{id}/audio` e `/cover` | o celular baixa do PC |
 | `GET /sync/requests` | o que o PC quer baixar do celular |
 | `PUT /sync/media/{id}/audio` e `/cover` | o celular envia ao PC |

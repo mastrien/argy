@@ -28,6 +28,7 @@ import 'adapters/sqlite/sqlite_media_library.dart';
 import 'adapters/sqlite/sqlite_playback_interactions.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
 import 'adapters/sqlite/sqlite_sync_library.dart';
+import 'adapters/sqlite/sqlite_sync_listening.dart';
 import 'adapters/sync/file_sync_base_store.dart';
 import 'adapters/sync/file_sync_pairing_store.dart';
 import 'adapters/sync/io_sync_server_client.dart';
@@ -214,6 +215,7 @@ SyncRunner _buildSync(
     client: client,
     library: SqliteSyncLibrary(database),
     bases: bases,
+    listening: SqliteSyncListening(database),
     beforeRead: playback.flushPosition,
     afterApply: (renames) async => playback.adoptLibrary(
       renames,

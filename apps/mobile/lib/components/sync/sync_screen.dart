@@ -151,6 +151,13 @@ class _SyncScreenState extends State<SyncScreen> {
 }
 
 String describeSyncSummary(SyncSummary summary) {
+  final changes = _describeChanges(summary);
+  return summary.hasSyncedListening
+      ? changes
+      : '$changes O tempo ouvido não foi sincronizado desta vez.';
+}
+
+String _describeChanges(SyncSummary summary) {
   if (summary.newOnPhone + summary.newOnComputer + summary.updated == 0) {
     return 'Os dois aparelhos já estavam iguais.';
   }

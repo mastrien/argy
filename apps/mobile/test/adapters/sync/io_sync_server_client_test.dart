@@ -116,6 +116,28 @@ void main() {
     ]);
   });
 
+  test('envia as escutas daqui e lê as do computador', () async {
+    String? received;
+    final (url, requests) = await _serve((request) async {
+      received = await utf8.decodeStream(request);
+      request.response.write(
+        '{"records":[{"day":"2026-12-01","mediaId":"m1","title":"T",'
+        '"author":"A","sourceProvider":"youtube","category":"music",'
+        '"listenedMs":7}]}',
+      );
+      await request.response.close();
+    });
+
+    final records = await IoSyncServerClient().exchangeListening(url, 't', {
+      'deviceId': 'cel',
+    });
+
+    expect(requests.single.uri.path, '/sync/listening');
+    expect(requests.single.method, 'POST');
+    expect(received, '{"deviceId":"cel"}');
+    expect((records.single.mediaId, records.single.listenedMs), ('m1', 7));
+  });
+
   test('um corpo que para no meio não prende o cliente', () async {
     final (url, _) = await _serve((request) async {
       request.response

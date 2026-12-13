@@ -1,3 +1,4 @@
+import '../../domain/stats/listening_record.dart';
 import '../../domain/sync/sync_library.dart';
 import '../../domain/sync/sync_pairing.dart';
 
@@ -25,6 +26,13 @@ abstract interface class SyncServerClientPort {
     Uri server,
     String token,
     Map<String, Object?> changes,
+  );
+
+  /// Entrega as escutas deste aparelho e devolve as do computador.
+  Future<List<ListeningRecord>> exchangeListening(
+    Uri server,
+    String token,
+    Map<String, Object?> listening,
   );
 }
 

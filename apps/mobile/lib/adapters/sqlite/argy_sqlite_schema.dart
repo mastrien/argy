@@ -6,7 +6,7 @@ const int argySqliteSchemaVersion = 1;
 
 // Espelho de apps/desktop/src-tauri/src/sqlite_schema.rs; mudanças de coluna
 // ou tabela precisam acontecer nos dois lados. Exceções declaradas:
-// `listening_daily` e `playback_events` existem só no Mobile por enquanto.
+// `sync_device` existe só no Mobile.
 const List<String> _createStatements = [
   '''
 CREATE TABLE IF NOT EXISTS media_items (
@@ -78,8 +78,7 @@ CREATE TABLE IF NOT EXISTS download_jobs (
   '''
 CREATE INDEX IF NOT EXISTS idx_download_jobs_created
   ON download_jobs (created_at_epoch_ms DESC)''',
-  // Só no Mobile por enquanto (sem chave estrangeira: o histórico sobrevive à
-  // exclusão da mídia). Quando o Desktop ganhar estatísticas, espelhar lá.
+  // Sem chave estrangeira: o histórico sobrevive à exclusão da mídia.
   '''
 CREATE TABLE IF NOT EXISTS listening_daily (
   day TEXT NOT NULL,
@@ -90,6 +89,26 @@ CREATE TABLE IF NOT EXISTS listening_daily (
   category TEXT NOT NULL,
   listened_ms INTEGER NOT NULL,
   PRIMARY KEY (day, media_id)
+)''',
+  // O tempo ouvido no outro aparelho; só as telas somam os dois.
+  '''
+CREATE TABLE IF NOT EXISTS listening_peer (
+  peer_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  media_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  author TEXT NOT NULL,
+  source_provider TEXT NOT NULL,
+  category TEXT NOT NULL,
+  listened_ms INTEGER NOT NULL,
+  PRIMARY KEY (peer_id, day, media_id)
+)''',
+  // Só no Mobile. Fica no banco para o backup levar junto do histórico: um
+  // identificador novo sobre um histórico restaurado o contaria duas vezes.
+  '''
+CREATE TABLE IF NOT EXISTS sync_device (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  device_id TEXT NOT NULL
 )''',
   // Só no Mobile por enquanto (sem chave estrangeira: o histórico sobrevive à
   // exclusão da mídia). Quando o Desktop ganhar recomendação, espelhar lá.
