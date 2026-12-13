@@ -14,6 +14,7 @@ import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/services/sync/sync_media_ports.dart';
 import 'package:argy/components/theme/build_argy_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/entry_test_data.dart';
@@ -97,6 +98,44 @@ void main() {
     expect(rig.media.items.first.hasLocalAudio, isTrue);
     expect(reloads, 1);
     expect(find.text('"Faixa a" baixada.'), findsOneWidget);
+  });
+
+  testWidgets('durante o download a linha avisa e não oferece outro', (
+    tester,
+  ) async {
+    final gate = rig.transfers.gate = Completer<void>();
+    await pump(tester, tile(() {}));
+    await tap(tester, find.text('Faixa a'));
+    await tester.tap(find.text('Baixar do computador'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Baixando do computador - '), findsOneWidget);
+
+    await tester.tap(find.text('Faixa a'));
+    await tester.pumpAndSettle();
+    expect(find.text('Faixa só no computador'), findsNothing);
+    expect(find.text('"Faixa a" já está sendo baixada.'), findsOneWidget);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Baixando do computador - '), findsNothing);
+    expect(rig.transfers.requested, hasLength(1));
+  });
+
+  testWidgets('o título da tela não é cortado em aparelho estreito', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await pump(tester, PeerTracksScreen(downloader: rig.downloader));
+
+    final title = tester.renderObject<RenderParagraph>(
+      find.text('Músicas em um só aparelho'),
+    );
+    expect(title.didExceedMaxLines, isFalse);
+    expect(tester.getRect(find.byType(FittedBox)).right, lessThan(360));
   });
 
   testWidgets('o aviso mostra por que não baixou', (tester) async {

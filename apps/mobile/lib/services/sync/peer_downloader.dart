@@ -63,6 +63,8 @@ class PeerDownloader {
   /// De 0 a 1, por registro do histórico em andamento.
   Map<int, double> get activeProgress => Map.unmodifiable(_progress);
 
+  bool isDownloading(String trackId) => _running.contains(trackId);
+
   static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   Future<PeerDifference> compare() async {
@@ -89,6 +91,7 @@ class PeerDownloader {
       await _recorded(entry, onProgress);
     } finally {
       _running.remove(trackId);
+      _changes.add(null);
     }
   }
 

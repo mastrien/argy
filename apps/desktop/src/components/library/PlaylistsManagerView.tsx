@@ -39,6 +39,7 @@ export interface PlaylistsManagerViewProps {
   onEnqueueTrack?: (item: LibraryMediaItem, placement: "next" | "end") => void;
   libraryItems?: readonly LibraryMediaItem[];
   onAddTracks?: (playlistId: string, mediaIds: readonly string[]) => Promise<void>;
+  onMissingAudio?: (item: LibraryMediaItem) => void;
 }
 
 export function PlaylistsManagerView({
@@ -55,6 +56,7 @@ export function PlaylistsManagerView({
   onEnqueueTrack,
   libraryItems = [],
   onAddTracks,
+  onMissingAudio,
 }: PlaylistsManagerViewProps) {
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [pendingDeletionId, setPendingDeletionId] = useState<string | null>(null);
@@ -218,9 +220,11 @@ export function PlaylistsManagerView({
                     <div className="flex items-center gap-1.5">
                       <SmoothButton
                         aria-label={`Tocar ${track.title}`}
-                        disabled={!hasLocalAudio(track)}
+                        disabled={!hasLocalAudio(track) && !onMissingAudio}
                         color="accent"
-                        onClick={() => onPlayTrack(track)}
+                        onClick={() =>
+                          hasLocalAudio(track) ? onPlayTrack(track) : onMissingAudio?.(track)
+                        }
                         size="icon-sm"
                         variant="candy"
                       >

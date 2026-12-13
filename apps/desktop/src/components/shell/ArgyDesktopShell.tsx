@@ -11,6 +11,7 @@ import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection"
 import { PeerTransfersPanel } from "@/components/sync/PeerTransfersPanel";
 import { SyncPairingSection } from "@/components/sync/SyncPairingSection";
 import { SyncPeerTracksSection } from "@/components/sync/SyncPeerTracksSection";
+import { useMissingAudioPrompt } from "@/components/sync/useMissingAudioPrompt";
 import { useSyncLibraryRefresh } from "@/components/sync/useSyncLibraryRefresh";
 import { createDefaultSyncPort } from "@/adapters/syncAdapters";
 import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
@@ -123,6 +124,7 @@ export function ArgyDesktopShell({
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
   });
   const phoneSyncPort = useMemo(() => syncPort ?? createDefaultSyncPort(), [syncPort]);
+  const missingAudio = useMissingAudioPrompt(phoneSyncPort);
   useSyncLibraryRefresh(phoneSyncPort, () => {
     void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.");
   });
@@ -237,6 +239,7 @@ export function ArgyDesktopShell({
                 playback.playMediaItem(item, sectionItems);
               }}
               playlists={ctrl.playlists}
+              onMissingAudio={missingAudio.open}
             />
           ) : null}
 
@@ -285,6 +288,7 @@ export function ArgyDesktopShell({
               playlists={ctrl.playlists}
               selectedPlaylistId={ctrl.selectedPlaylistId}
               selectedTracks={ctrl.playlistTracks}
+              onMissingAudio={missingAudio.open}
             />
           ) : null}
 
@@ -327,35 +331,28 @@ export function ArgyDesktopShell({
             <>
               <SyncPairingSection syncPort={phoneSyncPort} />
               <SyncPeerTracksSection syncPort={phoneSyncPort} />
+              <MusicPackagesSection items={ctrl.libraryItems} packages={musicPackages} />
+              <AudioDeduplicationSection
+                items={ctrl.libraryItems}
+                onLibraryChanged={() =>
+                  void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.")
+                }
+                port={deduplicationPort}
+              />
+              <DesktopSettingsView
+                errorMessage={ctrl.settingsError}
+                isCheckingUpdates={isCheckingUpdates}
+                onCheckForUpdates={onCheckForUpdates}
+                onSaveSettings={(next) => void ctrl.handleSaveSettings(next)}
+                saveStatus={ctrl.settingsStatus}
+                settings={ctrl.settings}
+              />
             </>
-          ) : null}
-
-          {ctrl.activeSection === "settings" ? (
-            <MusicPackagesSection items={ctrl.libraryItems} packages={musicPackages} />
-          ) : null}
-
-          {ctrl.activeSection === "settings" ? (
-            <AudioDeduplicationSection
-              items={ctrl.libraryItems}
-              onLibraryChanged={() =>
-                void ctrl.runLibraryMutation(async () => undefined, "Erro ao recarregar.")
-              }
-              port={deduplicationPort}
-            />
-          ) : null}
-
-          {ctrl.activeSection === "settings" ? (
-            <DesktopSettingsView
-              errorMessage={ctrl.settingsError}
-              isCheckingUpdates={isCheckingUpdates}
-              onCheckForUpdates={onCheckForUpdates}
-              onSaveSettings={(next) => void ctrl.handleSaveSettings(next)}
-              saveStatus={ctrl.settingsStatus}
-              settings={ctrl.settings}
-            />
           ) : null}
         </main>
       </div>
+
+      {missingAudio.dialog}
 
       {playback.isQueueOpen ? (
         <div className="mx-auto w-full max-w-6xl shrink-0 border-t border-border bg-background/95 px-4 py-2">

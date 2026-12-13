@@ -41,7 +41,11 @@ class _PeerTracksScreenState extends State<PeerTracksScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Músicas em um só aparelho'),
+      // Encolhe em vez de cortar em telas estreitas.
+      title: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('Músicas em um só aparelho'),
+      ),
       actions: [
         ListenableBuilder(
           listenable: _controller,
