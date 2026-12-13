@@ -58,14 +58,19 @@ mod sync_entry_tests;
 mod sync_http;
 mod sync_listening;
 mod sync_media;
+mod sync_media_routes;
 mod sync_pairing;
 mod sync_protocol;
 mod sync_repository;
+mod sync_requests;
 mod sync_server;
 #[cfg(test)]
 mod sync_server_tests;
 #[cfg(test)]
 mod sync_tests;
+mod sync_upload;
+#[cfg(test)]
+mod sync_upload_tests;
 mod yt_dlp_diagnostics;
 mod yt_dlp_release;
 mod yt_dlp_runner;
@@ -151,6 +156,7 @@ pub fn run() -> Result<(), tauri::Error> {
             let sync = Arc::new(sync_commands::SyncService::new(
                 Arc::clone(&database),
                 std::net::Ipv4Addr::UNSPECIFIED,
+                covers_root.clone(),
                 {
                     let handle = app.handle().clone();
                     // A interface recarrega quando o celular muda a biblioteca.
@@ -159,6 +165,9 @@ pub fn run() -> Result<(), tauri::Error> {
                     })
                 },
             ));
+            if let Err(err) = database.recover_peer_uploads() {
+                eprintln!("Envios interrompidos não foram acertados: {err}");
+            }
             if let Err(err) = sync.resume() {
                 eprintln!("Sincronização não foi ligada: {err}");
             }
@@ -218,6 +227,9 @@ pub fn run() -> Result<(), tauri::Error> {
             sync_commands::get_sync_status,
             sync_commands::set_sync_enabled,
             sync_commands::reset_sync_pairing,
+            sync_commands::get_peer_overview,
+            sync_commands::request_peer_track,
+            sync_commands::forget_peer_request,
             listening_commands::add_listening_time,
             listening_commands::list_listening_time,
             listening_commands::clear_listening_time,

@@ -9,6 +9,7 @@ import 'package:argy/adapters/sqlite/open_argy_database.dart';
 import 'package:argy/adapters/sqlite/sqlite_peer_transfers.dart';
 import 'package:argy/domain/sync/peer_transfer.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
+import 'package:argy/domain/sync/sync_pairing.dart';
 import 'support/fake_download_keep_alive.dart';
 import 'support/fake_media_tools.dart';
 import 'support/fake_sync_ports.dart';
@@ -170,5 +171,65 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Versão $argyMobileAppVersion'), findsOneWidget);
+  });
+
+  testWidgets('entrypoint atende os pedidos do computador pareado', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final asked = <String>[];
+
+    // Sem isto o teste responde 400 a qualquer pedido HTTP. Este é o último
+    // teste: o agendamento dele reage aos ciclos de vida dos que viessem depois.
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+
+    await tester.runAsync(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        asked.add('${request.method} ${request.uri.path}');
+        request.response.write(
+          request.uri.path == '/sync/info'
+              ? '{"serverId":"pc-1","name":"PC","protocolVersion":1}'
+              : '{"requested":[]}',
+        );
+        await request.response.close();
+      });
+      await app.bootstrapArgyApp(
+        databaseFactoryFfi,
+        inMemoryDatabasePath,
+        workspace: const LocalDownloadWorkspace(
+          stagingRoot: '/nonexistent/staging',
+          coversRoot: '/nonexistent/covers',
+        ),
+        tools: MethodChannelMediaTools(),
+        updates: UpdateRig().controller,
+        attachMediaSession: (_) async {},
+        keepAlive: FakeDownloadKeepAlive(),
+        syncPairings: InMemorySyncPairingStore()
+          ..pairing = SyncPairing(
+            name: 'PC',
+            urls: [Uri.parse('http://127.0.0.1:${server.port}')],
+            token: 't',
+          ),
+        syncBases: InMemorySyncBaseStore(),
+        peerServeEvery: const Duration(minutes: 5),
+      );
+      for (var i = 0; i < 200 && asked.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      // Fora da tela o agendamento para.
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await server.close(force: true);
+    });
+
+    expect(asked, ['GET /sync/info', 'POST /sync/requests']);
   });
 }

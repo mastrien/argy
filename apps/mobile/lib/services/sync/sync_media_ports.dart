@@ -14,4 +14,21 @@ abstract interface class SyncMediaClientPort {
     required String targetPath,
     TransferProgress? onProgress,
   });
+
+  /// Conta as faixas sem áudio aqui e devolve os `id` que o computador pediu.
+  Future<List<String>> fetchRequests(
+    Uri server,
+    String token,
+    List<String> missingAudio,
+  );
+
+  /// Envia um arquivo que o computador pediu.
+  Future<void> upload(
+    Uri server,
+    String token, {
+    required String trackId,
+    required SyncMediaKind kind,
+    required String filePath,
+    required String contentType,
+  });
 }

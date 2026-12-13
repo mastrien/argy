@@ -77,7 +77,7 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
 | `POST /sync/apply` | mudanças que o PC deve aplicar |
 | `POST /sync/listening` | entrega as escutas do celular e devolve as do PC |
 | `GET /sync/media/{id}/audio` e `/cover` | o celular baixa do PC |
-| `GET /sync/requests` | o que o PC quer baixar do celular |
+| `POST /sync/requests` | o celular diz o que falta nele e lê o que o PC pediu |
 | `PUT /sync/media/{id}/audio` e `/cover` | o celular envia ao PC |
 
 **Baixar do par no celular**: tocar numa faixa que só existe no computador avisa e
@@ -91,7 +91,12 @@ Os `id` que chegam pela rede viram nomes de arquivo: só letras, números e
 `-_.`, sem começar por ponto, nos dois aparelhos.
 
 Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, atendido
-quando o app do celular está aberto e na mesma rede.
+quando o app do celular está aberto e na mesma rede. A cada 30 s na tela, o
+celular manda em `POST /sync/requests` as faixas que não tem e recebe as que o PC
+pediu; envia a capa e o áudio por `PUT`. O PC só aceita o que pediu e ainda é uma
+entrada sem áudio, grava num arquivo escondido e só preenche a entrada quando
+chega inteiro. Cada pedido aparece em Downloads e em Configurações, com o
+progresso, e fica no histórico com o resultado.
 
 ## 6. Etapas
 

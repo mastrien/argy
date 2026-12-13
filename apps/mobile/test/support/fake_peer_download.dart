@@ -25,6 +25,36 @@ final class FakeSyncMediaClient implements SyncMediaClientPort {
   /// Enquanto não completar, o download não termina.
   Completer<void>? gate;
 
+  /// O que o computador pede, e o que se respondeu que falta aqui.
+  List<String> requestedByComputer = const [];
+  final List<List<String>> reportedMissing = [];
+  final List<(String, SyncMediaKind, String, String)> uploads = [];
+  final Map<String, ArgyError> uploadFailures = {};
+
+  @override
+  Future<List<String>> fetchRequests(
+    Uri server,
+    String token,
+    List<String> missingAudio,
+  ) async {
+    reportedMissing.add(missingAudio);
+    await gate?.future;
+    return requestedByComputer;
+  }
+
+  @override
+  Future<void> upload(
+    Uri server,
+    String token, {
+    required String trackId,
+    required SyncMediaKind kind,
+    required String filePath,
+    required String contentType,
+  }) async {
+    if (uploadFailures['$trackId/${kind.name}'] case final error?) throw error;
+    uploads.add((trackId, kind, filePath, contentType));
+  }
+
   @override
   Future<String> download(
     Uri server,

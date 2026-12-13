@@ -145,7 +145,12 @@ class _PeerTracksScreenState extends State<PeerTracksScreen> {
       style: Theme.of(context).textTheme.titleMedium,
     ),
     if (difference.onlyHere.isEmpty)
-      const Text('O computador tem tudo o que está aqui.'),
+      const Text('O computador tem tudo o que está aqui.')
+    else
+      const Text(
+        'Peça no computador; este aparelho envia enquanto o Argy estiver '
+        'aberto nele.',
+      ),
     for (final item in difference.onlyHere)
       ListTile(
         contentPadding: EdgeInsets.zero,

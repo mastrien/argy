@@ -33,12 +33,22 @@ class ListeningTimeTracker {
   String _day = '';
   int _pendingMs = 0;
   Future<void> _lastWrite = Future<void>.value();
+  final Map<String, String> _renames = {};
 
   void start() => _playback.addListener(_onPlaybackChanged);
 
   Future<void> dispose() async {
     _playback.removeListener(_onPlaybackChanged);
     await flush();
+  }
+
+  /// A sincronização trocou `id`s no banco: o que a faixa carregada ainda
+  /// tiver a gravar vai para o novo.
+  void adoptRenames(Map<String, String> renames) {
+    for (final entry in _renames.entries.toList()) {
+      _renames[entry.key] = renames[entry.value] ?? entry.value;
+    }
+    _renames.addAll(renames);
   }
 
   /// Grava o que está acumulado; chamado ao pausar, ao trocar de faixa, ao
@@ -50,7 +60,7 @@ class ListeningTimeTracker {
     _pendingMs = 0;
     final record = ListeningRecord(
       day: _day,
-      mediaId: track.id,
+      mediaId: _renames[track.id] ?? track.id,
       title: track.title,
       author: track.author,
       provider: track.sourceProvider,
