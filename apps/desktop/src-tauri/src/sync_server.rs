@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Semaphore};
@@ -13,6 +14,7 @@ use tokio::time::timeout;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::sync_http::{read_body, read_head, write_response, RequestHead};
+use crate::sync_listening::SyncListening;
 use crate::sync_protocol::{SyncChanges, SYNC_PROTOCOL_VERSION};
 
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
@@ -196,8 +198,38 @@ async fn respond(
         }),
         ("GET", "/sync/snapshot") => to_json(&database.build_sync_snapshot()?),
         ("POST", "/sync/apply") => apply(database, head, body_start, stream).await,
+        ("POST", "/sync/listening") => listening(database, head, body_start, stream).await,
         _ => Ok(refusal(404, "Rota desconhecida.")),
     }
+}
+
+/// O corpo já conferido, ou a resposta que recusa o envio.
+async fn authorized_body(
+    database: &LibraryDatabase,
+    head: &RequestHead,
+    body_start: Vec<u8>,
+    stream: &mut TcpStream,
+) -> ArgyResult<Result<Vec<u8>, Reply>> {
+    let Some(length) = head.content_length else {
+        return Ok(Err(refusal(400, "Falta o tamanho do envio.")));
+    };
+    if length > MAX_BODY_BYTES {
+        return Ok(Err(refusal(413, "Envio grande demais.")));
+    }
+    let body = timeout(BODY_TIMEOUT, read_body(stream, body_start, length)).await;
+    let Ok(Some(body)) = body else {
+        return Ok(Err(refusal(400, "O envio não chegou inteiro.")));
+    };
+    // O token pode ter sido trocado enquanto o corpo chegava.
+    if !is_authorized(database, head)? {
+        return Ok(Err(unpaired()));
+    }
+    Ok(Ok(body))
+}
+
+fn from_json<T: DeserializeOwned>(body: &[u8]) -> ArgyResult<T> {
+    serde_json::from_slice(body)
+        .map_err(|err| ArgyError::InvalidInput(format!("Envio inválido: {err}")))
 }
 
 async fn apply(
@@ -206,21 +238,26 @@ async fn apply(
     body_start: Vec<u8>,
     stream: &mut TcpStream,
 ) -> ArgyResult<Reply> {
-    let Some(length) = head.content_length else {
-        return Ok(refusal(400, "Falta o tamanho do envio."));
-    };
-    if length > MAX_BODY_BYTES {
-        return Ok(refusal(413, "Envio grande demais."));
+    match authorized_body(database, head, body_start, stream).await? {
+        Ok(body) => {
+            let changes: SyncChanges = from_json(&body)?;
+            to_json(&database.apply_sync_changes(&changes)?)
+        }
+        Err(refused) => Ok(refused),
     }
-    let body = timeout(BODY_TIMEOUT, read_body(stream, body_start, length)).await;
-    let Ok(Some(body)) = body else {
-        return Ok(refusal(400, "O envio não chegou inteiro."));
-    };
-    // O token pode ter sido trocado enquanto o corpo chegava.
-    if !is_authorized(database, head)? {
-        return Ok(unpaired());
+}
+
+async fn listening(
+    database: &LibraryDatabase,
+    head: &RequestHead,
+    body_start: Vec<u8>,
+    stream: &mut TcpStream,
+) -> ArgyResult<Reply> {
+    match authorized_body(database, head, body_start, stream).await? {
+        Ok(body) => {
+            let sent: SyncListening = from_json(&body)?;
+            to_json(&database.exchange_listening(&sent)?)
+        }
+        Err(refused) => Ok(refused),
     }
-    let changes: SyncChanges = serde_json::from_slice(&body)
-        .map_err(|err| ArgyError::InvalidInput(format!("Envio inválido: {err}")))?;
-    to_json(&database.apply_sync_changes(&changes)?)
 }

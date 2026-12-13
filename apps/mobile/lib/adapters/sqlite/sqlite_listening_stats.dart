@@ -46,23 +46,30 @@ final class SqliteListeningStats implements ListeningStatsPort {
   @override
   Future<List<ListeningRecord>> listFrom(String? firstDay) =>
       guardSqliteOperation('Falha ao ler as estatísticas', () async {
-        final rows = await _database.query(
-          'listening_daily',
-          where: firstDay == null ? null : 'day >= ?',
-          whereArgs: firstDay == null ? null : [firstDay],
-          orderBy: 'day ASC, media_id ASC',
+        const columns =
+            'day, media_id, title, author, source_provider, category, '
+            'listened_ms';
+        final rows = await _database.rawQuery(
+          'SELECT $columns FROM (SELECT $columns FROM listening_daily '
+          'UNION ALL SELECT $columns FROM listening_peer) '
+          '${firstDay == null ? '' : 'WHERE day >= ? '}'
+          'ORDER BY day ASC, media_id ASC',
+          firstDay == null ? null : [firstDay],
         );
-        return rows.map(_mapRow).toList(growable: false);
+        return rows.map(mapListeningRow).toList(growable: false);
       });
 
   @override
   Future<void> clear() =>
       guardSqliteOperation('Falha ao apagar as estatísticas', () async {
-        await _database.delete('listening_daily');
+        await _database.transaction((txn) async {
+          await txn.delete('listening_daily');
+          await txn.delete('listening_peer');
+        });
       });
 }
 
-ListeningRecord _mapRow(Map<String, Object?> row) => ListeningRecord(
+ListeningRecord mapListeningRow(Map<String, Object?> row) => ListeningRecord(
   day: row['day']! as String,
   mediaId: row['media_id']! as String,
   title: row['title']! as String,

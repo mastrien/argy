@@ -181,3 +181,30 @@ fn changing_the_token_stops_an_apply_already_on_the_way() {
     assert!(answer(stream).starts_with("HTTP/1.1 401"));
     assert_eq!(fx.db.list_playlists().expect("list").len(), 1);
 }
+
+#[tokio::test]
+async fn exchanges_listening_time_over_http() {
+    let fx = Fixture::new("listening");
+    let (_server, url, token) = fx.serve();
+    let client = reqwest::Client::new();
+    let record = json!({
+        "day": "2026-12-01", "mediaId": "m1", "title": "T", "author": "A",
+        "sourceProvider": "youtube", "category": "music", "listenedMs": 1500,
+    });
+    let body = json!({ "deviceId": "cel", "records": [record] }).to_string();
+    let request = || {
+        client
+            .post(format!("{url}/sync/listening"))
+            .body(body.clone())
+    };
+
+    assert_eq!(send(request(), &"0".repeat(token.len())).await.0, 401);
+    assert!(fx.db.list_listening_time(None).expect("list").is_empty());
+    let (status, reply) = send(request(), &token).await;
+
+    assert_eq!(status, 200);
+    assert_eq!(reply["records"], json!([]));
+    let stored = fx.db.list_listening_time(None).expect("list");
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].listened_ms, 1500);
+}

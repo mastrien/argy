@@ -152,7 +152,8 @@ class _ListeningStatsScreenState extends State<ListeningStatsScreen> {
         title: const Text('Apagar histórico?'),
         content: const Text(
           'O tempo ouvido registrado será apagado. As músicas e os '
-          'podcasts não são afetados.',
+          'podcasts não são afetados. O que se ouviu no computador pareado '
+          'volta na próxima sincronização.',
         ),
         actions: [
           TextButton(

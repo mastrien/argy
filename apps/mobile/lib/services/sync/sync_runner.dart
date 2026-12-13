@@ -1,4 +1,5 @@
 import '../../domain/argy_error.dart';
+import '../../domain/sync/sync_listening_wire.dart';
 import '../../domain/sync/sync_plan.dart';
 import '../../domain/sync/sync_side_changes.dart';
 import '../../domain/sync/sync_wire.dart';
@@ -13,6 +14,7 @@ final class SyncSummary {
     required this.newOnComputer,
     required this.updated,
     required this.isComplete,
+    this.hasSyncedListening = true,
   });
 
   final int newOnPhone;
@@ -22,6 +24,9 @@ final class SyncSummary {
   /// `false` se o computador não reconheceu alguma faixa: a próxima
   /// sincronização compara de novo a partir do mesmo estado.
   final bool isComplete;
+
+  /// `false` se só o tempo ouvido não foi trocado; a biblioteca foi.
+  final bool hasSyncedListening;
 }
 
 /// Uma sincronização inteira (docs/spec-sync.md, seção 4).
@@ -31,6 +36,7 @@ final class SyncRunner {
     required this.client,
     required this.library,
     required this.bases,
+    required this.listening,
     this.beforeRead,
     this.afterApply,
   });
@@ -39,6 +45,7 @@ final class SyncRunner {
   final SyncServerClientPort client;
   final SyncLibraryPort library;
   final SyncBaseStorePort bases;
+  final SyncListeningPort listening;
 
   /// Grava o que ainda está só em memória (a posição que toca).
   final Future<void> Function()? beforeRead;
@@ -74,10 +81,27 @@ final class SyncRunner {
     await afterApply?.call(plan.renames);
     // A base só avança quando os dois lados têm o mesmo.
     if (isComplete) await bases.save(serverId, plan.nextBase);
-    return _summarize(plan, isComplete);
+    // Depois de aplicar: as escutas já estão com os `id` do computador.
+    final hasListening = await _syncListening(server, pairing.token, serverId);
+    return _summarize(plan, isComplete, hasListening);
   }
 
-  SyncSummary _summarize(SyncPlan plan, bool isComplete) {
+  /// Uma falha aqui não desfaz nem esconde o que já sincronizou.
+  Future<bool> _syncListening(Uri server, String token, String serverId) async {
+    try {
+      final sent = encodeSyncListening(
+        await listening.deviceId(),
+        await listening.ownRecords(),
+      );
+      final received = await client.exchangeListening(server, token, sent);
+      await listening.replacePeer(serverId, received);
+      return true;
+    } on ArgyError {
+      return false;
+    }
+  }
+
+  SyncSummary _summarize(SyncPlan plan, bool isComplete, bool hasListening) {
     int updatedOn(SyncSideChanges side) =>
         side.updatedTracks.length +
         side.savedPlaylists.length +
@@ -88,6 +112,7 @@ final class SyncRunner {
       newOnComputer: plan.pc.newTracks.length,
       updated: updatedOn(plan.phone) + updatedOn(plan.pc),
       isComplete: isComplete,
+      hasSyncedListening: hasListening,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/stats/listening_record.dart';
 import 'package:argy/domain/sync/sync_library.dart';
 import 'package:argy/domain/sync/sync_side_changes.dart';
 import 'package:argy/services/sync/sync_library_ports.dart';
@@ -45,6 +46,21 @@ final class FakeSyncServerClient implements SyncServerClientPort {
     if (applyFailure case final failure?) throw failure;
     applied.add(changes);
     return unknownIds;
+  }
+
+  final List<Map<String, Object?>> sentListening = [];
+  List<ListeningRecord> computerListening = const [];
+  ArgyError? listeningFailure;
+
+  @override
+  Future<List<ListeningRecord>> exchangeListening(
+    Uri server,
+    String token,
+    Map<String, Object?> listening,
+  ) async {
+    if (listeningFailure case final failure?) throw failure;
+    sentListening.add(listening);
+    return computerListening;
   }
 
   /// Enquanto não completar, nenhuma consulta responde.
@@ -104,7 +120,25 @@ final class InMemorySyncBaseStore implements SyncBaseStorePort {
       bases[serverId] = library;
 }
 
+final class InMemorySyncListening implements SyncListeningPort {
+  List<ListeningRecord> own = const [];
+  final Map<String, List<ListeningRecord>> peers = {};
+
+  @override
+  Future<String> deviceId() async => 'cel-1';
+
+  @override
+  Future<List<ListeningRecord>> ownRecords() async => own;
+
+  @override
+  Future<void> replacePeer(
+    String peerId,
+    List<ListeningRecord> records,
+  ) async => peers[peerId] = records;
+}
+
 SyncRunner buildFakeSyncRunner({
+  InMemorySyncListening? listening,
   FakeSyncServerClient? client,
   InMemorySyncPairingStore? pairings,
   InMemorySyncLibrary? library,
@@ -119,5 +153,6 @@ SyncRunner buildFakeSyncRunner({
     client: server,
     library: library ?? InMemorySyncLibrary(),
     bases: bases ?? InMemorySyncBaseStore(),
+    listening: listening ?? InMemorySyncListening(),
   );
 }

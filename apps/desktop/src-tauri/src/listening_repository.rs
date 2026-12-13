@@ -1,5 +1,5 @@
 //! Tempo ouvido por faixa e dia. Sem chave estrangeira: o histórico sobrevive
-//! à exclusão da mídia.
+//! à exclusão da mídia. A leitura inclui o que o celular ouviu.
 
 use rusqlite::{params, Row};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ pub struct ListeningRecord {
     pub listened_ms: u64,
 }
 
-fn is_day_key(day: &str) -> bool {
+pub(crate) fn is_day_key(day: &str) -> bool {
     day.len() == 10
         && day.char_indices().all(|(index, ch)| match index {
             4 | 7 => ch == '-',
@@ -28,7 +28,7 @@ fn is_day_key(day: &str) -> bool {
         })
 }
 
-fn map_listening_row(row: &Row<'_>) -> rusqlite::Result<ListeningRecord> {
+pub(crate) fn map_listening_row(row: &Row<'_>) -> rusqlite::Result<ListeningRecord> {
     let to_sql_err = |err: ArgyError| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(err))
     };
@@ -81,7 +81,13 @@ impl LibraryDatabase {
         self.with_connection(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT day, media_id, title, author, source_provider, category, listened_ms
-                 FROM listening_daily
+                 FROM (
+                     SELECT day, media_id, title, author, source_provider, category,
+                            listened_ms FROM listening_daily
+                     UNION ALL
+                     SELECT day, media_id, title, author, source_provider, category,
+                            listened_ms FROM listening_peer
+                 )
                  WHERE (?1 IS NULL OR day >= ?1)
                  ORDER BY day ASC, media_id ASC",
             )?;
@@ -96,7 +102,7 @@ impl LibraryDatabase {
 
     pub fn clear_listening_time(&self) -> ArgyResult<()> {
         self.with_connection(|conn| {
-            conn.execute("DELETE FROM listening_daily", [])?;
+            conn.execute_batch("DELETE FROM listening_daily; DELETE FROM listening_peer;")?;
             Ok(())
         })
     }
