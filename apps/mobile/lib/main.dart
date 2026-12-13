@@ -31,6 +31,7 @@ import 'adapters/sqlite/sqlite_sync_library.dart';
 import 'adapters/sqlite/sqlite_sync_listening.dart';
 import 'adapters/sync/file_sync_base_store.dart';
 import 'adapters/sync/file_sync_pairing_store.dart';
+import 'adapters/sync/io_sync_media_client.dart';
 import 'adapters/sync/io_sync_server_client.dart';
 import 'adapters/update/github_android_manifest_source.dart';
 import 'adapters/update/http_apk_downloader.dart';
@@ -63,6 +64,7 @@ import 'services/media_metadata_editor.dart';
 import 'services/media_tools_port.dart';
 import 'services/retained_downloads.dart';
 import 'services/retained_source_store.dart';
+import 'services/sync/peer_downloader.dart';
 import 'services/sync/sync_connection.dart';
 import 'services/sync/sync_library_ports.dart';
 import 'services/sync/sync_ports.dart';
@@ -170,6 +172,7 @@ Future<void> bootstrapArgyApp(
   final listening = ListeningTimeTracker(playback, stats)..start();
   AppLifecycleListener(onPause: () => unawaited(listening.flush()));
   await attachMediaSession(playback);
+  final sync = _buildSync(database, syncPairings, syncBases, playback, media);
   runApp(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth(argyMobileAppVersion),
@@ -188,7 +191,17 @@ Future<void> bootstrapArgyApp(
         ),
         stats: stats,
         interactions: interactions,
-        sync: _buildSync(database, syncPairings, syncBases, playback, media),
+        sync: sync,
+        peer: PeerDownloader(
+          connection: sync.connection,
+          client: sync.client,
+          media: IoSyncMediaClient(),
+          library: media,
+          settings: settings,
+          files: files,
+          workspace: workspace,
+          hashAudio: hashes.hashFile,
+        ),
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,

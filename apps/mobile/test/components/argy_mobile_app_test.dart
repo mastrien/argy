@@ -5,9 +5,11 @@ import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:argy/domain/appearance/appearance_preferences.dart';
 import 'package:argy/domain/media/media_category.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
+import 'package:argy/services/sync/peer_downloader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_peer_download.dart';
 import '../support/in_memory_appearance_adapter.dart';
 import '../support/in_memory_library_ports.dart';
 import '../support/test_services.dart';
@@ -16,6 +18,7 @@ import '../support/pump_with_argy_theme.dart';
 Future<InMemoryAppearanceAdapter> _pumpAppOnSettings(
   WidgetTester tester, {
   bool failsOnSave = false,
+  PeerDownloader? peer,
 }) async {
   // A tela de Ajustes ficou longa; uma janela alta mantém tudo montado.
   tester.view.physicalSize = const Size(800, 2400);
@@ -26,7 +29,7 @@ Future<InMemoryAppearanceAdapter> _pumpAppOnSettings(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth('9.8.7'),
       appearance: AppearanceController(adapter),
-      services: buildTestServices(),
+      services: buildTestServices(peer: peer),
     ),
   );
   await tester.tap(find.text('Ajustes'));
@@ -116,6 +119,21 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Biblioteca e playlists pela rede local'), findsOneWidget);
+  });
+
+  testWidgets('Ajustes abre as músicas presentes em um só aparelho', (
+    tester,
+  ) async {
+    final rig = PeerDownloadRig();
+    await rig.pair();
+    await _pumpAppOnSettings(tester, peer: rig.downloader);
+    final item = find.text('Músicas em um só aparelho');
+    await tester.ensureVisible(item);
+
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Só no computador (0)'), findsOneWidget);
   });
 
   testWidgets('cada uma das 7 cores atualiza o tema e é gravada', (

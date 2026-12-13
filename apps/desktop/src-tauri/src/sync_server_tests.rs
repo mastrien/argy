@@ -208,3 +208,33 @@ async fn exchanges_listening_time_over_http() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].listened_ms, 1500);
 }
+
+#[tokio::test]
+async fn sends_the_audio_of_a_track_only_with_the_token() {
+    let fx = Fixture::new("media");
+    fx.add_track("a", true);
+    fx.add_track("b", false);
+    // Maior que um pedaço, para passar por mais de uma escrita.
+    let audio: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(fx.root.join("a.mp3"), &audio).expect("audio");
+    let (_server, url, token) = fx.serve();
+    let client = reqwest::Client::new();
+    let get = |path: &str, token: &str| {
+        client
+            .get(format!("{url}/sync/media/{path}"))
+            .bearer_auth(token)
+            .send()
+    };
+
+    let response = get("a/audio", &token).await.expect("audio");
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(response.content_length(), Some(200_000));
+    assert_eq!(response.bytes().await.expect("body").to_vec(), audio);
+
+    let refused = get("a/audio", &"0".repeat(token.len())).await;
+    assert_eq!(refused.expect("refused").status().as_u16(), 401);
+    for missing in ["b/audio", "a/cover", "sumiu/audio"] {
+        let response = get(missing, &token).await.expect("missing");
+        assert_eq!(response.status().as_u16(), 404, "{missing}");
+    }
+}

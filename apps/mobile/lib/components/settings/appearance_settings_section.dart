@@ -8,6 +8,8 @@ import '../../services/listening_stats_port.dart';
 import '../../services/media_library_port.dart';
 import '../../services/music_package_services.dart';
 import '../../services/sync/sync_runner.dart';
+import '../sync/peer_download_scope.dart';
+import '../sync/peer_tracks_screen.dart';
 import '../deduplication/audio_deduplication_screen.dart';
 import '../packages/music_packages_screen.dart';
 import '../smoothui/smooth_alert.dart';
@@ -138,6 +140,21 @@ class AppearanceSettingsSection extends StatelessWidget {
               MaterialPageRoute(builder: (context) => SyncScreen(runner: sync)),
             ),
           ),
+          if (PeerDownloadScope.maybeOf(context) case final downloader?)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(LucideIcons.arrowDownUp),
+              title: const Text('Músicas em um só aparelho'),
+              subtitle: const Text('Ver e baixar o que falta aqui'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      PeerTracksScreen(downloader: downloader),
+                ),
+              ),
+            ),
           const SizedBox(height: 24),
           UpdateCheckTile(controller: updates, currentVersion: appVersion),
           const SizedBox(height: 16),

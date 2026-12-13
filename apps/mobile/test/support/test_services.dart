@@ -1,4 +1,5 @@
 import 'package:argy/components/player/playback_controller.dart';
+import 'package:argy/services/sync/peer_downloader.dart';
 import 'package:argy/services/argy_local_services.dart';
 import 'package:argy/services/audio_deduplication_service.dart';
 import 'package:argy/services/audio_hash_catalog.dart';
@@ -82,6 +83,7 @@ class TestServices {
     interactionRecorder.attach(playback);
   }
 
+  PeerDownloader? peer;
   final InMemoryMediaLibrary library;
   final InMemoryAppSettings settings;
   final InMemoryDownloadJobRepository jobs = InMemoryDownloadJobRepository();
@@ -115,6 +117,7 @@ class TestServices {
     stats: InMemoryListeningStats(),
     sync: buildFakeSyncRunner(),
     interactions: interactions,
+    peer: peer,
     packages: buildFakeMusicPackageServices(library, settings),
     deduplication: AudioDeduplicationService(
       library: library,
@@ -129,4 +132,6 @@ class TestServices {
 ArgyLocalServices buildTestServices({
   InMemoryMediaLibrary? library,
   InMemoryAppSettings? settings,
-}) => TestServices(library: library, settings: settings).services;
+  PeerDownloader? peer,
+}) =>
+    (TestServices(library: library, settings: settings)..peer = peer).services;

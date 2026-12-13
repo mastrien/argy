@@ -11,7 +11,7 @@ use crate::sync_protocol::{SyncChanges, SyncPlaylist, SyncTrackChange};
 use crate::sync_server::{start_sync_server, OnApplied, SyncServer};
 
 pub struct Fixture {
-    root: PathBuf,
+    pub root: PathBuf,
     pub db: Arc<LibraryDatabase>,
 }
 

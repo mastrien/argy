@@ -5,6 +5,8 @@ import '../../domain/media/media_duration_label.dart';
 import '../../domain/media/media_item.dart';
 import '../media/media_cover_thumbnail.dart';
 import '../theme/argy_smooth_palette.dart';
+import '../sync/peer_download_offer.dart';
+import '../sync/peer_download_scope.dart';
 
 enum MediaItemAction {
   playNext,
@@ -17,7 +19,6 @@ enum MediaItemAction {
 }
 
 const String missingAudioLabel = 'Só no computador';
-const String missingAudioHint = 'O áudio desta faixa está só no computador.';
 
 const Set<MediaItemAction> _needAudio = {
   MediaItemAction.playNext,
@@ -26,6 +27,7 @@ const Set<MediaItemAction> _needAudio = {
 
 class MediaItemTile extends StatelessWidget {
   const MediaItemTile({
+    this.onDownloaded,
     required this.item,
     required this.actions,
     required this.onAction,
@@ -37,6 +39,9 @@ class MediaItemTile extends StatelessWidget {
   final List<MediaItemAction> actions;
   final ValueChanged<MediaItemAction> onAction;
   final VoidCallback? onTap;
+
+  /// Chamado quando o áudio veio do computador, para a lista reler a faixa.
+  final VoidCallback? onDownloaded;
 
   @override
   Widget build(BuildContext context) {
@@ -53,8 +58,11 @@ class MediaItemTile extends StatelessWidget {
               ),
               onTap: item.hasLocalAudio
                   ? onTap
-                  : () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text(missingAudioHint)),
+                  : () => offerPeerDownload(
+                      context,
+                      item,
+                      downloader: PeerDownloadScope.maybeOf(context),
+                      onDownloaded: onDownloaded,
                     ),
               leading: MediaCoverThumbnail(
                 title: item.title,

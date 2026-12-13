@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -12,6 +13,7 @@ const MAX_HEAD_BYTES: usize = 16 * 1024;
 const MAX_DISCARDED_BYTES: usize = 64 * 1024;
 const LINGER: Duration = Duration::from_millis(500);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+const FILE_CHUNK_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct RequestHead {
@@ -94,8 +96,47 @@ pub async fn write_response(stream: &mut TcpStream, status: u16, body: &str) {
         stream.shutdown().await
     })
     .await;
-    // Fechar com bytes por ler faria o cliente perder a resposta. Descarta um
-    // pouco, com prazo e sem guardar.
+    linger(stream).await;
+}
+
+/// Manda o arquivo aos pedaços. Se algo falhar no meio, a conexão fecha antes
+/// do tamanho prometido e o celular descarta o que chegou.
+pub async fn write_file_response(
+    stream: &mut TcpStream,
+    content_type: &str,
+    length: u64,
+    file: File,
+) {
+    let head = format!(
+        "HTTP/1.1 200 Argy\r\nContent-Type: {content_type}\r\n\
+         Content-Length: {length}\r\nConnection: close\r\n\r\n"
+    );
+    if write_chunk(stream, head.as_bytes()).await {
+        let mut body = file.take(length);
+        let mut chunk = vec![0u8; FILE_CHUNK_BYTES];
+        loop {
+            match body.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(read) if !write_chunk(stream, &chunk[..read]).await => break,
+                Ok(_) => {}
+            }
+        }
+    }
+    let _ = timeout(WRITE_TIMEOUT, stream.shutdown()).await;
+    linger(stream).await;
+}
+
+/// O prazo vale por pedaço: um arquivo grande demora, um celular parado não.
+async fn write_chunk(stream: &mut TcpStream, bytes: &[u8]) -> bool {
+    matches!(
+        timeout(WRITE_TIMEOUT, stream.write_all(bytes)).await,
+        Ok(Ok(()))
+    )
+}
+
+/// Fechar com bytes por ler faria o cliente perder a resposta. Descarta um
+/// pouco, com prazo e sem guardar.
+async fn linger(stream: &mut TcpStream) {
     let _ = timeout(LINGER, async {
         let mut chunk = [0u8; 4096];
         let mut discarded = 0;

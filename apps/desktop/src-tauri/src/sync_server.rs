@@ -13,8 +13,9 @@ use tokio::time::timeout;
 
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
-use crate::sync_http::{read_body, read_head, write_response, RequestHead};
+use crate::sync_http::{read_body, read_head, write_file_response, write_response, RequestHead};
 use crate::sync_listening::SyncListening;
+use crate::sync_media::{media_content_type, parse_media_path, SyncMediaKind};
 use crate::sync_protocol::{SyncChanges, SYNC_PROTOCOL_VERSION};
 
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
@@ -128,6 +129,17 @@ async fn serve_connection(
     let Ok(Some((head, body_start))) = timeout(HEAD_TIMEOUT, read_head(&mut stream)).await else {
         return;
     };
+    if let ("GET", Some((id, kind))) = (head.method.as_str(), parse_media_path(&head.path)) {
+        match send_media(database, &head, id, kind, &mut stream).await {
+            Ok(None) => {}
+            Ok(Some((status, body))) => write_response(&mut stream, status, &body).await,
+            Err(err) => {
+                let (status, body) = failure(&err);
+                write_response(&mut stream, status, &body).await;
+            }
+        }
+        return;
+    }
     let outcome = respond(database, &head, body_start, &mut stream).await;
     let (status, body) = outcome.unwrap_or_else(|err| failure(&err));
     if status == 200 && head.path == "/sync/apply" {
@@ -179,6 +191,32 @@ fn to_json<T: Serialize>(value: &T) -> ArgyResult<Reply> {
     serde_json::to_string(value)
         .map(|body| (200, body))
         .map_err(|err| ArgyError::Internal(err.to_string()))
+}
+
+/// `None` quando o arquivo já foi enviado.
+async fn send_media(
+    database: &LibraryDatabase,
+    head: &RequestHead,
+    id: &str,
+    kind: SyncMediaKind,
+    stream: &mut TcpStream,
+) -> ArgyResult<Option<Reply>> {
+    if !is_authorized(database, head)? {
+        return Ok(Some(unpaired()));
+    }
+    let missing = || Ok(Some(refusal(404, "O PC não tem este arquivo.")));
+    let Some(path) = database.sync_media_file(id, kind)? else {
+        return missing();
+    };
+    let Ok(file) = tokio::fs::File::open(&path).await else {
+        return missing();
+    };
+    let metadata = file.metadata().await?;
+    if !metadata.is_file() {
+        return missing();
+    }
+    write_file_response(stream, media_content_type(&path), metadata.len(), file).await;
+    Ok(None)
 }
 
 async fn respond(
