@@ -215,7 +215,7 @@ void main() {
             token: 't',
           ),
         syncBases: InMemorySyncBaseStore(),
-        peerServeEvery: const Duration(minutes: 5),
+        peerServeEvery: const Duration(milliseconds: 50),
       );
       for (var i = 0; i < 200 && asked.length < 2; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -227,9 +227,14 @@ void main() {
       ]) {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
+      // A volta em curso termina; depois dela, nenhuma outra começa.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final askedWhenHidden = asked.length;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(asked, hasLength(askedWhenHidden));
       await server.close(force: true);
     });
 
-    expect(asked, ['GET /sync/info', 'POST /sync/requests']);
+    expect(asked.take(2), ['GET /sync/info', 'POST /sync/requests']);
   });
 }

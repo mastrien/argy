@@ -165,7 +165,7 @@ pub fn run() -> Result<(), tauri::Error> {
                     })
                 },
             ));
-            if let Err(err) = database.recover_peer_uploads() {
+            if let Err(err) = sync.settle_interrupted_uploads() {
                 eprintln!("Envios interrompidos não foram acertados: {err}");
             }
             if let Err(err) = sync.resume() {
