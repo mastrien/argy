@@ -11,20 +11,42 @@ interface MissingAudioPrompt {
   errorMessage?: string;
 }
 
+/** Um pedido ainda a caminho não se oferece de novo. */
+async function initialStep(syncPort: SyncPort, mediaId: string): Promise<MissingAudioStep> {
+  try {
+    const { requests } = await syncPort.getPeerOverview();
+    const open = requests.some(
+      (request) =>
+        request.id === mediaId &&
+        (request.status === "pending" || request.status === "receiving"),
+    );
+    return open ? "requested" : "ask";
+  } catch {
+    // Sem a lista, o próprio pedido ainda diz se pode ser feito.
+    return "ask";
+  }
+}
+
 /** Ao tentar tocar uma faixa sem áudio: avisa e oferece pedir ao celular. */
 export function useMissingAudioPrompt(syncPort: SyncPort) {
   const [prompt, setPrompt] = useState<MissingAudioPrompt | null>(null);
-  const open = useCallback(
-    (item: Pick<LibraryMediaItem, "id" | "title">) =>
-      setPrompt({ id: item.id, title: item.title, step: "ask" }),
+  const close = useCallback(() => setPrompt(null), []);
+  // Fechado ou trocado enquanto a resposta vinha: ela não reabre nada.
+  const settleFor = useCallback(
+    (id: string, next: Partial<MissingAudioPrompt>) =>
+      setPrompt((shown) => (shown?.id === id ? { ...shown, ...next } : shown)),
     [],
   );
-  const close = useCallback(() => setPrompt(null), []);
+  const open = useCallback(
+    async (item: Pick<LibraryMediaItem, "id" | "title">) => {
+      setPrompt({ id: item.id, title: item.title, step: "checking" });
+      settleFor(item.id, { step: await initialStep(syncPort, item.id) });
+    },
+    [settleFor, syncPort],
+  );
 
   async function request(asked: MissingAudioPrompt) {
-    // Fechado ou trocado enquanto o pedido ia: a resposta não reabre nada.
-    const settle = (next: Partial<MissingAudioPrompt>) =>
-      setPrompt((shown) => (shown?.id === asked.id ? { ...shown, ...next } : shown));
+    const settle = (next: Partial<MissingAudioPrompt>) => settleFor(asked.id, next);
     settle({ step: "sending" });
     try {
       await syncPort.requestPeerTrack(asked.id);
@@ -48,5 +70,5 @@ export function useMissingAudioPrompt(syncPort: SyncPort) {
     />
   ) : null;
 
-  return { open, dialog };
+  return { open: (item: Pick<LibraryMediaItem, "id" | "title">) => void open(item), dialog };
 }

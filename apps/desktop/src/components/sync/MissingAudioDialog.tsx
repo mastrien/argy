@@ -5,7 +5,13 @@ import {
 } from "@/components/shared/useModalDialogKeyboard";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 
-export type MissingAudioStep = "ask" | "sending" | "sent" | "failed";
+export type MissingAudioStep =
+  | "checking"
+  | "ask"
+  | "requested"
+  | "sending"
+  | "sent"
+  | "failed";
 
 export interface MissingAudioDialogProps {
   title: string;
@@ -28,15 +34,19 @@ export function MissingAudioDialog({
   const descriptionId = useId();
   useModalDialogKeyboard(dialogRef, onClose);
 
+  // De novo a cada etapa: o botão que tinha o foco pode ter saído.
   useEffect(() => {
     closeRef.current?.focus();
-  }, []);
+  }, [step]);
 
   function handleBackdropClick(event: MouseEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget && event.detail <= 1) onClose();
   }
 
+  const isSettled = step === "sent" || step === "requested";
   const description = {
+    checking: `Conferindo os pedidos de "${title}"...`,
+    requested: `"${title}" já foi pedida ao celular. Acompanhe em Downloads.`,
     ask: `"${title}" ainda não está neste computador. O celular envia o arquivo quando o Argy estiver aberto nele, na mesma rede.`,
     sending: `Pedindo "${title}" ao celular...`,
     sent: `Pedido feito. Acompanhe "${title}" em Downloads.`,
@@ -69,12 +79,12 @@ export function MissingAudioDialog({
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <SmoothButton onClick={onClose} ref={closeRef} size="sm" variant="ghost">
-            {step === "sent" ? "Fechar" : "Cancelar"}
+            {isSettled ? "Fechar" : "Cancelar"}
           </SmoothButton>
-          {step === "sent" ? null : (
+          {isSettled ? null : (
             <SmoothButton
               color="accent"
-              disabled={step === "sending"}
+              disabled={step === "sending" || step === "checking"}
               onClick={onRequest}
               size="sm"
               variant="candy"

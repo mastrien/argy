@@ -24,7 +24,9 @@ const meta: Meta<typeof MissingAudioDialog> = {
 export default meta;
 type Story = StoryObj<typeof MissingAudioDialog>;
 
+export const Checking: Story = { args: { step: "checking" } };
 export const Ask: Story = {};
+export const AlreadyRequested: Story = { args: { step: "requested" } };
 export const Sending: Story = { args: { step: "sending" } };
 export const Sent: Story = { args: { step: "sent" } };
 export const Failed: Story = {
