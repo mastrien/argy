@@ -146,6 +146,10 @@ pub fn run() -> Result<(), tauri::Error> {
                 {
                     eprintln!("Downloads interrompidos não foram acertados: {err}");
                 }
+                // Também só na primeira janela: outra pode estar recebendo.
+                if let Err(err) = sync_upload::settle_interrupted_uploads(&database, &covers_root) {
+                    eprintln!("Envios interrompidos não foram acertados: {err}");
+                }
             });
             match instance_lock {
                 Ok(lock) => {
@@ -165,9 +169,6 @@ pub fn run() -> Result<(), tauri::Error> {
                     })
                 },
             ));
-            if let Err(err) = sync.settle_interrupted_uploads() {
-                eprintln!("Envios interrompidos não foram acertados: {err}");
-            }
             if let Err(err) = sync.resume() {
                 eprintln!("Sincronização não foi ligada: {err}");
             }

@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::sync_commands::SyncService;
 use crate::sync_server::OnApplied;
 use crate::sync_tests::Fixture;
-use crate::sync_upload::MAX_COVER_BYTES;
+use crate::sync_upload::{settle_interrupted_uploads, MAX_COVER_BYTES};
 
 struct Phone {
     url: String,
@@ -281,16 +281,18 @@ fn turning_the_server_off_midway_leaves_nothing_behind() {
     fx.db.request_peer_track("a").expect("request");
     let _stream = half_sent(server.port, &token);
     wait_until_receiving(&fx);
-    drop(server);
-    assert_eq!(hidden_files(&fx), 1);
-
     let service = SyncService::new(
         Arc::clone(&fx.db),
         Ipv4Addr::LOCALHOST,
         fx.root.join("covers"),
         Arc::new(|| {}),
     );
+    // Outra janela, sem servidor próprio, não mexe no que está chegando.
     service.set_enabled(false).expect("disable");
+    assert_eq!(hidden_files(&fx), 1);
+    drop(server);
+
+    settle_interrupted_uploads(&fx.db, &fx.root.join("covers")).expect("settle");
 
     assert_eq!(statuses(&fx), [("a".into(), "failed".into())]);
     assert_eq!(hidden_files(&fx), 0);
@@ -319,4 +321,42 @@ async fn requests_that_can_no_longer_be_met_stop_waiting() {
 
     let refused = phone.report(&["../x"]).await;
     assert!(refused.get("requested").is_none(), "{refused}");
+}
+
+#[test]
+fn a_cover_arriving_as_the_token_changes_is_dropped() {
+    let fx = library("cover_token");
+    let (server, _url, token) = fx.serve();
+    fx.db.request_peer_track("a").expect("request");
+    let head = format!(
+        "PUT /sync/media/a/cover HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: image/png\r\nContent-Length: 8\r\n\r\nmeta"
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .expect("timeout");
+    stream.write_all(head.as_bytes()).expect("write");
+    let covers = fx.root.join("covers");
+    let arriving = || std::fs::read_dir(&covers).is_ok_and(|mut files| files.next().is_some());
+    for _ in 0..200 {
+        if arriving() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(arriving());
+
+    fx.db.reset_sync_token().expect("reset");
+    stream.write_all(b"dade").expect("rest");
+    let mut answer = String::new();
+    let _ = stream.read_to_string(&mut answer);
+
+    assert!(fx
+        .db
+        .get_media_item("a")
+        .expect("a")
+        .cover_art_path
+        .is_none());
+    assert!(!arriving(), "nada fica na pasta de capas");
 }

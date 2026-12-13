@@ -12,7 +12,7 @@ use crate::library_repository::LibraryDatabase;
 use crate::sync_pairing::{lan_urls, local_interfaces, pairing_code, PairingCode};
 use crate::sync_requests::PeerOverview;
 use crate::sync_server::{host_name, start_sync_server, OnApplied, SyncServer};
-use crate::sync_upload::remove_upload_leftovers;
+use crate::sync_upload::settle_interrupted_uploads;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,16 +102,6 @@ impl SyncService {
         Ok(())
     }
 
-    /// Acerta os envios cortados no meio: o pedido vira falha e o parcial sai do
-    /// disco. Só com o servidor parado.
-    pub fn settle_interrupted_uploads(&self) -> ArgyResult<()> {
-        self.database.recover_peer_uploads()?;
-        let output = self.database.get_app_settings()?.output_directory;
-        remove_upload_leftovers(std::path::Path::new(&output));
-        remove_upload_leftovers(&self.covers_root);
-        Ok(())
-    }
-
     /// Só fica ligado se a porta abrir.
     pub fn set_enabled(&self, is_enabled: bool) -> ArgyResult<SyncStatus> {
         self.database.set_sync_enabled(is_enabled)?;
@@ -121,8 +111,10 @@ impl SyncService {
                 return Err(err);
             }
         } else {
-            *self.server()? = None;
-            self.settle_interrupted_uploads()?;
+            // Uma janela sem servidor próprio não sabe o que a outra recebe.
+            if self.server()?.take().is_some() {
+                settle_interrupted_uploads(&self.database, &self.covers_root)?;
+            }
         }
         self.status()
     }

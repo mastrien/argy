@@ -30,9 +30,21 @@ fn temporary_in(directory: &Path, media_id: &str) -> PathBuf {
     directory.join(format!("{LEFTOVER_PREFIX}{media_id}-{sequence}"))
 }
 
-/// Apaga o que um envio cortado pelo fim do servidor deixou. Só pode rodar com
-/// o servidor parado.
-pub fn remove_upload_leftovers(directory: &Path) {
+/// Acerta os envios cortados no meio: o pedido vira falha e o parcial sai do
+/// disco. Só pode rodar sem nenhum envio em curso: com o servidor parado, ou na
+/// abertura da única janela do app.
+pub fn settle_interrupted_uploads(
+    database: &LibraryDatabase,
+    covers_root: &Path,
+) -> ArgyResult<()> {
+    database.recover_peer_uploads()?;
+    let output = database.get_app_settings()?.output_directory;
+    remove_upload_leftovers(Path::new(&output));
+    remove_upload_leftovers(covers_root);
+    Ok(())
+}
+
+fn remove_upload_leftovers(directory: &Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -237,4 +249,20 @@ pub async fn receive_cover(
     }
     database.set_entry_cover(media_id, &path.to_string_lossy())?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::temporary_in;
+
+    #[test]
+    fn two_uploads_of_a_track_never_share_a_file() {
+        let folder = Path::new("out");
+
+        let first = temporary_in(folder, "a");
+
+        assert_ne!(first, temporary_in(folder, "a"));
+    }
 }
