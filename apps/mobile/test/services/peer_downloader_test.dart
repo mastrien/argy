@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/sync/peer_transfer.dart';
 import 'package:argy/services/sync/sync_media_ports.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -116,6 +117,64 @@ void main() {
     await rig.downloader.download('a');
 
     expect(rig.transfers.requested, isEmpty);
+  });
+
+  test(
+    'o download fica no histórico, com o progresso enquanto chega',
+    () async {
+      final gate = rig.transfers.gate = Completer<void>();
+      var changes = 0;
+      rig.downloader.changes.listen((_) => changes++);
+      final running = rig.downloader.download('a');
+      await pumpEventQueue();
+
+      expect(rig.history.transfers.single.status, PeerTransferStatus.running);
+      expect(rig.history.transfers.single.title, 'Faixa a');
+      expect(rig.downloader.activeProgress, {1: 0.5});
+
+      gate.complete();
+      await running;
+      await pumpEventQueue();
+
+      expect(rig.history.transfers.single.status, PeerTransferStatus.done);
+      expect(rig.downloader.activeProgress, isEmpty);
+      expect(changes, greaterThanOrEqualTo(3));
+    },
+  );
+
+  test('a falha fica no histórico com o motivo', () async {
+    rig.transfers.failures[SyncMediaKind.audio] = const ArgyNetworkError('x');
+
+    await expectLater(rig.downloader.download('a'), throwsA(isA<ArgyError>()));
+
+    final transfer = rig.history.transfers.single;
+    expect(
+      (transfer.status, transfer.message),
+      (PeerTransferStatus.failed, 'x'),
+    );
+  });
+
+  test('entrada que sumiu não é dada como baixada', () async {
+    rig.media.items.clear();
+
+    await expectLater(
+      rig.downloader.download('a'),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+  });
+
+  test('identificador que viraria caminho não é baixado', () async {
+    const unsafe = 'x/../..';
+    rig.media.items.add(entryItem(unsafe));
+    rig.server.snapshot = library([track(unsafe)]);
+
+    await expectLater(
+      rig.downloader.download(unsafe),
+      throwsA(isA<ArgyNotFoundError>()),
+    );
+
+    expect(rig.transfers.requested, isEmpty);
+    expect(rig.files.operations, isEmpty);
   });
 
   test('compara o que falta em cada lado', () async {

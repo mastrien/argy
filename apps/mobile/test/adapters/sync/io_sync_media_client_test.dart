@@ -92,6 +92,22 @@ void main() {
     await expectLater(fetch(url), throwsA(isA<ArgyNetworkError>()));
   });
 
+  test('não leva o token para onde um redirecionamento mandar', () async {
+    final (target, reached) = await _serve((request) async {
+      request.response
+        ..contentLength = 1
+        ..add([1]);
+      await request.response.close();
+    });
+    final (url, _) = await _serve((request) async {
+      await request.response.redirect(target.replace(path: '/x'));
+    });
+
+    await expectLater(fetch(url), throwsA(isA<ArgyNetworkError>()));
+
+    expect(reached, isEmpty);
+  });
+
   test('falha de disco é de persistência', () async {
     await File('${folder.path}/novo').writeAsString('é um arquivo');
     final (url, _) = await _serve((request) async {

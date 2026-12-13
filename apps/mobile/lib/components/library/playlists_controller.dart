@@ -77,6 +77,12 @@ class PlaylistsController extends ChangeNotifier with DisposeSafeNotifier {
     await _reloadSummaries();
   });
 
+  /// Relê as faixas só se [playlistId] ainda for a aberta.
+  Future<void> reloadIfOpen(String playlistId) async {
+    if (_opened?.id != playlistId) return;
+    await _run(() => _reloadOpenedTracks(playlistId));
+  }
+
   void close() {
     _closeOpened();
     notifyListeners();

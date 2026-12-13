@@ -121,6 +121,23 @@ void main() {
     expect(controller.isAddingTracks, isFalse);
   });
 
+  test('reler uma playlist que já não está aberta não a reabre', () async {
+    final library = InMemoryMediaLibrary([sampleMediaItem('a')]);
+    final first = await library.createPlaylist('p', 'Primeira', 1);
+    final other = await library.createPlaylist('q', 'Outra', 2);
+    final controller = PlaylistsController(library);
+    addTearDown(controller.dispose);
+    await controller.open(first);
+    await controller.open(other);
+
+    await controller.reloadIfOpen('p');
+    expect(controller.opened!.id, 'q');
+
+    await library.addTrackToPlaylist('q', 'a');
+    await controller.reloadIfOpen('q');
+    expect(controller.openedTracks.map((track) => track.id), ['a']);
+  });
+
   testWidgets('excluir playlist a retira da lista', (tester) async {
     final library = await _pumpPlaylists(tester);
     await library.createPlaylist('p', 'Favoritas', 1);

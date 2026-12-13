@@ -9,6 +9,7 @@ import '../smoothui/smooth_button.dart';
 import 'download_job_card.dart';
 import 'failed_link_card.dart';
 import 'downloads_controller.dart';
+import 'peer_transfers_builder.dart';
 import 'probing_link_card.dart';
 
 class DownloadsSection extends StatefulWidget {
@@ -117,8 +118,13 @@ class _DownloadsSectionState extends State<DownloadsSection> {
     );
   }
 
-  Widget _buildJobs() {
+  Widget _buildJobs() => PeerTransfersBuilder(
+    builder: (context, peerCards) => _buildJobList(peerCards),
+  );
+
+  Widget _buildJobList(List<Widget> peerCards) {
     final hasNothingToShow =
+        peerCards.isEmpty &&
         _controller.jobs.isEmpty &&
         _controller.probingLinks.isEmpty &&
         _controller.failedLinks.isEmpty;
@@ -150,6 +156,7 @@ class _DownloadsSectionState extends State<DownloadsSection> {
             onRetry: () => _controller.retry(job),
             onDiscardVideo: () => _controller.discardVideo(job),
           ),
+        ...peerCards,
       ],
     );
   }

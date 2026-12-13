@@ -158,6 +158,21 @@ void main() {
     );
   });
 
+  test('falha de disco em pasta ou capa é erro tipado', () async {
+    final file = File('${root.path}/arquivo')..writeAsBytesSync([1]);
+    final blocked = LocalDownloadWorkspace(
+      stagingRoot: '${root.path}/staging',
+      coversRoot: '${file.path}/capas',
+    );
+
+    for (final attempt in [
+      () => workspace.ensureDirectory('${file.path}/pasta'),
+      () => blocked.persistCover(file.path, 'm1'),
+    ]) {
+      await expectLater(attempt(), throwsA(isA<ArgyPersistenceError>()));
+    }
+  });
+
   test('ensureDirectory cria a pasta de saída', () async {
     await workspace.ensureDirectory('${root.path}/Music/Argy');
 

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/sync/peer_transfer.dart';
 import 'package:argy/services/sync/peer_downloader.dart';
+import 'package:argy/services/sync/peer_transfer_log.dart';
 import 'package:argy/services/sync/sync_connection.dart';
 import 'package:argy/services/sync/sync_media_ports.dart';
 
@@ -43,6 +45,45 @@ final class FakeSyncMediaClient implements SyncMediaClientPort {
   }
 }
 
+final class InMemoryPeerTransferLog implements PeerTransferLogPort {
+  final List<PeerTransfer> transfers = [];
+
+  @override
+  Future<int> start(String trackId, String title, int atEpochMs) async {
+    final id = transfers.length + 1;
+    transfers.add(
+      PeerTransfer(
+        id: id,
+        title: title,
+        startedAtEpochMs: atEpochMs,
+        status: PeerTransferStatus.running,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> finish(int id, {String? failure}) async {
+    final started = transfers[id - 1];
+    transfers[id - 1] = PeerTransfer(
+      id: id,
+      title: started.title,
+      startedAtEpochMs: started.startedAtEpochMs,
+      status: failure == null
+          ? PeerTransferStatus.done
+          : PeerTransferStatus.failed,
+      message: failure,
+    );
+  }
+
+  @override
+  Future<List<PeerTransfer>> recent({int limit = 50}) async =>
+      transfers.reversed.take(limit).toList();
+
+  @override
+  Future<void> recoverInterrupted() async {}
+}
+
 /// Um celular com entradas sem áudio e um computador que responde.
 final class PeerDownloadRig {
   PeerDownloadRig();
@@ -51,6 +92,7 @@ final class PeerDownloadRig {
   final InMemoryDownloadWorkspace workspace = InMemoryDownloadWorkspace();
   final InMemoryMediaLibrary media = InMemoryMediaLibrary([]);
   final InMemorySyncPairingStore pairings = InMemorySyncPairingStore();
+  final InMemoryPeerTransferLog history = InMemoryPeerTransferLog();
   final FakeSyncServerClient server = FakeSyncServerClient()
     ..answers['http://192.168.0.10:7420'] = sampleServerInfo;
   late final FakeSyncMediaClient transfers = FakeSyncMediaClient(files);
@@ -63,6 +105,7 @@ final class PeerDownloadRig {
     settings: InMemoryAppSettings(),
     files: files,
     workspace: workspace,
+    history: history,
     hashAudio: (path) async => 'h' * 64,
   );
 

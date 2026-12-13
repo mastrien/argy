@@ -57,15 +57,29 @@ class PeerTracksController extends ChangeNotifier with DisposeSafeNotifier {
         _downloadingId = trackId;
         _progress = null;
         notifyListeners();
-        await _downloader.download(trackId, onProgress: _report);
+        if (!await _downloadOne(trackId)) break;
       }
-    } on ArgyError catch (error) {
-      // Se uma falhou por rede, as outras falhariam do mesmo jeito.
-      _errorMessage = error.message;
+    } finally {
+      _downloadingId = null;
     }
-    _downloadingId = null;
     await _refresh();
     notifyListeners();
+  }
+
+  /// `false` se não adianta tentar as próximas.
+  Future<bool> _downloadOne(String trackId) async {
+    try {
+      await _downloader.download(trackId, onProgress: _report);
+    } on ArgyNotFoundError catch (error) {
+      // Um problema só desta faixa.
+      _errorMessage = error.message;
+    } on ArgyInvalidInputError catch (error) {
+      _errorMessage = error.message;
+    } on ArgyError catch (error) {
+      _errorMessage = error.message;
+      return false;
+    }
+    return true;
   }
 
   void _report(int received, int total) {

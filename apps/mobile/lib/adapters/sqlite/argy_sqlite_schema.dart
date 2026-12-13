@@ -6,7 +6,7 @@ const int argySqliteSchemaVersion = 1;
 
 // Espelho de apps/desktop/src-tauri/src/sqlite_schema.rs; mudanças de coluna
 // ou tabela precisam acontecer nos dois lados. Exceções declaradas:
-// `sync_device` existe só no Mobile.
+// `sync_device` e `peer_transfers` existem só no Mobile.
 const List<String> _createStatements = [
   '''
 CREATE TABLE IF NOT EXISTS media_items (
@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS listening_peer (
   category TEXT NOT NULL,
   listened_ms INTEGER NOT NULL,
   PRIMARY KEY (peer_id, day, media_id)
+)''',
+  // Só no Mobile: o histórico dos downloads vindos do computador.
+  '''
+CREATE TABLE IF NOT EXISTS peer_transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  media_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  started_at_epoch_ms INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  message TEXT
 )''',
   // Só no Mobile. Fica no banco para o backup levar junto do histórico: um
   // identificador novo sobre um histórico restaurado o contaria duas vezes.

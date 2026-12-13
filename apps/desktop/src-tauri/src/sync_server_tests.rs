@@ -238,3 +238,21 @@ async fn sends_the_audio_of_a_track_only_with_the_token() {
         assert_eq!(response.status().as_u16(), 404, "{missing}");
     }
 }
+
+#[tokio::test]
+async fn refuses_an_id_that_would_become_a_path() {
+    let fx = Fixture::new("unsafe_id");
+    let (_server, url, token) = fx.serve();
+    let client = reqwest::Client::new();
+
+    for id in ["x/../..", "..", ".oculto", r"a\b"] {
+        let body = json!({ "playlists": [{
+            "id": id, "name": "P", "createdAtEpochMs": 1, "trackIds": [],
+        }] });
+        let request = client
+            .post(format!("{url}/sync/apply"))
+            .body(body.to_string());
+        assert_eq!(send(request, &token).await.0, 400, "{id}");
+    }
+    assert!(fx.db.list_playlists().expect("list").is_empty());
+}

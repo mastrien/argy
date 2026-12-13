@@ -6,19 +6,12 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::error::ArgyResult;
 use crate::library_repository::LibraryDatabase;
+use crate::sync_protocol::is_valid_id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncMediaKind {
     Audio,
     Cover,
-}
-
-/// Os `id` do Argy só usam estes caracteres, então nada precisa ser decodificado.
-fn is_plain_id(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "-_.:".contains(ch))
 }
 
 /// `/sync/media/{id}/audio` ou `/cover`.
@@ -29,7 +22,8 @@ pub fn parse_media_path(path: &str) -> Option<(&str, SyncMediaKind)> {
         "cover" => SyncMediaKind::Cover,
         _ => return None,
     };
-    is_plain_id(id).then_some((id, kind))
+    // Os `id` aceitos não precisam de decodificação.
+    is_valid_id(id).then_some((id, kind))
 }
 
 pub fn media_content_type(path: &std::path::Path) -> &'static str {
@@ -89,6 +83,7 @@ mod tests {
             "/sync/media/a/b/audio",
             "/sync/media/a%2F..%2Fb/audio",
             "/sync/media/a\\b/audio",
+            "/sync/media/../audio",
             "/sync/snapshot",
         ] {
             assert_eq!(parse_media_path(refused), None, "{refused}");

@@ -84,7 +84,11 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
 oferece baixar, e Ajustes tem a tela *Músicas em um só aparelho*, com o que falta
 de cada lado. O áudio vai para um arquivo escondido e só entra na entrada quando
 chega inteiro; a capa é opcional. Os caminhos vêm do banco do PC, nunca do
-pedido. O app precisa ficar aberto durante o download.
+pedido. O app precisa ficar aberto durante o download. Cada um aparece em
+Downloads, com o progresso, e fica no histórico com o resultado.
+
+Os `id` que chegam pela rede viram nomes de arquivo: só letras, números e
+`-_.:`, sem começar por ponto, nos dois aparelhos.
 
 Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, atendido
 quando o app do celular está aberto e na mesma rede.

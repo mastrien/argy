@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import '../../domain/argy_error.dart';
@@ -5,12 +6,14 @@ import '../../domain/downloads/audio_output_path.dart';
 import '../../domain/media/media_item.dart';
 import '../../domain/package/music_package_manifest.dart';
 import '../../domain/sync/peer_difference.dart';
+import '../../domain/sync/sync_id.dart';
 import '../../domain/sync/sync_library.dart';
 import '../../domain/sync/sync_pairing.dart';
 import '../app_settings_port.dart';
 import '../audio_file_store_port.dart';
 import '../download_workspace_port.dart';
 import '../media_library_port.dart';
+import 'peer_transfer_log.dart';
 import 'sync_connection.dart';
 import 'sync_media_ports.dart';
 import 'sync_ports.dart';
@@ -34,7 +37,9 @@ class PeerDownloader {
     required this.settings,
     required this.files,
     required this.workspace,
+    required this.history,
     this.hashAudio,
+    this.clock = _now,
   });
 
   final SyncConnection connection;
@@ -45,37 +50,84 @@ class PeerDownloader {
   final AudioFileStorePort files;
   final DownloadWorkspacePort workspace;
   final AudioStreamHasher? hashAudio;
+  final PeerTransferLogPort history;
+  final int Function() clock;
 
   final Set<String> _running = {};
+  final Map<int, double> _progress = {};
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  /// Avisa que o histórico ou o progresso mudou.
+  Stream<void> get changes => _changes.stream;
+
+  /// De 0 a 1, por registro do histórico em andamento.
+  Map<int, double> get activeProgress => Map.unmodifiable(_progress);
+
+  static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   Future<PeerDifference> compare() async {
     final (_, computer) = await _fetch();
     return comparePeerLibraries(await _items(), computer.tracks);
   }
 
-  /// Preenche a entrada [trackId] com o arquivo do computador.
+  /// Preenche a entrada [trackId] com o arquivo do computador. O download fica
+  /// no histórico, com sucesso ou com o motivo da falha.
   Future<void> download(String trackId, {TransferProgress? onProgress}) async {
     if (!_running.add(trackId)) {
       throw const ArgyInvalidInputError('Esta faixa já está sendo baixada.');
     }
     try {
+      final entry = (await _items())
+          .where((item) => item.id == trackId)
+          .firstOrNull;
+      if (entry == null || !isSafeSyncId(trackId)) {
+        throw const ArgyNotFoundError(
+          'Esta faixa não está mais na biblioteca. Sincronize de novo.',
+        );
+      }
+      if (entry.hasLocalAudio) return;
+      await _recorded(entry, onProgress);
+    } finally {
+      _running.remove(trackId);
+    }
+  }
+
+  Future<void> _recorded(MediaItem entry, TransferProgress? onProgress) async {
+    final record = await history.start(entry.id, entry.title, clock());
+    _changes.add(null);
+    String? failure = 'O download foi interrompido.';
+    try {
       final (pairing, computer) = await _fetch();
       final track = computer.tracks
-          .where((track) => track.id == trackId && track.hasAudio)
+          .where((track) => track.id == entry.id && track.hasAudio)
           .firstOrNull;
       if (track == null) {
         throw const ArgyNotFoundError(
           'O computador não tem o áudio desta faixa. Sincronize de novo.',
         );
       }
-      final entry = (await _items())
-          .where((item) => item.id == trackId && !item.hasLocalAudio)
-          .firstOrNull;
-      if (entry == null) return;
-      await _fill(pairing, track, entry, onProgress);
+      await _fill(pairing, track, entry, (received, total) {
+        _report(record, received, total);
+        onProgress?.call(received, total);
+      });
+      failure = null;
+    } on ArgyError catch (error) {
+      failure = error.message;
+      rethrow;
     } finally {
-      _running.remove(trackId);
+      _progress.remove(record);
+      await history.finish(record, failure: failure);
+      _changes.add(null);
     }
+  }
+
+  void _report(int record, int received, int total) {
+    if (total <= 0) return;
+    final next = received / total;
+    // Um aviso por ponto percentual basta.
+    if (next - (_progress[record] ?? 0) < 0.01 && next < 1) return;
+    _progress[record] = next;
+    _changes.add(null);
   }
 
   Future<(SyncPairing, SyncLibrary)> _fetch() async {
@@ -192,7 +244,15 @@ class PeerDownloader {
       log('Capa não baixada: $error', name: 'argy.sync');
       return null;
     } finally {
+      await _discardStaging(staging);
+    }
+  }
+
+  Future<void> _discardStaging(String staging) async {
+    try {
       await workspace.deleteStagingDirectory(staging);
+    } on ArgyError catch (error) {
+      log('Pasta temporária não removida: $error', name: 'argy.sync');
     }
   }
 }

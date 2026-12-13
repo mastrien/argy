@@ -25,6 +25,7 @@ import 'adapters/sqlite/sqlite_app_settings.dart';
 import 'adapters/sqlite/sqlite_download_jobs.dart';
 import 'adapters/sqlite/sqlite_listening_stats.dart';
 import 'adapters/sqlite/sqlite_media_library.dart';
+import 'adapters/sqlite/sqlite_peer_transfers.dart';
 import 'adapters/sqlite/sqlite_playback_interactions.dart';
 import 'adapters/sqlite/sqlite_playlist_library.dart';
 import 'adapters/sqlite/sqlite_sync_library.dart';
@@ -173,6 +174,8 @@ Future<void> bootstrapArgyApp(
   AppLifecycleListener(onPause: () => unawaited(listening.flush()));
   await attachMediaSession(playback);
   final sync = _buildSync(database, syncPairings, syncBases, playback, media);
+  final transfers = SqlitePeerTransfers(database);
+  await transfers.recoverInterrupted();
   runApp(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth(argyMobileAppVersion),
@@ -200,6 +203,7 @@ Future<void> bootstrapArgyApp(
           settings: settings,
           files: files,
           workspace: workspace,
+          history: transfers,
           hashAudio: hashes.hashFile,
         ),
         packages: _buildPackageServices(media, settings, workspace, hashes),

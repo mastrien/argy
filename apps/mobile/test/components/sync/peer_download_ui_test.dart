@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:argy/components/downloads/peer_transfers_builder.dart';
 import 'package:argy/components/library/media_item_tile.dart';
 import 'package:argy/components/sync/peer_download_scope.dart';
 import 'package:argy/components/sync/peer_tracks_screen.dart';
@@ -109,6 +110,45 @@ void main() {
       expect(find.text('Nada para baixar.'), findsOneWidget);
     });
   }
+
+  testWidgets('um problema de uma faixa não impede as outras', (tester) async {
+    await pump(tester, PeerTracksScreen(downloader: rig.downloader));
+    // A primeira sumiu daqui depois de a lista ter sido montada.
+    rig.media.items.removeAt(0);
+
+    await tap(tester, find.text('Baixar todas'));
+
+    expect(rig.media.items.single.hasLocalAudio, isTrue);
+    expect(find.textContaining('não está mais na biblioteca'), findsOneWidget);
+  });
+
+  testWidgets('Downloads mostra o que veio do computador', (tester) async {
+    final gate = rig.transfers.gate = Completer<void>();
+    await pump(
+      tester,
+      Scaffold(
+        body: PeerTransfersBuilder(
+          builder: (context, cards) => ListView(children: cards),
+        ),
+      ),
+    );
+    final running = rig.downloader.download('a');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Baixando do computador'), findsOneWidget);
+
+    gate.complete();
+    await running;
+    await tester.pumpAndSettle();
+    expect(find.text('Baixada do computador'), findsOneWidget);
+
+    rig.transfers
+      ..gate = null
+      ..failures[SyncMediaKind.audio] = const ArgyNetworkError('sem rede');
+    await expectLater(rig.downloader.download('b'), throwsA(isA<ArgyError>()));
+    await tester.pumpAndSettle();
+    expect(find.text('sem rede'), findsOneWidget);
+  });
 
   testWidgets('para depois da faixa que está chegando', (tester) async {
     final gate = rig.transfers.gate = Completer<void>();
