@@ -66,6 +66,8 @@ import 'services/media_tools_port.dart';
 import 'services/retained_downloads.dart';
 import 'services/retained_source_store.dart';
 import 'services/sync/peer_downloader.dart';
+import 'services/sync/peer_serve_schedule.dart';
+import 'services/sync/peer_uploader.dart';
 import 'services/sync/sync_connection.dart';
 import 'services/sync/sync_library_ports.dart';
 import 'services/sync/sync_ports.dart';
@@ -94,6 +96,7 @@ Future<void> main() async {
       ),
     ),
     attachMediaSession: _attachAndroidMediaSession,
+    peerServeEvery: peerServeInterval,
     keepAlive: MethodChannelDownloadKeepAlive(),
     // Fora do backup do Android (backup_rules.xml): guarda o token.
     syncPairings: FileSyncPairingStore('${support.path}/argy_sync'),
@@ -130,6 +133,7 @@ Future<void> bootstrapArgyApp(
   required SyncBaseStorePort syncBases,
   required Future<void> Function(PlaybackController playback)
   attachMediaSession,
+  Duration? peerServeEvery,
 }) async {
   final database = await openArgyDatabase(factory, databasePath);
   final settings = SqliteAppSettings(database);
@@ -173,7 +177,23 @@ Future<void> bootstrapArgyApp(
   final listening = ListeningTimeTracker(playback, stats)..start();
   AppLifecycleListener(onPause: () => unawaited(listening.flush()));
   await attachMediaSession(playback);
-  final sync = _buildSync(database, syncPairings, syncBases, playback, media);
+  final sync = _buildSync(
+    database,
+    syncPairings,
+    syncBases,
+    playback,
+    listening,
+    media,
+  );
+  final peerMedia = IoSyncMediaClient();
+  if (peerServeEvery case final interval?) {
+    final uploader = PeerUploader(
+      connection: sync.connection,
+      media: peerMedia,
+      library: media,
+    );
+    _servePeerRequests(uploader, interval);
+  }
   final transfers = SqlitePeerTransfers(database);
   await transfers.recoverInterrupted();
   runApp(
@@ -198,7 +218,7 @@ Future<void> bootstrapArgyApp(
         peer: PeerDownloader(
           connection: sync.connection,
           client: sync.client,
-          media: IoSyncMediaClient(),
+          media: peerMedia,
           library: media,
           settings: settings,
           files: files,
@@ -224,6 +244,7 @@ SyncRunner _buildSync(
   SyncPairingStorePort pairings,
   SyncBaseStorePort bases,
   PlaybackController playback,
+  ListeningTimeTracker listening,
   SqliteMediaLibrary media,
 ) {
   final client = IoSyncServerClient();
@@ -233,12 +254,26 @@ SyncRunner _buildSync(
     library: SqliteSyncLibrary(database),
     bases: bases,
     listening: SqliteSyncListening(database),
-    beforeRead: playback.flushPosition,
-    afterApply: (renames) async => playback.adoptLibrary(
-      renames,
-      await media.listMediaItems(const MediaLibraryFilter()),
-    ),
+    beforeRead: () async {
+      await playback.flushPosition();
+      await listening.flush();
+    },
+    afterApply: (renames) async {
+      // Antes do player: a troca na fila faz o contador gravar o acumulado.
+      listening.adoptRenames(renames);
+      await playback.adoptLibrary(
+        renames,
+        await media.listMediaItems(const MediaLibraryFilter()),
+      );
+    },
   );
+}
+
+/// Enquanto o app está na tela, atende o que o computador pedir.
+void _servePeerRequests(PeerUploader uploader, Duration interval) {
+  final schedule = PeerServeSchedule(uploader.serve, interval: interval)
+    ..resume();
+  AppLifecycleListener(onResume: schedule.resume, onHide: schedule.pause);
 }
 
 MusicPackageServices _buildPackageServices(

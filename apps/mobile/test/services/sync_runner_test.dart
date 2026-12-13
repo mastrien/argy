@@ -122,6 +122,15 @@ void main() {
     expect(summary.hasSyncedListening, isTrue);
   });
 
+  test('só troca o tempo ouvido depois de aplicar os id novos', () async {
+    var appliedBeforeExchange = -1;
+    listening.onRead = () => appliedBeforeExchange = phone.applied.length;
+
+    await runner.run();
+
+    expect(appliedBeforeExchange, 1);
+  });
+
   test('falha só no tempo ouvido não desfaz a biblioteca', () async {
     client.listeningFailure = const ArgyNetworkError('caiu');
 

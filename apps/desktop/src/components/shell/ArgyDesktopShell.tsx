@@ -8,7 +8,9 @@ import { AudioDeduplicationSection } from "@/components/dedup/AudioDeduplication
 import { MusicPackagesSection } from "@/components/packages/MusicPackagesSection";
 import { useMusicPackages } from "@/components/packages/useMusicPackages";
 import { ListeningStatsSection } from "@/components/stats/ListeningStatsSection";
+import { PeerTransfersPanel } from "@/components/sync/PeerTransfersPanel";
 import { SyncPairingSection } from "@/components/sync/SyncPairingSection";
+import { SyncPeerTracksSection } from "@/components/sync/SyncPeerTracksSection";
 import { useSyncLibraryRefresh } from "@/components/sync/useSyncLibraryRefresh";
 import { createDefaultSyncPort } from "@/adapters/syncAdapters";
 import { createDefaultMusicPackagePort } from "@/adapters/musicPackageAdapters";
@@ -317,8 +319,15 @@ export function ArgyDesktopShell({
             />
           ) : null}
 
+          {ctrl.activeSection === "downloads" ? (
+            <PeerTransfersPanel syncPort={phoneSyncPort} />
+          ) : null}
+
           {ctrl.activeSection === "settings" ? (
-            <SyncPairingSection syncPort={phoneSyncPort} />
+            <>
+              <SyncPairingSection syncPort={phoneSyncPort} />
+              <SyncPeerTracksSection syncPort={phoneSyncPort} />
+            </>
           ) : null}
 
           {ctrl.activeSection === "settings" ? (

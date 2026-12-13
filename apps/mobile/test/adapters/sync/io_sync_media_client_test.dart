@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:argy/adapters/sync/io_sync_media_client.dart';
@@ -106,6 +107,83 @@ void main() {
     await expectLater(fetch(url), throwsA(isA<ArgyNetworkError>()));
 
     expect(reached, isEmpty);
+  });
+
+  test('conta o que falta e lê o que o computador pediu', () async {
+    String? sent;
+    final (url, requests) = await _serve((request) async {
+      sent = await utf8.decodeStream(request);
+      request.response.write('{"requested":["m1"]}');
+      await request.response.close();
+    });
+
+    final ids = await IoSyncMediaClient().fetchRequests(url, 't', ['x']);
+
+    expect(ids, ['m1']);
+    expect(sent, '{"missingAudio":["x"]}');
+    expect(requests.single.uri.path, '/sync/requests');
+    expect(requests.single.method, 'POST');
+  });
+
+  test('envia o arquivo com o tipo e o tamanho declarados', () async {
+    final received = <int>[];
+    final (url, requests) = await _serve((request) async {
+      await for (final chunk in request) {
+        received.addAll(chunk);
+      }
+      await request.response.close();
+    });
+    final file = File('${folder.path}/a.mp3')
+      ..writeAsBytesSync(List.filled(70000, 7));
+
+    await IoSyncMediaClient().upload(
+      url,
+      'segredo',
+      trackId: 'media-1',
+      kind: SyncMediaKind.audio,
+      filePath: file.path,
+      contentType: 'audio/mpeg',
+    );
+
+    final request = requests.single;
+    expect(
+      (request.method, request.uri.path),
+      ('PUT', '/sync/media/media-1/audio'),
+    );
+    expect(request.contentLength, 70000);
+    expect(request.headers.contentType?.mimeType, 'audio/mpeg');
+    expect(request.headers.value('authorization'), 'Bearer segredo');
+    expect(received, hasLength(70000));
+  });
+
+  test('envio recusado e arquivo ausente viram erros próprios', () async {
+    final file = File('${folder.path}/a.mp3')..writeAsBytesSync([1]);
+    Future<void> send(Uri url, String path) => IoSyncMediaClient().upload(
+      url,
+      't',
+      trackId: 'm',
+      kind: SyncMediaKind.audio,
+      filePath: path,
+      contentType: 'audio/mpeg',
+    );
+    for (final (status, matcher) in [
+      (401, isA<ArgySyncRejectedError>()),
+      (409, isA<ArgyInvalidInputError>()),
+      (500, isA<ArgyNetworkError>()),
+    ]) {
+      final (url, _) = await _serve((request) async {
+        await request.drain<void>();
+        request.response.statusCode = status;
+        await request.response.close();
+      });
+
+      await expectLater(send(url, file.path), throwsA(matcher));
+    }
+    final (url, _) = await _serve((request) async {});
+    await expectLater(
+      send(url, '${folder.path}/sumiu.mp3'),
+      throwsA(isA<ArgyPersistenceError>()),
+    );
   });
 
   test('falha de disco é de persistência', () async {

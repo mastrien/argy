@@ -21,6 +21,7 @@ pub struct RequestHead {
     pub path: String,
     pub authorization: Option<String>,
     pub content_length: Option<u64>,
+    pub content_type: Option<String>,
 }
 
 /// `None` para qualquer coisa fora do que o app envia.
@@ -37,12 +38,16 @@ pub fn parse_request_head(text: &str) -> Option<RequestHead> {
         path: target.split('?').next()?.to_string(),
         authorization: None,
         content_length: None,
+        content_type: None,
     };
     for line in lines.filter(|line| !line.is_empty()) {
         let (name, value) = line.split_once(':')?;
         let value = value.trim();
         if name.eq_ignore_ascii_case("authorization") {
             head.authorization = Some(value.to_string());
+        } else if name.eq_ignore_ascii_case("content-type") {
+            let mime = value.split(';').next().unwrap_or_default().trim();
+            head.content_type = Some(mime.to_ascii_lowercase());
         } else if name.eq_ignore_ascii_case("content-length") {
             if head.content_length.is_some() {
                 return None;

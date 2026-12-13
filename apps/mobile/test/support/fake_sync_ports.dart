@@ -127,8 +127,13 @@ final class InMemorySyncListening implements SyncListeningPort {
   @override
   Future<String> deviceId() async => 'cel-1';
 
+  void Function()? onRead;
+
   @override
-  Future<List<ListeningRecord>> ownRecords() async => own;
+  Future<List<ListeningRecord>> ownRecords() async {
+    onRead?.call();
+    return own;
+  }
 
   @override
   Future<void> replacePeer(

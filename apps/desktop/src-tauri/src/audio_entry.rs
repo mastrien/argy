@@ -180,9 +180,11 @@ impl LibraryDatabase {
     pub fn fill_empty_entry(&self, media_id: &str, audio: &FilledAudio) -> ArgyResult<bool> {
         self.with_connection(|conn| {
             let changed = conn.execute(
-                "UPDATE media_items SET file_path = ?2, cover_art_path = ?3,
+                "UPDATE media_items SET file_path = ?2,
+                     cover_art_path = COALESCE(?3, cover_art_path),
                      audio_format = ?4, bitrate_kbps = ?5, duration_seconds = ?6,
-                     audio_hash = ?7, category = COALESCE(?8, category),
+                     audio_hash = COALESCE(NULLIF(?7, ''), audio_hash),
+                     category = COALESCE(?8, category),
                      is_category_manual = CASE WHEN ?8 IS NULL
                          THEN is_category_manual ELSE 1 END
                  WHERE id = ?1 AND file_path = ''",
@@ -198,6 +200,17 @@ impl LibraryDatabase {
                 ],
             )?;
             Ok(changed > 0)
+        })
+    }
+
+    /// A capa de uma entrada que ainda espera o áudio.
+    pub fn set_entry_cover(&self, media_id: &str, path: &str) -> ArgyResult<()> {
+        self.with_connection(|conn| {
+            conn.execute(
+                "UPDATE media_items SET cover_art_path = ?2 WHERE id = ?1 AND file_path = ''",
+                params![media_id, path],
+            )?;
+            Ok(())
         })
     }
 

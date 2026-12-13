@@ -55,9 +55,13 @@ impl Fixture {
     }
 
     pub fn serve_with(&self, on_applied: OnApplied) -> (SyncServer, String, String) {
-        let server =
-            start_sync_server(Arc::clone(&self.db), ([127, 0, 0, 1], 0).into(), on_applied)
-                .expect("server");
+        let server = start_sync_server(
+            Arc::clone(&self.db),
+            ([127, 0, 0, 1], 0).into(),
+            self.root.join("covers"),
+            on_applied,
+        )
+        .expect("server");
         let url = format!("http://127.0.0.1:{}", server.port);
         let token = self.db.get_sync_config().expect("config").token;
         (server, url, token)
@@ -143,8 +147,13 @@ fn keeps_one_identity_and_a_secret_token_per_library() {
 #[test]
 fn turns_the_server_on_and_off_and_remembers_the_choice() {
     let fx = Fixture::new("service");
-    let service = SyncService::new(Arc::clone(&fx.db), Ipv4Addr::UNSPECIFIED, Arc::new(|| {}))
-        .with_interfaces(|| vec![("Wi-Fi".to_string(), Ipv4Addr::new(192, 168, 0, 2).into())]);
+    let service = SyncService::new(
+        Arc::clone(&fx.db),
+        Ipv4Addr::UNSPECIFIED,
+        fx.root.join("covers"),
+        Arc::new(|| {}),
+    )
+    .with_interfaces(|| vec![("Wi-Fi".to_string(), Ipv4Addr::new(192, 168, 0, 2).into())]);
     service.resume().expect("resume");
     assert_eq!(service.status().expect("status").port, None);
 

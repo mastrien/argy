@@ -57,6 +57,20 @@ void main() {
       .where((r) => mediaId == null || r.mediaId == mediaId)
       .fold(0, (sum, r) => sum + r.listenedMs);
 
+  test('o que a faixa carregada ainda deve vai para o id novo', () async {
+    await controller.playTracks(library.items, startTrackId: 'a');
+    await listen(const Duration(seconds: 1));
+    await listen(const Duration(seconds: 3));
+
+    tracker
+      ..adoptRenames({'a': 'pc'})
+      ..adoptRenames({'pc': 'pc-2'});
+    await tracker.flush();
+
+    expect(totalMs('a'), 0);
+    expect(totalMs('pc-2'), greaterThan(0));
+  });
+
   test('soma o tempo de relógio enquanto toca e grava ao pausar', () async {
     await controller.playTracks(library.items, startTrackId: 'a');
     for (var i = 0; i < 4; i++) {

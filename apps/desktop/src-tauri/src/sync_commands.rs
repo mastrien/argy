@@ -1,6 +1,7 @@
 //! Liga e desliga o servidor de sincronização.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -9,6 +10,7 @@ use tauri::State;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
 use crate::sync_pairing::{lan_urls, local_interfaces, pairing_code, PairingCode};
+use crate::sync_requests::PeerOverview;
 use crate::sync_server::{host_name, start_sync_server, OnApplied, SyncServer};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,16 +27,23 @@ pub struct SyncService {
     database: Arc<LibraryDatabase>,
     ip: Ipv4Addr,
     interfaces: fn() -> Vec<(String, IpAddr)>,
+    covers_root: PathBuf,
     on_applied: OnApplied,
     server: Mutex<Option<SyncServer>>,
 }
 
 impl SyncService {
-    pub fn new(database: Arc<LibraryDatabase>, ip: Ipv4Addr, on_applied: OnApplied) -> Self {
+    pub fn new(
+        database: Arc<LibraryDatabase>,
+        ip: Ipv4Addr,
+        covers_root: PathBuf,
+        on_applied: OnApplied,
+    ) -> Self {
         Self {
             database,
             ip,
             interfaces: local_interfaces,
+            covers_root,
             on_applied,
             server: Mutex::default(),
         }
@@ -85,6 +94,7 @@ impl SyncService {
             *server = Some(start_sync_server(
                 Arc::clone(&self.database),
                 address,
+                self.covers_root.clone(),
                 Arc::clone(&self.on_applied),
             )?);
         }
@@ -101,6 +111,7 @@ impl SyncService {
             }
         } else {
             *self.server()? = None;
+            self.database.recover_peer_uploads()?;
         }
         self.status()
     }
@@ -122,4 +133,25 @@ pub fn set_sync_enabled(
 #[tauri::command]
 pub fn reset_sync_pairing(service: State<'_, Arc<SyncService>>) -> ArgyResult<SyncStatus> {
     service.reset_pairing()
+}
+
+#[tauri::command]
+pub fn get_peer_overview(database: State<'_, Arc<LibraryDatabase>>) -> ArgyResult<PeerOverview> {
+    database.peer_overview()
+}
+
+#[tauri::command]
+pub fn request_peer_track(
+    database: State<'_, Arc<LibraryDatabase>>,
+    media_id: String,
+) -> ArgyResult<()> {
+    database.request_peer_track(&media_id)
+}
+
+#[tauri::command]
+pub fn forget_peer_request(
+    database: State<'_, Arc<LibraryDatabase>>,
+    media_id: String,
+) -> ArgyResult<()> {
+    database.forget_peer_request(&media_id)
 }

@@ -183,11 +183,14 @@ mod tests {
         db.exchange_listening(&from_phone("cel", vec![record(day, "m1", 9)]))
             .expect("cel");
         let too_many = vec![record(day, "m1", 1); MAX_LISTENING_RECORDS + 1];
+        let mut long_title = record(day, "m1", 1);
+        long_title.title = "x".repeat(501);
         let invalid = [
             from_phone("", vec![]),
             from_phone("cel", vec![record("ontem", "m1", 1)]),
             from_phone("cel", vec![record(day, "", 1)]),
             from_phone("cel", too_many),
+            from_phone("cel", vec![long_title]),
         ];
 
         for batch in invalid {

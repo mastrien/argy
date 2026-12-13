@@ -7,7 +7,11 @@ void main() {
   test('a sincronização grava a posição antes e avisa o player depois', () {
     final entrypoint = File('lib/main.dart').readAsStringSync();
 
-    expect(entrypoint, contains('beforeRead: playback.flushPosition'));
-    expect(entrypoint, contains('playback.adoptLibrary('));
+    expect(entrypoint, contains('await playback.flushPosition();'));
+    expect(entrypoint, contains('await listening.flush();'));
+    final renamed = entrypoint.indexOf('listening.adoptRenames(renames)');
+    expect(renamed, isNot(-1));
+    // O contador troca os id antes de o player avisar da fila nova.
+    expect(entrypoint.indexOf('playback.adoptLibrary('), greaterThan(renamed));
   });
 }
