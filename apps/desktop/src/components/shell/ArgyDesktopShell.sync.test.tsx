@@ -34,6 +34,68 @@ describe("ArgyDesktopShell phone sync", () => {
     expect(screen.queryByText("Alfa")).not.toBeInTheDocument();
   });
 
+  it("offers to ask the phone when a track without audio is played", async () => {
+    const remote = { ...buildPickerSampleTrack("m2", "Longe"), filePath: "" };
+    const syncPort = new InMemorySyncAdapter();
+    syncPort.peerOverview = {
+      onlyOnPhone: [{ id: "m2", title: "Longe", author: remote.author }],
+      onlyOnComputer: [],
+      requests: [],
+    };
+    await act(async () => {
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell
+            initialSection="music"
+            libraryPort={new InMemoryDesktopLibraryAdapter({ initialItems: [remote] })}
+            syncPort={syncPort}
+          />
+        </ThemeModeProvider>,
+      );
+    });
+    const click = async (name: string) => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name }));
+      });
+    };
+
+    await click("Reproduzir");
+    await click("Pedir ao celular");
+
+    expect(syncPort.peerOverview.requests.map((request) => request.id)).toEqual(["m2"]);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Pedido feito");
+  });
+
+  it("offers the same from inside a playlist", async () => {
+    const remote = { ...buildPickerSampleTrack("m2", "Longe"), filePath: "" };
+    const libraryPort = new InMemoryDesktopLibraryAdapter({ initialItems: [remote] });
+    const playlist = await libraryPort.createMusicPlaylist("Viagem");
+    await libraryPort.addItemToMusicPlaylist(playlist.id, "m2");
+    const syncPort = new InMemorySyncAdapter();
+    syncPort.peerOverview = {
+      onlyOnPhone: [{ id: "m2", title: "Longe", author: remote.author }],
+      onlyOnComputer: [],
+      requests: [],
+    };
+    render(
+      <ThemeModeProvider>
+        <ArgyDesktopShell initialSection="playlists" libraryPort={libraryPort} syncPort={syncPort} />
+      </ThemeModeProvider>,
+    );
+    const click = async (name: string) => {
+      const target = await screen.findByRole("button", { name });
+      await act(async () => {
+        fireEvent.click(target);
+      });
+    };
+
+    await click("Viagem 1");
+    await click("Tocar Longe");
+    await click("Pedir ao celular");
+
+    expect(syncPort.peerOverview.requests.map((request) => request.id)).toEqual(["m2"]);
+  });
+
   it("shows the pairing code inside the settings", async () => {
     await act(async () => {
       render(

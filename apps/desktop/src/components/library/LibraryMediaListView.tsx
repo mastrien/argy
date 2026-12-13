@@ -39,6 +39,8 @@ export interface LibraryMediaListViewProps {
   onDeleteItem: (mediaId: string) => void;
   onAddToPlaylist?: (playlistId: string, mediaId: string) => void;
   onSaveMetadata?: (mediaId: string, input: MediaMetadataInput) => Promise<void>;
+  /** Com isto, tentar tocar uma faixa sem áudio avisa em vez de ficar desativado. */
+  onMissingAudio?: (item: LibraryMediaItem) => void;
 }
 
 export function LibraryMediaListView({
@@ -53,6 +55,7 @@ export function LibraryMediaListView({
   onDeleteItem,
   onAddToPlaylist,
   onSaveMetadata,
+  onMissingAudio,
 }: LibraryMediaListViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [tabCategory, setTabCategory] = useState<"all" | MediaCategory>("all");
@@ -202,8 +205,10 @@ export function LibraryMediaListView({
                 <div className="flex flex-wrap items-center gap-2">
                   <SmoothButton
                     color="accent"
-                    disabled={!hasLocalAudio(item)}
-                    onClick={() => onPlayItem(item)}
+                    disabled={!hasLocalAudio(item) && !onMissingAudio}
+                    onClick={() =>
+                      hasLocalAudio(item) ? onPlayItem(item) : onMissingAudio?.(item)
+                    }
                     prefix={<Play />}
                     size="sm"
                     title={hasLocalAudio(item) ? undefined : MISSING_AUDIO_HINT}

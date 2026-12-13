@@ -151,7 +151,7 @@ export function TransparentDownloadsView({
       {jobs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card/60 p-10 text-center">
           <p className="text-sm font-medium text-foreground">
-            Nenhum download na fila ou histórico ainda
+            Nenhum download por link na fila ou no histórico
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Cole um link do YouTube ou vídeo público do Google Drive acima. Todos os temporários e etapas ficarão visíveis aqui.

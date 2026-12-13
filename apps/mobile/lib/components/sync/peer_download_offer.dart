@@ -22,6 +22,10 @@ Future<void> offerPeerDownload(
     say(missingAudioHint);
     return;
   }
+  if (downloader.isDownloading(item.id)) {
+    say('"${item.title}" já está sendo baixada.');
+    return;
+  }
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(

@@ -19,6 +19,7 @@ enum MediaItemAction {
 }
 
 const String missingAudioLabel = 'Só no computador';
+const String downloadingAudioLabel = 'Baixando do computador';
 
 const Set<MediaItemAction> _needAudio = {
   MediaItemAction.playNext,
@@ -74,16 +75,7 @@ class MediaItemTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                [
-                  if (!item.hasLocalAudio) '$missingAudioLabel - ',
-                  '${item.author} - ',
-                  formatMediaDurationLabel(item.durationSeconds),
-                ].join(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: palette.mutedForeground),
-              ),
+              subtitle: _MediaItemSubtitle(item: item),
             ),
           ),
           // Preenche toda a borda direita e os cantos do item para evitar que um toque perto de "Mais opções" dispare o play da faixa.
@@ -119,4 +111,34 @@ class MediaItemTile extends StatelessWidget {
     MediaItemAction.delete => 'Excluir',
     MediaItemAction.removeFromPlaylist => 'Remover da playlist',
   };
+}
+
+/// Relê o estado do download para a linha não parecer parada durante ele.
+class _MediaItemSubtitle extends StatelessWidget {
+  const _MediaItemSubtitle({required this.item});
+
+  final MediaItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloader = item.hasLocalAudio
+        ? null
+        : PeerDownloadScope.maybeOf(context);
+    return StreamBuilder<void>(
+      stream: downloader?.changes,
+      builder: (context, _) => Text(
+        [
+          if (!item.hasLocalAudio)
+            downloader?.isDownloading(item.id) ?? false
+                ? '$downloadingAudioLabel - '
+                : '$missingAudioLabel - ',
+          '${item.author} - ',
+          formatMediaDurationLabel(item.durationSeconds),
+        ].join(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ArgySmoothPalette.of(context).mutedForeground),
+      ),
+    );
+  }
 }
