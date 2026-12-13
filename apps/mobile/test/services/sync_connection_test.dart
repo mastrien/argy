@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/sync/sync_pairing.dart';
 import 'package:argy/services/sync/sync_connection.dart';
 import 'package:argy/services/sync/sync_ports.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,6 +78,31 @@ void main() {
       );
     }
     expect(store.pairing?.serverId, 'pc-1');
+  });
+
+  test('uma reconexão lenta não desfaz o desparear nem o QR novo', () async {
+    client.answers['http://192.168.0.10:7420'] = sampleServerInfo;
+    await connection.pair(sampleSyncQr);
+    final newer = SyncPairing(
+      name: 'Outro',
+      urls: [Uri.parse('http://192.168.0.11:7420')],
+      token: 'f' * 64,
+    );
+    for (final change in [connection.unpair, () => store.save(newer)]) {
+      await store.save(parseSyncPairing(sampleSyncQr));
+      final gate = client.gate = Completer<void>();
+      final reconnecting = connection.reconnect();
+      final refused = expectLater(
+        reconnecting,
+        throwsA(isA<ArgyNotFoundError>()),
+      );
+      await pumpEventQueue();
+      await change();
+      gate.complete();
+      await refused;
+    }
+
+    expect((await store.read())?.name, 'Outro');
   });
 
   test('desparear esquece o computador', () async {

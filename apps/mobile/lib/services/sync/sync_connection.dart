@@ -20,18 +20,28 @@ final class SyncConnection {
     if (pairing == null) {
       throw const ArgyNotFoundError('Nenhum computador pareado.');
     }
-    return _connect(pairing);
+    return _connect(pairing, isStillWanted: () => _isSaved(pairing));
   }
+
+  // A rede demora: o usuário pode ter despareado ou lido outro QR.
+  Future<bool> _isSaved(SyncPairing pairing) async =>
+      (await store.read())?.token == pairing.token;
 
   Future<void> unpair() => store.clear();
 
-  Future<SyncPairing> _connect(SyncPairing pairing) async {
+  Future<SyncPairing> _connect(
+    SyncPairing pairing, {
+    Future<bool> Function()? isStillWanted,
+  }) async {
     ArgyError? failure;
     for (final url in pairing.urls) {
       try {
         final info = await client.fetchInfo(url, pairing.token);
         _checkServer(pairing, info);
         final connected = pairing.connectedTo(url, serverId: info.serverId);
+        if (isStillWanted != null && !await isStillWanted()) {
+          throw const ArgyNotFoundError('O pareamento mudou. Tente de novo.');
+        }
         await store.save(connected);
         return connected;
       } on ArgySyncRejectedError catch (error) {

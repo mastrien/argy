@@ -68,6 +68,17 @@ pub fn ensure_request_schema(conn: &Connection) -> ArgyResult<()> {
     Ok(())
 }
 
+/// Um pedido perde o sentido quando a entrada ganhou áudio por outro caminho
+/// ou saiu da biblioteca.
+fn drop_settled_requests(conn: &Connection) -> ArgyResult<()> {
+    conn.execute(
+        "DELETE FROM sync_requests WHERE status = 'pending'
+         AND media_id NOT IN (SELECT id FROM media_items WHERE file_path = '')",
+        [],
+    )?;
+    Ok(())
+}
+
 fn tracks(conn: &Connection, filter: &str) -> ArgyResult<Vec<PeerTrack>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT id, title, author FROM media_items WHERE {filter}
@@ -104,6 +115,7 @@ fn requests(conn: &Connection) -> ArgyResult<Vec<PeerRequest>> {
 impl LibraryDatabase {
     pub fn peer_overview(&self) -> ArgyResult<PeerOverview> {
         self.with_connection(|conn| {
+            drop_settled_requests(conn)?;
             let requests = requests(conn)?;
             let open: HashSet<&str> = requests
                 .iter()
@@ -148,15 +160,29 @@ impl LibraryDatabase {
         Ok(())
     }
 
-    /// Cancela um pedido ou tira um resultado do histórico.
+    /// Cancela um pedido ou tira um resultado do histórico. Um envio que já está
+    /// chegando não se cancela: ele preencheria a entrada sem deixar registro.
     pub fn forget_peer_request(&self, media_id: &str) -> ArgyResult<()> {
-        self.with_connection(|conn| {
+        let is_receiving = self.with_connection(|conn| {
             conn.execute(
-                "DELETE FROM sync_requests WHERE media_id = ?1",
+                "DELETE FROM sync_requests WHERE media_id = ?1 AND status != 'receiving'",
                 params![media_id],
             )?;
-            Ok(())
-        })
+            let left: Option<i64> = conn
+                .query_row(
+                    "SELECT 1 FROM sync_requests WHERE media_id = ?1",
+                    params![media_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(left.is_some())
+        })?;
+        if is_receiving {
+            return Err(ArgyError::InvalidInput(
+                "Esta faixa já está chegando do celular.".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// Guarda o que falta no celular e devolve o que o PC quer dele.
@@ -177,6 +203,15 @@ impl LibraryDatabase {
                     params![id],
                 )?;
             }
+            drop_settled_requests(&transaction)?;
+            // O celular conhece a faixa e não tem o áudio: esperar não adianta.
+            transaction.execute(
+                "UPDATE sync_requests SET status = 'failed',
+                     message = 'O celular também não tem este áudio.'
+                 WHERE status = 'pending'
+                   AND media_id IN (SELECT media_id FROM sync_phone_missing)",
+                [],
+            )?;
             let requested = transaction
                 .prepare(
                     "SELECT r.media_id FROM sync_requests r

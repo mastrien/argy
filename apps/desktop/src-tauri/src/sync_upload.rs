@@ -3,6 +3,7 @@
 //! entrada quando chega inteiro.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::fs::File;
@@ -20,6 +21,42 @@ pub const MAX_UPLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub const MAX_COVER_BYTES: u64 = 10 * 1024 * 1024;
 const CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK_BYTES: usize = 64 * 1024;
+const LEFTOVER_PREFIX: &str = ".argy-upload-";
+static UPLOAD_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+/// Nunca repetido: dois envios não escrevem no mesmo arquivo.
+fn temporary_in(directory: &Path, media_id: &str) -> PathBuf {
+    let sequence = UPLOAD_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    directory.join(format!("{LEFTOVER_PREFIX}{media_id}-{sequence}"))
+}
+
+/// Acerta os envios cortados no meio: o pedido vira falha e o parcial sai do
+/// disco. Só pode rodar sem nenhum envio em curso: com o servidor parado, ou na
+/// abertura da única janela do app.
+pub fn settle_interrupted_uploads(
+    database: &LibraryDatabase,
+    covers_root: &Path,
+) -> ArgyResult<()> {
+    database.recover_peer_uploads()?;
+    let output = database.get_app_settings()?.output_directory;
+    remove_upload_leftovers(Path::new(&output));
+    remove_upload_leftovers(covers_root);
+    Ok(())
+}
+
+fn remove_upload_leftovers(directory: &Path) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(LEFTOVER_PREFIX) {
+            if let Err(err) = std::fs::remove_file(entry.path()) {
+                eprintln!("Envio incompleto não removido: {err}");
+            }
+        }
+    }
+}
 
 pub fn audio_format_of(content_type: &str) -> Option<AudioOutputFormat> {
     match content_type {
@@ -105,7 +142,7 @@ async fn store_audio(
 ) -> ArgyResult<()> {
     let directory = PathBuf::from(database.get_app_settings()?.output_directory);
     tokio::fs::create_dir_all(&directory).await?;
-    let temporary = directory.join(format!(".argy-upload-{}", entry.id));
+    let temporary = temporary_in(&directory, &entry.id);
     let saved = body
         .save(&temporary, |percent| {
             database.record_peer_progress(&entry.id, percent)
@@ -185,13 +222,20 @@ pub async fn receive_cover(
     media_id: &str,
     extension: &str,
     body: UploadBody<'_>,
+    still_paired: impl Fn() -> ArgyResult<bool>,
 ) -> ArgyResult<bool> {
     if !database.is_peer_track_wanted(media_id)? {
         return Ok(false);
     }
     tokio::fs::create_dir_all(covers_root).await?;
-    let temporary = covers_root.join(format!(".argy-upload-{media_id}"));
-    let saved = body.save(&temporary, |_| Ok(())).await;
+    let temporary = temporary_in(covers_root, media_id);
+    let saved = body.save(&temporary, |_| Ok(())).await.and_then(|()| {
+        if still_paired()? {
+            Ok(())
+        } else {
+            Err(ArgyError::InvalidInput("Pareamento desfeito.".to_string()))
+        }
+    });
     let path = covers_root.join(format!("{media_id}.{extension}"));
     let stored = match saved {
         Ok(()) => tokio::fs::rename(&temporary, &path)
@@ -205,4 +249,20 @@ pub async fn receive_cover(
     }
     database.set_entry_cover(media_id, &path.to_string_lossy())?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::temporary_in;
+
+    #[test]
+    fn two_uploads_of_a_track_never_share_a_file() {
+        let folder = Path::new("out");
+
+        let first = temporary_in(folder, "a");
+
+        assert_ne!(first, temporary_in(folder, "a"));
+    }
 }

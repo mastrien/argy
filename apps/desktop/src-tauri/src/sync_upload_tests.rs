@@ -1,16 +1,17 @@
 //! O caminho inverso: o PC pede e o celular envia.
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use crate::sync_commands::SyncService;
 use crate::sync_server::OnApplied;
 use crate::sync_tests::Fixture;
-use crate::sync_upload::MAX_COVER_BYTES;
+use crate::sync_upload::{settle_interrupted_uploads, MAX_COVER_BYTES};
 
 struct Phone {
     url: String,
@@ -228,4 +229,134 @@ fn an_upload_left_behind_becomes_a_failure() {
     let request = &fx.db.peer_overview().expect("o").requests[0];
     assert_eq!(request.status, "failed");
     assert!(request.message.is_some());
+}
+
+fn half_sent(port: u16, token: &str) -> TcpStream {
+    let head = format!(
+        "PUT /sync/media/a/audio HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: audio/mpeg\r\nContent-Length: 8\r\n\r\nmeta"
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .expect("timeout");
+    stream.write_all(head.as_bytes()).expect("write");
+    stream
+}
+
+fn wait_until_receiving(fx: &Fixture) {
+    for _ in 0..200 {
+        if statuses(fx) == [("a".into(), "receiving".into())] && hidden_files(fx) == 1 {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("o envio não começou");
+}
+
+#[test]
+fn an_arriving_file_cannot_be_cancelled_and_a_new_token_drops_it() {
+    let fx = library("midway");
+    let (server, _url, token) = fx.serve();
+    fx.db.request_peer_track("a").expect("request");
+    let mut stream = half_sent(server.port, &token);
+    wait_until_receiving(&fx);
+
+    assert!(fx.db.forget_peer_request("a").is_err());
+    fx.db.reset_sync_token().expect("reset");
+    stream.write_all(b"dade").expect("rest");
+    let mut answer = String::new();
+    let _ = stream.read_to_string(&mut answer);
+
+    assert_eq!(statuses(&fx), [("a".into(), "failed".into())]);
+    assert!(fx.db.get_media_item("a").expect("a").file_path.is_empty());
+    assert_eq!(hidden_files(&fx), 0);
+}
+
+#[test]
+fn turning_the_server_off_midway_leaves_nothing_behind() {
+    let fx = library("switched_off");
+    fx.db.set_sync_enabled(false).expect("off");
+    let (server, _url, token) = fx.serve();
+    fx.db.request_peer_track("a").expect("request");
+    let _stream = half_sent(server.port, &token);
+    wait_until_receiving(&fx);
+    let service = SyncService::new(
+        Arc::clone(&fx.db),
+        Ipv4Addr::LOCALHOST,
+        fx.root.join("covers"),
+        Arc::new(|| {}),
+    );
+    // Outra janela, sem servidor próprio, não mexe no que está chegando.
+    service.set_enabled(false).expect("disable");
+    assert_eq!(hidden_files(&fx), 1);
+    drop(server);
+
+    settle_interrupted_uploads(&fx.db, &fx.root.join("covers")).expect("settle");
+
+    assert_eq!(statuses(&fx), [("a".into(), "failed".into())]);
+    assert_eq!(hidden_files(&fx), 0);
+}
+
+#[tokio::test]
+async fn requests_that_can_no_longer_be_met_stop_waiting() {
+    let fx = library("settled");
+    let (_server, url, token) = fx.serve();
+    let phone = phone(url, token);
+    fx.db.request_peer_track("a").expect("request");
+
+    assert_eq!(phone.report(&["a"]).await["requested"], json!([]));
+    assert_eq!(statuses(&fx), [("a".into(), "failed".into())]);
+
+    fx.db.request_peer_track("a").expect("again");
+    fx.db
+        .with_connection(|conn| {
+            conn.execute("UPDATE media_items SET file_path = 'x' WHERE id = 'a'", [])?;
+            Ok(())
+        })
+        .expect("filled");
+    // Com áudio não há pedido, e a capa também não é aceita.
+    assert_eq!(phone.put("a/cover", "image/png", b"x").await, 409);
+    assert!(statuses(&fx).is_empty());
+
+    let refused = phone.report(&["../x"]).await;
+    assert!(refused.get("requested").is_none(), "{refused}");
+}
+
+#[test]
+fn a_cover_arriving_as_the_token_changes_is_dropped() {
+    let fx = library("cover_token");
+    let (server, _url, token) = fx.serve();
+    fx.db.request_peer_track("a").expect("request");
+    let head = format!(
+        "PUT /sync/media/a/cover HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: image/png\r\nContent-Length: 8\r\n\r\nmeta"
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", server.port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .expect("timeout");
+    stream.write_all(head.as_bytes()).expect("write");
+    let covers = fx.root.join("covers");
+    let arriving = || std::fs::read_dir(&covers).is_ok_and(|mut files| files.next().is_some());
+    for _ in 0..200 {
+        if arriving() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(arriving());
+
+    fx.db.reset_sync_token().expect("reset");
+    stream.write_all(b"dade").expect("rest");
+    let mut answer = String::new();
+    let _ = stream.read_to_string(&mut answer);
+
+    assert!(fx
+        .db
+        .get_media_item("a")
+        .expect("a")
+        .cover_art_path
+        .is_none());
+    assert!(!arriving(), "nada fica na pasta de capas");
 }

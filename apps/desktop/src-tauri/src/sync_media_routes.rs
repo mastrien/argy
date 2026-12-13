@@ -116,7 +116,8 @@ async fn accept_media(
                 return Ok(refusal(415, "Formato de capa não aceito."));
             };
             let covers: &Path = &shared.covers_root;
-            receive_cover(database, covers, id, extension, body).await?
+            let still_paired = || is_authorized(database, head);
+            receive_cover(database, covers, id, extension, body, still_paired).await?
         }
     };
     Ok(if taken {
