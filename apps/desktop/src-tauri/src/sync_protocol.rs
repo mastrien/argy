@@ -100,8 +100,15 @@ fn is_text_within(text: &str, max_units: usize) -> bool {
     text.encode_utf16().count() <= max_units && !text.chars().any(|ch| ch < ' ')
 }
 
-fn is_valid_id(id: &str) -> bool {
-    !id.is_empty() && is_text_within(id, MAX_ID_UNITS)
+/// Um `id` vindo da rede vira nome de arquivo: sem barra e sem começar por
+/// ponto. Os do Argy (`media-…`, `pl-…`, `playlist-…`) cabem.
+pub(crate) fn is_valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_UNITS
+        && !id.starts_with('.')
+        && id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "-_.".contains(ch))
 }
 
 fn validate_track_change(change: &SyncTrackChange) -> ArgyResult<()> {

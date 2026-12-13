@@ -57,6 +57,7 @@ mod sync_commands;
 mod sync_entry_tests;
 mod sync_http;
 mod sync_listening;
+mod sync_media;
 mod sync_pairing;
 mod sync_protocol;
 mod sync_repository;

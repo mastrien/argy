@@ -13,6 +13,7 @@ import 'player/player_sheet.dart';
 import 'update/update_notification_banner.dart';
 import 'library/media_library_section.dart';
 import 'library/playlists_section.dart';
+import 'sync/peer_download_scope.dart';
 import 'settings/app_settings_controller.dart';
 import 'settings/appearance_settings_section.dart';
 import 'shell/argy_mobile_shell.dart';
@@ -59,7 +60,7 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
       listenable: widget.appearance,
       builder: (context, shell) {
         final preferences = widget.appearance.preferences;
-        return MaterialApp(
+        final app = MaterialApp(
           title: widget.health.appName,
           debugShowCheckedModeBanner: false,
           theme: buildArgyTheme(
@@ -70,6 +71,11 @@ class _ArgyMobileAppState extends State<ArgyMobileApp> {
           ),
           home: shell,
         );
+        // Acima do navegador, para as telas empilhadas também alcançarem.
+        final peer = widget.services.peer;
+        return peer == null
+            ? app
+            : PeerDownloadScope(downloader: peer, child: app);
       },
       child: _buildShell(),
     );

@@ -86,23 +86,27 @@ final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   }
 
   @override
-  Future<void> deleteFile(String path) async {
+  Future<void> deleteFile(String path) => _translated('apagar', () async {
     final file = File(path);
     if (await file.exists()) await file.delete();
-  }
+  });
 
   @override
   Future<bool> stagingDirectoryExists(String jobId) =>
       Directory(stagingDirectoryFor(jobId)).exists();
 
   @override
-  Future<void> deleteStagingDirectory(String jobId) async {
-    final directory = Directory(stagingDirectoryFor(jobId));
-    if (await directory.exists()) await directory.delete(recursive: true);
-  }
+  Future<void> deleteStagingDirectory(String jobId) =>
+      _translated('apagar a pasta temporária', () async {
+        final directory = Directory(stagingDirectoryFor(jobId));
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
 
   @override
-  Future<String?> persistCover(String sourcePath, String mediaId) async {
+  Future<String?> persistCover(String sourcePath, String mediaId) =>
+      _translated('guardar a capa', () => _copyCover(sourcePath, mediaId));
+
+  Future<String?> _copyCover(String sourcePath, String mediaId) async {
     final source = File(sourcePath);
     if (!await source.exists()) return null;
     await Directory(coversRoot).create(recursive: true);
@@ -119,7 +123,16 @@ final class LocalDownloadWorkspace implements DownloadWorkspacePort {
   }
 
   @override
-  Future<void> ensureDirectory(String path) async {
-    await Directory(path).create(recursive: true);
+  Future<void> ensureDirectory(String path) =>
+      _translated('criar a pasta', () async {
+        await Directory(path).create(recursive: true);
+      });
+
+  Future<T> _translated<T>(String action, Future<T> Function() run) async {
+    try {
+      return await run();
+    } on FileSystemException catch (error) {
+      throw ArgyPersistenceError('Não foi possível $action: $error');
+    }
   }
 }

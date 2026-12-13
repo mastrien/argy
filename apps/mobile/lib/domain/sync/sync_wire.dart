@@ -1,6 +1,7 @@
 import '../media/audio_output_format.dart';
 import '../media/media_category.dart';
 import '../media/media_source_provider.dart';
+import 'sync_id.dart';
 import 'sync_library.dart';
 import 'sync_pairing.dart';
 import 'sync_side_changes.dart';
@@ -8,7 +9,6 @@ import 'sync_side_changes.dart';
 /// Limites do que o computador aceita (sync_protocol.rs).
 const int _maxTextUnits = 500;
 const int _maxUrlUnits = 2000;
-const int _maxIdUnits = 100;
 const int _maxSeconds = 7 * 24 * 3600;
 const int _maxItems = 20000;
 
@@ -32,7 +32,7 @@ SyncLibrary parseSyncLibrary(Object? json) {
 }
 
 String _id(Object? value) {
-  if (value is String && value.isNotEmpty && value.length <= _maxIdUnits) {
+  if (value is String && isSafeSyncId(value)) {
     return value;
   }
   throw const FormatException('identificador inválido');

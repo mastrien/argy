@@ -208,6 +208,7 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
   Widget _buildOpenedTrack(PlaylistSummary playlist, MediaItem track) {
     return MediaItemTile(
       item: track,
+      onDownloaded: () => _controller.reloadIfOpen(playlist.id),
       onTap: () => widget.playback.playTracks(
         _controller.openedTracks,
         startTrackId: track.id,

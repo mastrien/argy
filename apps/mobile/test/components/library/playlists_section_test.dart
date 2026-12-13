@@ -4,9 +4,14 @@ import 'package:argy/components/library/playlists_controller.dart';
 import 'package:argy/components/library/playlists_section.dart';
 import 'package:argy/components/media/playlist_cover_mosaic.dart';
 import 'package:argy/components/player/playback_controller.dart';
+import 'package:argy/components/sync/peer_download_scope.dart';
+import 'package:argy/components/theme/build_argy_theme.dart';
+import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/entry_test_data.dart';
+import '../../support/fake_peer_download.dart';
 import '../../support/in_memory_library_ports.dart';
 import '../../support/pump_with_argy_theme.dart';
 import '../../support/test_playback.dart';
@@ -119,6 +124,72 @@ void main() {
     expect(controller.opened!.id, 'q');
     expect(controller.openedTracks.map((track) => track.id), ['b']);
     expect(controller.isAddingTracks, isFalse);
+  });
+
+  testWidgets('o fim de um download não reabre a playlist anterior', (
+    tester,
+  ) async {
+    final rig = PeerDownloadRig();
+    await rig.pair();
+    rig.media.items.add(entryItem('a'));
+    rig.computerHas(['a']);
+    await rig.media.createPlaylist('p', 'Alfa', 1);
+    await rig.media.createPlaylist('q', 'Beta', 2);
+    await rig.media.addTrackToPlaylist('p', 'a');
+    final gate = rig.transfers.gate = Completer<void>();
+    await tester.pumpWidget(
+      PeerDownloadScope(
+        downloader: rig.downloader,
+        child: MaterialApp(
+          theme: buildArgyTheme(
+            brightness: Brightness.dark,
+            accent: ArgyAccentColor.pink,
+          ),
+          home: Scaffold(
+            body: PlaylistsSection(
+              playlists: rig.media,
+              library: rig.media,
+              playback: _playback(rig.media),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alfa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Faixa a'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Baixar do computador'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Voltar às playlists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beta'));
+    await tester.pumpAndSettle();
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(rig.media.items.single.hasLocalAudio, isTrue);
+    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('Alfa'), findsNothing);
+  });
+
+  test('reler uma playlist que já não está aberta não a reabre', () async {
+    final library = InMemoryMediaLibrary([sampleMediaItem('a')]);
+    final first = await library.createPlaylist('p', 'Primeira', 1);
+    final other = await library.createPlaylist('q', 'Outra', 2);
+    final controller = PlaylistsController(library);
+    addTearDown(controller.dispose);
+    await controller.open(first);
+    await controller.open(other);
+
+    await controller.reloadIfOpen('p');
+    expect(controller.opened!.id, 'q');
+
+    await library.addTrackToPlaylist('q', 'a');
+    await controller.reloadIfOpen('q');
+    expect(controller.openedTracks.map((track) => track.id), ['a']);
   });
 
   testWidgets('excluir playlist a retira da lista', (tester) async {

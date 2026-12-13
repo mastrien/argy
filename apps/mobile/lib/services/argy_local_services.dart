@@ -9,6 +9,7 @@ import 'media_metadata_editor.dart';
 import 'music_package_services.dart';
 import 'playback_interaction_port.dart';
 import 'playlist_library_port.dart';
+import 'sync/peer_downloader.dart';
 import 'sync/sync_runner.dart';
 
 final class ArgyLocalServices {
@@ -25,6 +26,7 @@ final class ArgyLocalServices {
     required this.deduplication,
     required this.sync,
     this.interactions,
+    this.peer,
   });
 
   final MediaLibraryPort media;
@@ -39,4 +41,5 @@ final class ArgyLocalServices {
   final AudioDeduplicationService deduplication;
   final SyncRunner sync;
   final PlaybackInteractionPort? interactions;
+  final PeerDownloader? peer;
 }

@@ -103,6 +103,7 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
         final item = _controller.items[index];
         return MediaItemTile(
           item: item,
+          onDownloaded: _controller.load,
           onTap: () => widget.playback.playTracks(
             _controller.items,
             startTrackId: item.id,

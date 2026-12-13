@@ -5,6 +5,9 @@ import 'package:argy/adapters/downloads/local_download_workspace.dart';
 import 'package:argy/adapters/downloads/method_channel_download_keep_alive.dart';
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
+import 'package:argy/adapters/sqlite/open_argy_database.dart';
+import 'package:argy/adapters/sqlite/sqlite_peer_transfers.dart';
+import 'package:argy/domain/sync/peer_transfer.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
 import 'support/fake_download_keep_alive.dart';
 import 'support/fake_media_tools.dart';
@@ -32,6 +35,43 @@ void main() {
 
     expect(Directory(legacy).existsSync(), isFalse);
     expect(cache.existsSync(), isTrue);
+  });
+
+  testWidgets('entrypoint dá como falho o download do par interrompido', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final folder = Directory.systemTemp.createTempSync('argy-boot-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final path = '${folder.path}/argy.sqlite';
+
+    final statuses = await tester.runAsync(() async {
+      final before = await openArgyDatabase(databaseFactoryFfi, path);
+      await SqlitePeerTransfers(before).start('a', 'Faixa', 1);
+      await before.close();
+      await app.bootstrapArgyApp(
+        databaseFactoryFfi,
+        path,
+        workspace: const LocalDownloadWorkspace(
+          stagingRoot: '/nonexistent/staging',
+          coversRoot: '/nonexistent/covers',
+        ),
+        tools: MethodChannelMediaTools(),
+        updates: UpdateRig().controller,
+        attachMediaSession: (_) async {},
+        keepAlive: FakeDownloadKeepAlive(),
+        syncPairings: InMemorySyncPairingStore(),
+        syncBases: InMemorySyncBaseStore(),
+      );
+      // A mesma conexão que o app abriu.
+      final after = await openArgyDatabase(databaseFactoryFfi, path);
+      final transfers = await SqlitePeerTransfers(after).recent();
+      await after.close();
+      return [for (final transfer in transfers) transfer.status];
+    });
+
+    expect(statuses, [PeerTransferStatus.failed]);
   });
 
   testWidgets('entrypoint liga o segundo plano à fila e ao voltar ao app', (
