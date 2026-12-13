@@ -177,6 +177,20 @@ void main() {
     expect(rig.files.operations, isEmpty);
   });
 
+  test('uma falha não apaga o arquivo que já tinha o mesmo nome', () async {
+    await rig.downloader.download('a');
+    final path = rig.media.items.single.filePath;
+    rig.media.items[0] = entryItem('a');
+    rig.transfers.failures[SyncMediaKind.audio] = const ArgyNetworkError('x');
+
+    await expectLater(
+      rig.downloader.download('a'),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+
+    expect(rig.files.files.keys, [path]);
+  });
+
   test('compara o que falta em cada lado', () async {
     rig.media.items
       ..add(entryItem('b', filePath: '/b.mp3'))

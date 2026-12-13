@@ -245,7 +245,7 @@ async fn refuses_an_id_that_would_become_a_path() {
     let (_server, url, token) = fx.serve();
     let client = reqwest::Client::new();
 
-    for id in ["x/../..", "..", ".oculto", r"a\b"] {
+    for id in ["x/../..", "..", ".oculto", r"a\b", "C:x"] {
         let body = json!({ "playlists": [{
             "id": id, "name": "P", "createdAtEpochMs": 1, "trackIds": [],
         }] });

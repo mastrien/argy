@@ -8,11 +8,17 @@ import '../../domain/sync/peer_transfer.dart';
 import '../../services/sync/peer_downloader.dart';
 import '../sync/peer_download_scope.dart';
 
-/// Entrega os cartões dos downloads do par, atualizados enquanto chegam.
+/// Entrega os cartões dos downloads do par, atualizados enquanto chegam: os em
+/// andamento separados dos terminados, para ficarem à vista.
 class PeerTransfersBuilder extends StatefulWidget {
   const PeerTransfersBuilder({required this.builder, super.key});
 
-  final Widget Function(BuildContext context, List<Widget> cards) builder;
+  final Widget Function(
+    BuildContext context,
+    List<Widget> running,
+    List<Widget> finished,
+  )
+  builder;
 
   @override
   State<PeerTransfersBuilder> createState() => _PeerTransfersBuilderState();
@@ -55,9 +61,16 @@ class _PeerTransfersBuilderState extends State<PeerTransfersBuilder> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, [
-    for (final transfer in _transfers) _buildCard(transfer),
-  ]);
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    _cards((status) => status == PeerTransferStatus.running),
+    _cards((status) => status != PeerTransferStatus.running),
+  );
+
+  List<Widget> _cards(bool Function(PeerTransferStatus status) matches) => [
+    for (final transfer in _transfers)
+      if (matches(transfer.status)) _buildCard(transfer),
+  ];
 
   Widget _buildCard(PeerTransfer transfer) => Card(
     key: ValueKey('peer-${transfer.id}'),

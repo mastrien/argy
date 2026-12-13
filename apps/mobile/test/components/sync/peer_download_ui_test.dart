@@ -1,11 +1,16 @@
 import 'dart:async';
 
-import 'package:argy/components/downloads/peer_transfers_builder.dart';
+import 'package:argy/components/downloads/download_job_card.dart';
+import 'package:argy/components/downloads/downloads_section.dart';
 import 'package:argy/components/library/media_item_tile.dart';
 import 'package:argy/components/sync/peer_download_scope.dart';
 import 'package:argy/components/sync/peer_tracks_screen.dart';
 import 'package:argy/domain/appearance/argy_accent_color.dart';
 import 'package:argy/domain/argy_error.dart';
+import 'package:argy/domain/downloads/download_job.dart';
+import 'package:argy/domain/downloads/download_job_stage.dart';
+import 'package:argy/domain/media/audio_output_format.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
 import 'package:argy/services/sync/sync_media_ports.dart';
 import 'package:argy/components/theme/build_argy_theme.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +18,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/entry_test_data.dart';
 import '../../support/fake_peer_download.dart';
+import '../../support/test_services.dart';
+
+DownloadJob _finishedJob() => const DownloadJob(
+  id: 'd',
+  sourceUrl: 'https://youtu.be/d',
+  sourceProvider: MediaSourceProvider.youtube,
+  title: 'Antiga',
+  author: 'Canal',
+  audioFormat: AudioOutputFormat.mp3,
+  bitrateKbps: 320,
+  stage: DownloadJobStage.completed,
+  progressPercent: 100,
+  tempVideoDeleted: true,
+  statusMessage: 'Concluído',
+  createdAtEpochMs: 1,
+  updatedAtEpochMs: 1,
+);
 
 void main() {
   late PeerDownloadRig rig;
@@ -122,20 +144,21 @@ void main() {
     expect(find.textContaining('não está mais na biblioteca'), findsOneWidget);
   });
 
-  testWidgets('Downloads mostra o que veio do computador', (tester) async {
+  testWidgets('Downloads mostra o que veio do computador, em andamento no '
+      'topo', (tester) async {
+    final services = TestServices();
+    addTearDown(services.queue.dispose);
+    await services.jobs.insertJob(_finishedJob());
     final gate = rig.transfers.gate = Completer<void>();
-    await pump(
-      tester,
-      Scaffold(
-        body: PeerTransfersBuilder(
-          builder: (context, cards) => ListView(children: cards),
-        ),
-      ),
-    );
+    await pump(tester, Scaffold(body: DownloadsSection(queue: services.queue)));
     final running = rig.downloader.download('a');
     await tester.pump();
     await tester.pump();
     expect(find.text('Baixando do computador'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Baixando do computador')).dy,
+      lessThan(tester.getTopLeft(find.byType(DownloadJobCard).first).dy),
+    );
 
     gate.complete();
     await running;

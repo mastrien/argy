@@ -108,7 +108,7 @@ pub(crate) fn is_valid_id(id: &str) -> bool {
         && !id.starts_with('.')
         && id
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "-_.:".contains(ch))
+            .all(|ch| ch.is_ascii_alphanumeric() || "-_.".contains(ch))
 }
 
 fn validate_track_change(change: &SyncTrackChange) -> ArgyResult<()> {

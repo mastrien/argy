@@ -88,7 +88,7 @@ pedido. O app precisa ficar aberto durante o download. Cada um aparece em
 Downloads, com o progresso, e fica no histórico com o resultado.
 
 Os `id` que chegam pela rede viram nomes de arquivo: só letras, números e
-`-_.:`, sem começar por ponto, nos dois aparelhos.
+`-_.`, sem começar por ponto, nos dois aparelhos.
 
 Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, atendido
 quando o app do celular está aberto e na mesma rede.

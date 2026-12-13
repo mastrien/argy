@@ -119,12 +119,13 @@ class _DownloadsSectionState extends State<DownloadsSection> {
   }
 
   Widget _buildJobs() => PeerTransfersBuilder(
-    builder: (context, peerCards) => _buildJobList(peerCards),
+    builder: (context, running, finished) => _buildJobList(running, finished),
   );
 
-  Widget _buildJobList(List<Widget> peerCards) {
+  Widget _buildJobList(List<Widget> peerRunning, List<Widget> peerFinished) {
     final hasNothingToShow =
-        peerCards.isEmpty &&
+        peerRunning.isEmpty &&
+        peerFinished.isEmpty &&
         _controller.jobs.isEmpty &&
         _controller.probingLinks.isEmpty &&
         _controller.failedLinks.isEmpty;
@@ -135,6 +136,7 @@ class _DownloadsSectionState extends State<DownloadsSection> {
     }
     return ListView(
       children: [
+        ...peerRunning,
         for (final link in _controller.probingLinks) ProbingLinkCard(url: link),
         for (final failure in _controller.failedLinks)
           FailedLinkCard(
@@ -156,7 +158,7 @@ class _DownloadsSectionState extends State<DownloadsSection> {
             onRetry: () => _controller.retry(job),
             onDiscardVideo: () => _controller.discardVideo(job),
           ),
-        ...peerCards,
+        ...peerFinished,
       ],
     );
   }

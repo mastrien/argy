@@ -10,7 +10,7 @@ void main() {
       'media-1700000000000-1',
       'pl-1700000000000-2',
       'playlist-1700000000000000',
-      'a.b_c:d',
+      'a.b_c-d',
       'x' * 100,
     ]) {
       expect(isSafeSyncId(id), isTrue, reason: id);
@@ -27,6 +27,7 @@ void main() {
       r'x\y',
       'a b',
       'a%2F',
+      'C:x',
       'x' * 101,
     ]) {
       expect(isSafeSyncId(id), isFalse, reason: id);

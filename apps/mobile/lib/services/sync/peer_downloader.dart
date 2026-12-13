@@ -116,9 +116,18 @@ class PeerDownloader {
       rethrow;
     } finally {
       _progress.remove(record);
-      await history.finish(record, failure: failure);
-      _changes.add(null);
+      await _finishRecord(record, failure);
     }
+  }
+
+  /// O histórico não desmente um download que deu certo.
+  Future<void> _finishRecord(int record, String? failure) async {
+    try {
+      await history.finish(record, failure: failure);
+    } on ArgyError catch (error) {
+      log('Histórico do download não gravado: $error', name: 'argy.sync');
+    }
+    _changes.add(null);
   }
 
   void _report(int record, int received, int total) {
@@ -159,6 +168,7 @@ class PeerDownloader {
     );
     final temporary = importTempPathFor(audioPath);
     String? coverPath;
+    var isPromoted = false;
     var isStored = false;
     try {
       await media.download(
@@ -171,6 +181,7 @@ class PeerDownloader {
       );
       final audioHash = await _hashOf(temporary) ?? track.audioHash;
       await files.replace(temporary, audioPath);
+      isPromoted = true;
       if (track.hasCover) coverPath = await _fetchCover(pairing, track.id);
       isStored = await library.fillEmptyEntry(
         entry.id,
@@ -183,7 +194,8 @@ class PeerDownloader {
       }
     } finally {
       await files.deleteIfExists(temporary);
-      if (!isStored) {
+      // Só o que este download criou: já podia haver um arquivo com o nome.
+      if (isPromoted && !isStored) {
         await files.deleteIfExists(audioPath);
         if (coverPath != null) await workspace.deleteFile(coverPath);
       }
