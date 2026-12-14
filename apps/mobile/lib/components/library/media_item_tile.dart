@@ -28,7 +28,6 @@ const Set<MediaItemAction> _needAudio = {
 
 class MediaItemTile extends StatelessWidget {
   const MediaItemTile({
-    this.onDownloaded,
     required this.item,
     required this.actions,
     required this.onAction,
@@ -40,9 +39,6 @@ class MediaItemTile extends StatelessWidget {
   final List<MediaItemAction> actions;
   final ValueChanged<MediaItemAction> onAction;
   final VoidCallback? onTap;
-
-  /// Chamado quando o áudio veio do computador, para a lista reler a faixa.
-  final VoidCallback? onDownloaded;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +59,6 @@ class MediaItemTile extends StatelessWidget {
                       context,
                       item,
                       downloader: PeerDownloadScope.maybeOf(context),
-                      onDownloaded: onDownloaded,
                     ),
               leading: MediaCoverThumbnail(
                 title: item.title,

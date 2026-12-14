@@ -11,6 +11,7 @@ import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
 import '../smoothui/smooth_alert.dart';
 import '../smoothui/smooth_button.dart';
+import '../sync/peer_download_reload.dart';
 import 'media_item_tile.dart';
 import 'playlist_delete_confirmation_dialog.dart';
 import 'playlist_track_picker_page.dart';
@@ -50,7 +51,12 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PeerDownloadReload(
+    onCompleted: _controller.reload,
+    child: _buildContent(),
+  );
+
+  Widget _buildContent() {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) => Column(
@@ -208,7 +214,6 @@ class _PlaylistsSectionState extends State<PlaylistsSection> {
   Widget _buildOpenedTrack(PlaylistSummary playlist, MediaItem track) {
     return MediaItemTile(
       item: track,
-      onDownloaded: () => _controller.reloadIfOpen(playlist.id),
       onTap: () => widget.playback.playTracks(
         _controller.openedTracks,
         startTrackId: track.id,

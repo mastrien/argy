@@ -10,6 +10,7 @@ import '../../services/media_metadata_editor.dart';
 import '../../services/playlist_library_port.dart';
 import '../player/playback_controller.dart';
 import '../shell/section_empty_state_message.dart';
+import '../sync/peer_download_reload.dart';
 import '../smoothui/smooth_alert.dart';
 import 'media_item_tile.dart';
 import 'media_library_controller.dart';
@@ -56,7 +57,10 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PeerDownloadReload(onCompleted: _controller.load, child: _buildContent());
+
+  Widget _buildContent() {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) => Column(
@@ -103,7 +107,6 @@ class _MediaLibrarySectionState extends State<MediaLibrarySection> {
         final item = _controller.items[index];
         return MediaItemTile(
           item: item,
-          onDownloaded: _controller.load,
           onTap: () => widget.playback.playTracks(
             _controller.items,
             startTrackId: item.id,
