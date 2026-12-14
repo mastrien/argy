@@ -11,7 +11,6 @@ Future<void> offerPeerDownload(
   BuildContext context,
   MediaItem item, {
   required PeerDownloader? downloader,
-  VoidCallback? onDownloaded,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   void say(String message) => messenger
@@ -51,7 +50,6 @@ Future<void> offerPeerDownload(
   try {
     await downloader.download(item.id);
     say('"${item.title}" baixada.');
-    onDownloaded?.call();
   } on ArgyError catch (error) {
     say(error.message);
   }

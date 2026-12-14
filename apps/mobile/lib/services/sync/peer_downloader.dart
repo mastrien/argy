@@ -56,9 +56,14 @@ class PeerDownloader {
   final Set<String> _running = {};
   final Map<int, double> _progress = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
+  final StreamController<String> _completed =
+      StreamController<String>.broadcast();
 
   /// Avisa que o histórico ou o progresso mudou.
   Stream<void> get changes => _changes.stream;
+
+  /// Faixas que passaram a ter o áudio aqui.
+  Stream<String> get completed => _completed.stream;
 
   /// De 0 a 1, por registro do histórico em andamento.
   Map<int, double> get activeProgress => Map.unmodifiable(_progress);
@@ -87,8 +92,8 @@ class PeerDownloader {
           'Esta faixa não está mais na biblioteca. Sincronize de novo.',
         );
       }
-      if (entry.hasLocalAudio) return;
-      await _recorded(entry, onProgress);
+      if (!entry.hasLocalAudio) await _recorded(entry, onProgress);
+      _completed.add(trackId);
     } finally {
       _running.remove(trackId);
       _changes.add(null);

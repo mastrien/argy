@@ -72,21 +72,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Widget tile(void Function() onDownloaded) => Scaffold(
+  Widget tile() => Scaffold(
     body: MediaItemTile(
       item: entryItem('a'),
       actions: const [],
       onAction: (_) {},
       onTap: () {},
-      onDownloaded: onDownloaded,
     ),
   );
 
   testWidgets('tocar numa faixa só do computador oferece baixar', (
     tester,
   ) async {
-    var reloads = 0;
-    await pump(tester, tile(() => reloads++));
+    await pump(tester, tile());
 
     await tap(tester, find.text('Faixa a'));
     await tap(tester, find.text('Cancelar'));
@@ -96,7 +94,6 @@ void main() {
     await tap(tester, find.text('Baixar do computador'));
 
     expect(rig.media.items.first.hasLocalAudio, isTrue);
-    expect(reloads, 1);
     expect(find.text('"Faixa a" baixada.'), findsOneWidget);
   });
 
@@ -104,7 +101,7 @@ void main() {
     tester,
   ) async {
     final gate = rig.transfers.gate = Completer<void>();
-    await pump(tester, tile(() {}));
+    await pump(tester, tile());
     await tap(tester, find.text('Faixa a'));
     await tester.tap(find.text('Baixar do computador'));
     await tester.pumpAndSettle();
@@ -142,7 +139,7 @@ void main() {
     rig.transfers.failures[SyncMediaKind.audio] = const ArgyNetworkError(
       'sem rede',
     );
-    await pump(tester, tile(() {}));
+    await pump(tester, tile());
 
     await tap(tester, find.text('Faixa a'));
     await tap(tester, find.text('Baixar do computador'));

@@ -36,6 +36,26 @@ void main() {
     expect(received, [0.5, 1.0]);
   });
 
+  test('avisa a faixa que passou a ter áudio, mas não a que falhou', () async {
+    final completed = <String>[];
+    rig.downloader.completed.listen(completed.add);
+    rig.transfers.failures[SyncMediaKind.audio] = const ArgyNetworkError('x');
+    await expectLater(
+      rig.downloader.download('a'),
+      throwsA(isA<ArgyNetworkError>()),
+    );
+    await pumpEventQueue();
+    expect(completed, isEmpty);
+
+    rig.transfers.failures.clear();
+    await rig.downloader.download('a');
+    // A que já toca aqui também avisa: quem pediu tinha uma lista antiga.
+    await rig.downloader.download('a');
+    await pumpEventQueue();
+
+    expect(completed, ['a', 'a']);
+  });
+
   test('traz a capa quando o computador tem', () async {
     rig.server.snapshot = library([track('a').copyWith(hasCover: true)]);
     // O armazenamento falso de capas lê do mesmo lugar que o de áudio.

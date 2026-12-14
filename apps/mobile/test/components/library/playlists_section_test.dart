@@ -175,21 +175,21 @@ void main() {
     expect(find.text('Alfa'), findsNothing);
   });
 
-  test('reler uma playlist que já não está aberta não a reabre', () async {
+  test('reler atualiza a playlist aberta sem reabrir a fechada', () async {
     final library = InMemoryMediaLibrary([sampleMediaItem('a')]);
-    final first = await library.createPlaylist('p', 'Primeira', 1);
-    final other = await library.createPlaylist('q', 'Outra', 2);
+    final playlist = await library.createPlaylist('p', 'Primeira', 1);
     final controller = PlaylistsController(library);
     addTearDown(controller.dispose);
-    await controller.open(first);
-    await controller.open(other);
+    await controller.open(playlist);
 
-    await controller.reloadIfOpen('p');
-    expect(controller.opened!.id, 'q');
-
-    await library.addTrackToPlaylist('q', 'a');
-    await controller.reloadIfOpen('q');
+    await library.addTrackToPlaylist('p', 'a');
+    await controller.reload();
     expect(controller.openedTracks.map((track) => track.id), ['a']);
+
+    controller.close();
+    await controller.reload();
+    expect(controller.opened, isNull);
+    expect(controller.summaries.single.trackCount, 1);
   });
 
   testWidgets('excluir playlist a retira da lista', (tester) async {
