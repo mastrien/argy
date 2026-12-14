@@ -1,3 +1,4 @@
+import desktopPackage from "../../../package.json";
 import {
   BarChart3,
   Download,
@@ -43,7 +44,7 @@ export function DesktopSidebarNav({
   activeSection,
   onSelectSection,
   activeDownloadsCount = 0,
-  appVersion = "0.1.0",
+  appVersion = desktopPackage.version,
 }: DesktopSidebarNavProps) {
   return (
     <aside className="flex min-h-0 w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-card/70 p-4">
