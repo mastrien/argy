@@ -69,6 +69,48 @@ describe("SmoothVolumeControl", () => {
     );
   });
 
+  it("switches speaker icon across muted, low (<50%), and high (>=50%) volume", () => {
+    const { container, rerender } = render(
+      <SmoothVolumeControl
+        isMuted
+        onChangeVolume={vi.fn()}
+        onToggleMute={vi.fn()}
+        volume={0.75}
+      />,
+    );
+    const mutedIcon = container.querySelector("svg[data-volume-icon='muted']");
+    expect(mutedIcon).not.toBeNull();
+    const mutedMarkup = mutedIcon?.innerHTML;
+
+    rerender(
+      <SmoothVolumeControl
+        isMuted={false}
+        onChangeVolume={vi.fn()}
+        onToggleMute={vi.fn()}
+        volume={0.49}
+      />,
+    );
+    const lowIcon = container.querySelector("svg[data-volume-icon='low']");
+    expect(lowIcon).not.toBeNull();
+    const lowMarkup = lowIcon?.innerHTML;
+
+    rerender(
+      <SmoothVolumeControl
+        isMuted={false}
+        onChangeVolume={vi.fn()}
+        onToggleMute={vi.fn()}
+        volume={0.5}
+      />,
+    );
+    const highIcon = container.querySelector("svg[data-volume-icon='high']");
+    expect(highIcon).not.toBeNull();
+    const highMarkup = highIcon?.innerHTML;
+
+    expect(mutedMarkup).not.toBe(lowMarkup);
+    expect(lowMarkup).not.toBe(highMarkup);
+    expect(mutedMarkup).not.toBe(highMarkup);
+  });
+
   it("disables both button and slider when disabled", () => {
     render(
       <SmoothVolumeControl

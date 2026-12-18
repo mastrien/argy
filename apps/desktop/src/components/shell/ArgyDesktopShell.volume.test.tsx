@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDesktopLibraryAdapter } from "@/adapters/inMemoryDesktopLibraryAdapter";
 import { ThemeModeProvider } from "@/components/theme/ThemeModeProvider";
 import {
@@ -11,9 +11,16 @@ import { ArgyDesktopShell } from "./ArgyDesktopShell";
 describe("ArgyDesktopShell volume control", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(
+      () => undefined,
+    );
   });
 
-  it("controls the audio element volume and persists across remounts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("controls the audio element volume and persists across remounts", async () => {
     const port = new InMemoryDesktopLibraryAdapter();
     const previewTrack = {
       mediaId: "m1",
@@ -26,10 +33,12 @@ describe("ArgyDesktopShell volume control", () => {
       isPlaying: false,
     };
 
-    const first = render(
-      <ThemeModeProvider>
-        <ArgyDesktopShell libraryPort={port} previewTrack={previewTrack} />
-      </ThemeModeProvider>,
+    const first = await act(async () =>
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell libraryPort={port} previewTrack={previewTrack} />
+        </ThemeModeProvider>,
+      ),
     );
 
     const slider = screen.getByRole("slider", { name: "Volume" });
@@ -51,10 +60,12 @@ describe("ArgyDesktopShell volume control", () => {
     expect(window.localStorage.getItem(PLAYER_MUTED_STORAGE_KEY)).toBe("true");
     first.unmount();
 
-    const second = render(
-      <ThemeModeProvider>
-        <ArgyDesktopShell libraryPort={port} previewTrack={previewTrack} />
-      </ThemeModeProvider>,
+    const second = await act(async () =>
+      render(
+        <ThemeModeProvider>
+          <ArgyDesktopShell libraryPort={port} previewTrack={previewTrack} />
+        </ThemeModeProvider>,
+      ),
     );
 
     const restoredSlider = screen.getByRole("slider", { name: "Volume" });

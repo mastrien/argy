@@ -58,7 +58,6 @@ export function useDesktopPlayerVolume() {
   }, []);
 
   return {
-    volume: state.volume,
     effectiveVolume: resolveEffectiveAudioVolume(state),
     isMuted: state.isMuted,
     setVolume,

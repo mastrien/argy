@@ -46,15 +46,15 @@ export function SmoothVolumeControl({
         variant="ghost"
       >
         {effectiveMuted ? (
-          <VolumeX className="size-4" />
+          <VolumeX className="size-4" data-volume-icon="muted" />
         ) : percent < 50 ? (
-          <Volume1 className="size-4" />
+          <Volume1 className="size-4" data-volume-icon="low" />
         ) : (
-          <Volume2 className="size-4" />
+          <Volume2 className="size-4" data-volume-icon="high" />
         )}
       </SmoothButton>
 
-      <div className="relative flex w-20 items-center rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+      <div className="relative flex h-4 w-20 items-center rounded-full focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
         <div className="pointer-events-none h-1.5 w-full overflow-hidden rounded-full bg-secondary">
           <div
             className="h-full rounded-full bg-brand transition-[width] duration-100 ease-out motion-reduce:transition-none"
@@ -66,7 +66,7 @@ export function SmoothVolumeControl({
           aria-valuetext={
             effectiveMuted ? "Silenciado (0%)" : `${percent}%`
           }
-          className="absolute inset-0 h-4 w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           disabled={disabled}
           max={100}
           min={0}

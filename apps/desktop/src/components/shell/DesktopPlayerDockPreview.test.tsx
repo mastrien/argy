@@ -257,6 +257,21 @@ describe("DesktopPlayerDockPreview", () => {
         onSeek={vi.fn()}
         onToggleMute={onToggleMute}
         onTogglePlay={vi.fn()}
+        track={baseTrack}
+        volume={0.35}
+      />,
+    );
+    expect(audio.volume).toBe(0.35);
+    expect(audio.muted).toBe(false);
+
+    // Recria o <audio> mudando apenas os metadados, com volume e mute inalterados.
+    rerender(
+      <DesktopPlayerDockPreview
+        isMuted={false}
+        onChangeVolume={onChangeVolume}
+        onSeek={vi.fn()}
+        onToggleMute={onToggleMute}
+        onTogglePlay={vi.fn()}
         track={{ ...baseTrack, title: "Faixa Editada" }}
         volume={0.35}
       />,
