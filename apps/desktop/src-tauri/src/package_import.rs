@@ -14,6 +14,25 @@ use crate::media_domain::{MediaItem, NewMediaItemRecord};
 use crate::package_manifest::PackageTrack;
 use crate::package_zip::{open_package, OpenPackage};
 
+pub const IMPORT_LEFTOVER_PREFIX: &str = ".argy-import-";
+
+pub fn remove_import_leftovers(directory: &Path) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(IMPORT_LEFTOVER_PREFIX) {
+            if let Err(err) = std::fs::remove_file(entry.path()) {
+                eprintln!("Importação incompleta não removida: {err}");
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageTrackPreview {
@@ -134,7 +153,7 @@ pub fn import_package_track(
     // Só ganha o nome final depois de completo.
     let temporary = target
         .output_directory
-        .join(format!(".argy-import-{file_name}"));
+        .join(format!("{IMPORT_LEFTOVER_PREFIX}{file_name}"));
     package.extract_to(&track.audio_entry, &temporary)?;
     let outcome = store_track(db, &mut package, &track, target, hash_file, &temporary);
     let _ = std::fs::remove_file(&temporary);
@@ -252,4 +271,37 @@ fn discard_track(db: &LibraryDatabase, media_id: &str) -> ArgyResult<()> {
         let _ = std::fs::remove_file(cover);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{remove_import_leftovers, IMPORT_LEFTOVER_PREFIX};
+
+    #[test]
+    fn removes_only_import_leftover_files_and_keeps_audio_and_subfolders() {
+        let root = std::env::temp_dir().join("argy_import_leftovers_test");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("root");
+        let leftover_mp3 = root.join(format!("{IMPORT_LEFTOVER_PREFIX}Faixa_m1.mp3"));
+        let leftover_flac = root.join(format!("{IMPORT_LEFTOVER_PREFIX}Outra_m2.flac"));
+        let kept_audio = root.join("Faixa_m1.mp3");
+        let kept_other_dotfile = root.join(".argy-upload-a-1");
+        let kept_dir = root.join(format!("{IMPORT_LEFTOVER_PREFIX}pasta"));
+        std::fs::write(&leftover_mp3, b"parcial").expect("leftover mp3");
+        std::fs::write(&leftover_flac, b"parcial").expect("leftover flac");
+        std::fs::write(&kept_audio, b"audio").expect("kept audio");
+        std::fs::write(&kept_other_dotfile, b"upload").expect("other dotfile");
+        std::fs::create_dir_all(&kept_dir).expect("dir");
+
+        remove_import_leftovers(&root);
+
+        assert!(!leftover_mp3.exists());
+        assert!(!leftover_flac.exists());
+        assert!(kept_audio.exists());
+        assert!(kept_other_dotfile.exists());
+        assert!(kept_dir.is_dir());
+
+        remove_import_leftovers(&root.join("nao-existe"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

@@ -25,6 +25,9 @@ final class FakeSyncMediaClient implements SyncMediaClientPort {
   /// Enquanto não completar, o download não termina.
   Completer<void>? gate;
 
+  /// Enquanto não completar, o envio não termina.
+  Completer<void>? uploadGate;
+
   /// O que o computador pede, e o que se respondeu que falta aqui.
   List<String> requestedByComputer = const [];
   final List<List<String>> reportedMissing = [];
@@ -51,6 +54,7 @@ final class FakeSyncMediaClient implements SyncMediaClientPort {
     required String filePath,
     required String contentType,
   }) async {
+    await uploadGate?.future;
     if (uploadFailures['$trackId/${kind.name}'] case final error?) throw error;
     uploads.add((trackId, kind, filePath, contentType));
   }

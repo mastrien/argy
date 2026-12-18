@@ -1,5 +1,6 @@
 //! Servidor da sincronização na rede local (docs/spec-sync.md, seções 2 e 5).
 
+use std::fs::File as StdFile;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +21,9 @@ use crate::sync_media::parse_media_path;
 use crate::sync_media_routes::{send_media, take_media};
 use crate::sync_protocol::{SyncChanges, SYNC_PROTOCOL_VERSION};
 use crate::sync_requests::PhoneReport;
+use crate::sync_upload::{
+    settle_interrupted_uploads, sync_server_lock_path, try_acquire_sync_server_lock,
+};
 
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_CONNECTIONS: usize = 16;
@@ -41,6 +45,8 @@ pub struct SyncServer {
     pub port: u16,
     shutdown: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
+    // Último campo: só libera a trava depois de `Drop` encerrar a thread.
+    _lock: Option<StdFile>,
 }
 
 impl Drop for SyncServer {
@@ -69,6 +75,13 @@ pub fn start_sync_server(
     covers_root: PathBuf,
     on_applied: OnApplied,
 ) -> ArgyResult<SyncServer> {
+    let lock = try_acquire_sync_server_lock(&sync_server_lock_path(&covers_root))?;
+    if lock.is_none() {
+        return Err(ArgyError::Network(
+            "O servidor de sincronização já está em execução em outra janela.".to_string(),
+        ));
+    }
+    settle_interrupted_uploads(&database, &covers_root)?;
     let unavailable = |err: std::io::Error| {
         ArgyError::Network(format!(
             "Não foi possível escutar na porta {}: {err}",
@@ -100,6 +113,7 @@ pub fn start_sync_server(
         port,
         shutdown: Some(shutdown),
         thread: Some(thread),
+        _lock: lock,
     })
 }
 

@@ -26,4 +26,22 @@ class FakeAudioFileStore implements AudioFileStorePort {
     if (deleteError case final Object error) throw error;
     files.remove(path);
   }
+
+  @override
+  Future<void> deleteFilesWithPrefix(
+    String directoryPath,
+    String prefix,
+  ) async {
+    final normalized = directoryPath.endsWith('/')
+        ? directoryPath
+        : '$directoryPath/';
+    final matching = files.keys.where((path) {
+      if (!path.startsWith(normalized)) return false;
+      final remainder = path.substring(normalized.length);
+      return !remainder.contains('/') && remainder.startsWith(prefix);
+    }).toList();
+    for (final path in matching) {
+      await deleteIfExists(path);
+    }
+  }
 }

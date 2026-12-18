@@ -12,7 +12,7 @@ use crate::library_repository::LibraryDatabase;
 use crate::sync_pairing::{lan_urls, local_interfaces, pairing_code, PairingCode};
 use crate::sync_requests::PeerOverview;
 use crate::sync_server::{host_name, start_sync_server, OnApplied, SyncServer};
-use crate::sync_upload::settle_interrupted_uploads;
+use crate::sync_upload::settle_interrupted_uploads_if_idle;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,12 +111,25 @@ impl SyncService {
                 return Err(err);
             }
         } else {
-            // Uma janela sem servidor próprio não sabe o que a outra recebe.
-            if self.server()?.take().is_some() {
-                settle_interrupted_uploads(&self.database, &self.covers_root)?;
-            }
+            // Solta o servidor local (se houver) antes de tentar acertar sobras.
+            let _ = self.server()?.take();
+            settle_interrupted_uploads_if_idle(&self.database, &self.covers_root)?;
         }
         self.status()
+    }
+
+    /// Recupera envios presos em `receiving` se nenhuma janela mantém o servidor.
+    pub fn peer_overview(&self) -> ArgyResult<PeerOverview> {
+        let overview = self.database.peer_overview()?;
+        if overview
+            .requests
+            .iter()
+            .any(|request| request.status == "receiving")
+            && settle_interrupted_uploads_if_idle(&self.database, &self.covers_root)?
+        {
+            return self.database.peer_overview();
+        }
+        Ok(overview)
     }
 }
 
@@ -139,8 +152,8 @@ pub fn reset_sync_pairing(service: State<'_, Arc<SyncService>>) -> ArgyResult<Sy
 }
 
 #[tauri::command]
-pub fn get_peer_overview(database: State<'_, Arc<LibraryDatabase>>) -> ArgyResult<PeerOverview> {
-    database.peer_overview()
+pub fn get_peer_overview(service: State<'_, Arc<SyncService>>) -> ArgyResult<PeerOverview> {
+    service.peer_overview()
 }
 
 #[tauri::command]

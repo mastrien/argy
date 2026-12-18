@@ -6,7 +6,13 @@ import 'package:argy/adapters/downloads/method_channel_download_keep_alive.dart'
 import 'package:argy/adapters/downloads/method_channel_media_tools.dart';
 import 'package:argy/adapters/shared_preferences_theme_mode_adapter.dart';
 import 'package:argy/adapters/sqlite/open_argy_database.dart';
+import 'package:argy/adapters/sqlite/sqlite_app_settings.dart';
+import 'package:argy/adapters/sqlite/sqlite_media_library.dart';
 import 'package:argy/adapters/sqlite/sqlite_peer_transfers.dart';
+import 'package:argy/domain/media/audio_output_format.dart';
+import 'package:argy/domain/media/media_item.dart';
+import 'package:argy/domain/media/media_source_provider.dart';
+import 'package:argy/domain/package/music_package_manifest.dart';
 import 'package:argy/domain/sync/peer_transfer.dart';
 import 'package:argy/domain/mobile_runtime_health.dart';
 import 'package:argy/domain/sync/sync_pairing.dart';
@@ -173,33 +179,30 @@ void main() {
     expect(find.text('Versão $argyMobileAppVersion'), findsOneWidget);
   });
 
-  testWidgets('entrypoint atende os pedidos do computador pareado', (
+  testWidgets('entrypoint remove sobras .argy-import- da pasta de saída', (
     tester,
   ) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
-    final asked = <String>[];
-
-    // Sem isto o teste responde 400 a qualquer pedido HTTP. Este é o último
-    // teste: o agendamento dele reage aos ciclos de vida dos que viessem depois.
-    final overrides = HttpOverrides.current;
-    HttpOverrides.global = null;
-    addTearDown(() => HttpOverrides.global = overrides);
+    final folder = Directory.systemTemp.createTempSync('argy-import-boot-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final output = Directory('${folder.path}/audio')..createSync();
+    final leftover = File('${output.path}/${importTempFilePrefix}m1.mp3')
+      ..writeAsBytesSync([1, 2, 3]);
+    final kept = File('${output.path}/m1.mp3')..writeAsBytesSync([4, 5, 6]);
+    final dbPath = '${folder.path}/argy.sqlite';
 
     await tester.runAsync(() async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      server.listen((request) async {
-        asked.add('${request.method} ${request.uri.path}');
-        request.response.write(
-          request.uri.path == '/sync/info'
-              ? '{"serverId":"pc-1","name":"PC","protocolVersion":1}'
-              : '{"requested":[]}',
-        );
-        await request.response.close();
-      });
+      final before = await openArgyDatabase(databaseFactoryFfi, dbPath);
+      final current = await SqliteAppSettings(before).loadAppSettings();
+      await SqliteAppSettings(
+        before,
+      ).saveAppSettings(current.copyWith(outputDirectory: output.path));
+      await before.close();
+
       await app.bootstrapArgyApp(
         databaseFactoryFfi,
-        inMemoryDatabasePath,
+        dbPath,
         workspace: const LocalDownloadWorkspace(
           stagingRoot: '/nonexistent/staging',
           coversRoot: '/nonexistent/covers',
@@ -208,6 +211,82 @@ void main() {
         updates: UpdateRig().controller,
         attachMediaSession: (_) async {},
         keepAlive: FakeDownloadKeepAlive(),
+        syncPairings: InMemorySyncPairingStore(),
+        syncBases: InMemorySyncBaseStore(),
+      );
+      final after = await openArgyDatabase(databaseFactoryFfi, dbPath);
+      await after.close();
+    });
+
+    expect(leftover.existsSync(), isFalse);
+    expect(kept.existsSync(), isTrue);
+  });
+
+  testWidgets('entrypoint atende os pedidos do computador pareado', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final asked = <String>[];
+    final keepAlive = FakeDownloadKeepAlive();
+    final folder = Directory.systemTemp.createTempSync('argy-peer-boot-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final audioFile = File('${folder.path}/a.mp3')..writeAsBytesSync([1, 2]);
+    final dbPath = '${folder.path}/argy.sqlite';
+
+    // Sem isto o teste responde 400 a qualquer pedido HTTP. Este é o último
+    // teste: o agendamento dele reage aos ciclos de vida dos que viessem depois.
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+
+    await tester.runAsync(() async {
+      final before = await openArgyDatabase(databaseFactoryFfi, dbPath);
+      await SqliteMediaLibrary(before).insertMediaItem(
+        NewMediaItemRecord(
+          id: 'a',
+          title: 'Faixa A',
+          author: 'Autor',
+          sourceUrl: 'https://youtu.be/a',
+          sourceProvider: MediaSourceProvider.youtube,
+          durationSeconds: 120,
+          audioFormat: AudioOutputFormat.mp3,
+          bitrateKbps: 320,
+          filePath: audioFile.path,
+          createdAtEpochMs: 1,
+        ),
+      );
+      await before.close();
+
+      var sentOnce = false;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        asked.add('${request.method} ${request.uri.path}');
+        if (request.uri.path == '/sync/info') {
+          request.response.write(
+            '{"serverId":"pc-1","name":"PC","protocolVersion":1}',
+          );
+        } else if (request.uri.path == '/sync/requests') {
+          final body = sentOnce ? '{"requested":[]}' : '{"requested":["a"]}';
+          sentOnce = true;
+          request.response.write(body);
+        } else {
+          await request.drain<void>();
+          request.response.statusCode = 200;
+        }
+        await request.response.close();
+      });
+      await app.bootstrapArgyApp(
+        databaseFactoryFfi,
+        dbPath,
+        workspace: const LocalDownloadWorkspace(
+          stagingRoot: '/nonexistent/staging',
+          coversRoot: '/nonexistent/covers',
+        ),
+        tools: MethodChannelMediaTools(),
+        updates: UpdateRig().controller,
+        attachMediaSession: (_) async {},
+        keepAlive: keepAlive,
         syncPairings: InMemorySyncPairingStore()
           ..pairing = SyncPairing(
             name: 'PC',
@@ -217,7 +296,11 @@ void main() {
         syncBases: InMemorySyncBaseStore(),
         peerServeEvery: const Duration(milliseconds: 50),
       );
-      for (var i = 0; i < 200 && asked.length < 2; i++) {
+      for (
+        var i = 0;
+        i < 200 && !asked.contains('PUT /sync/media/a/audio');
+        i++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       // Fora da tela o agendamento para.
@@ -233,8 +316,18 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(asked, hasLength(askedWhenHidden));
       await server.close(force: true);
+      final after = await openArgyDatabase(databaseFactoryFfi, dbPath);
+      await after.close();
     });
 
-    expect(asked.take(2), ['GET /sync/info', 'POST /sync/requests']);
+    expect(asked.take(3), [
+      'GET /sync/info',
+      'POST /sync/requests',
+      'PUT /sync/media/a/audio',
+    ]);
+    expect(keepAlive.calls, [
+      'hold: 1 faixa sendo enviada ao computador',
+      'release',
+    ]);
   });
 }
