@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use crate::audio_dedup::find_duplicate_media;
+use crate::audio_dedup::find_duplicate_media_by_link;
 use crate::audio_entry::{find_empty_entry, save_downloaded_audio, WantedAudio};
 use crate::download_artifacts::{
     cleanup_staging_and_record, persist_cover_art, record_diagnostics, remove_unindexed_output,
@@ -191,6 +191,18 @@ async fn execute_job_pipeline(
         now,
     )?;
 
+    if let Some(existing) = find_duplicate_media_by_link(db, job.source_provider, &job.source_url)?
+    {
+        let had_retained_temp =
+            *had_temp_video || (job.temp_video_path.is_some() && !job.temp_video_deleted);
+        db.link_download_result_media(&job.id, &existing.id, now_epoch_ms())?;
+        if had_retained_temp || staging_dir.exists() {
+            cleanup_staging_and_record(db, &job.id, staging_dir, had_retained_temp);
+            *had_temp_video = false;
+        }
+        return complete_as_duplicate(db, job, &job.title, &job.author, &existing);
+    }
+
     let stage = match recall_retained_source(staging_dir) {
         Some(retained) => {
             *had_temp_video = true;
@@ -294,28 +306,22 @@ async fn execute_job_pipeline(
         return Err(err);
     }
 
-    let known = find_known_audio(
-        db,
-        driver,
-        job.audio_format,
-        &output_path,
-        source.duration_seconds,
-    )
-    .await;
-    let audio_hash = match known {
-        Ok((audio_hash, None)) => audio_hash,
-        Ok((_, Some(existing))) => {
-            remove_unindexed_output(&output_path, cover_copy.as_deref());
-            db.link_download_result_media(&job.id, &existing.id, now_epoch_ms())?;
-            cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
-            *had_temp_video = false;
-            return complete_as_duplicate(db, job, &source.title, &source.author, &existing);
-        }
+    let audio_hash = match compute_converted_audio_hash(driver, &output_path).await {
+        Ok(audio_hash) => audio_hash,
         Err(err) => {
             remove_unindexed_output(&output_path, cover_copy.as_deref());
             return Err(err);
         }
     };
+    // Outro download concorrente do mesmo link pode ter concluído nesse meio-tempo.
+    if let Some(existing) = find_duplicate_media_by_link(db, job.source_provider, &job.source_url)?
+    {
+        remove_unindexed_output(&output_path, cover_copy.as_deref());
+        db.link_download_result_media(&job.id, &existing.id, now_epoch_ms())?;
+        cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
+        *had_temp_video = false;
+        return complete_as_duplicate(db, job, &source.title, &source.author, &existing);
+    }
 
     let record = NewMediaItemRecord {
         id: media_id.clone(),
@@ -353,27 +359,17 @@ async fn execute_job_pipeline(
     Ok(())
 }
 
-/// Hash do áudio recém-convertido e a faixa já salva com o mesmo, se houver.
-async fn find_known_audio(
-    db: &Arc<LibraryDatabase>,
+/// Hash do áudio recém-convertido, mantido para Sync e pacotes `.zip`.
+async fn compute_converted_audio_hash(
     driver: &Arc<dyn MediaToolsDriver>,
-    format: AudioOutputFormat,
     output_path: &Path,
-    duration_seconds: u64,
-) -> ArgyResult<(String, Option<MediaItem>)> {
-    let db = Arc::clone(db);
+) -> ArgyResult<String> {
     let driver = Arc::clone(driver);
     let output = output_path.to_path_buf();
     // Lê o arquivo inteiro: não pode ocupar uma thread do executor.
-    tokio::task::spawn_blocking(move || {
-        let audio_hash = driver.compute_audio_stream_hash(&output)?;
-        let existing = find_duplicate_media(&db, &audio_hash, format, duration_seconds, &|path| {
-            driver.compute_audio_stream_hash(path)
-        })?;
-        Ok((audio_hash, existing))
-    })
-    .await
-    .map_err(|err| ArgyError::Internal(format!("Falha ao ler o áudio: {err}")))?
+    tokio::task::spawn_blocking(move || driver.compute_audio_stream_hash(&output))
+        .await
+        .map_err(|err| ArgyError::Internal(format!("Falha ao ler o áudio: {err}")))?
 }
 
 fn complete_as_duplicate(
@@ -385,7 +381,7 @@ fn complete_as_duplicate(
 ) -> ArgyResult<()> {
     let now = now_epoch_ms();
     let message = format!(
-        "Áudio já existia na biblioteca (\"{}\"); cópia duplicada descartada.",
+        "Link já existia na biblioteca (\"{}\"); download ignorado.",
         existing.title
     );
     db.mark_download_completed(&job.id, title, author, &existing.id, now)?;

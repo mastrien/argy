@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
 import 'package:argy/domain/media/media_item.dart';
@@ -13,81 +15,153 @@ void main() {
   tearDown(() => rig.close());
 
   test(
-    'download com hash já existente descarta cópia nova e aponta para original',
+    'download de link canônico já existente pula antes de baixar ou converter',
     () async {
       rig = await DownloadTestRig.create();
-      final sharedHash = 'd' * 64;
+      final savedHash = 'd' * 64;
       rig.tools.onComputeAudioHash = (path) {
-        rig.tools.audioHashesByPath[path] ??= sharedHash;
+        rig.tools.audioHashesByPath[path] ??= savedHash;
       };
 
       final first = await rig.insertQueuedJob(
         id: 'dl-1',
-        url: 'https://youtu.be/first',
+        url: 'https://youtu.be/vid123?si=abc',
       );
       await rig.pipeline.run(first, DownloadCancelToken());
 
       final original = (await rig.media.listMediaItems(
         const MediaLibraryFilter(),
       )).single;
-      expect(original.audioHash, sharedHash);
+      expect(original.audioHash, savedHash);
+      expect(rig.tools.downloadStarts, hasLength(1));
 
       final second = await rig.insertQueuedJob(
         id: 'dl-2',
-        url: 'https://youtu.be/second',
+        url: 'https://www.youtube.com/watch?v=vid123&list=PL9&index=2',
       );
       await rig.pipeline.run(second, DownloadCancelToken());
 
       final items = await rig.media.listMediaItems(const MediaLibraryFilter());
       expect(items, hasLength(1));
       expect(items.single.id, original.id);
-      expect(rig.workspace.covers.keys, hasLength(1));
+      expect(rig.tools.downloadStarts, hasLength(1));
 
       final savedSecond = await rig.jobs.getJob('dl-2');
       expect(savedSecond.stage, DownloadJobStage.completed);
       expect(savedSecond.resultMediaId, original.id);
-      expect(savedSecond.tempVideoDeleted, isTrue);
 
       final events = await rig.jobs.listEvents('dl-2');
-      expect(events.last.message, contains('cópia duplicada descartada'));
+      expect(events.last.message, contains('Link já existia'));
     },
   );
 
   test(
-    'backfill encontra faixa legada sem hash mesmo após troca de título e autor',
+    'link de vídeo diferente baixa mesmo se o hash de áudio coincidir',
     () async {
       rig = await DownloadTestRig.create();
-      final sharedHash = 'e' * 64;
+      final sameHash = 'e' * 64;
+      rig.tools.onComputeAudioHash = (path) {
+        rig.tools.audioHashesByPath[path] ??= sameHash;
+      };
+
+      final first = await rig.insertQueuedJob(
+        id: 'dl-a',
+        url: 'https://youtu.be/videoA',
+      );
+      await rig.pipeline.run(first, DownloadCancelToken());
+
+      final second = await rig.insertQueuedJob(
+        id: 'dl-b',
+        url: 'https://youtu.be/videoB',
+      );
+      await rig.pipeline.run(second, DownloadCancelToken());
+
+      final items = await rig.media.listMediaItems(const MediaLibraryFilter());
+      expect(items, hasLength(2));
+      expect(rig.tools.downloadStarts, hasLength(2));
+    },
+  );
+
+  test(
+    'entrada sem áudio do Sync com o mesmo link canônico não é pulada e é preenchida',
+    () async {
+      rig = await DownloadTestRig.create();
       await rig.media.insertMediaItem(
         const NewMediaItemRecord(
-          id: 'legacy-1',
-          title: 'Título Editado Pelo Usuário',
-          author: 'Outro Autor',
-          sourceUrl: 'https://youtu.be/legacy',
+          id: 'from-pc',
+          title: 'Faixa do PC',
+          author: 'Autor',
+          sourceUrl: 'https://www.youtube.com/watch?v=syncVid1',
           sourceProvider: MediaSourceProvider.youtube,
           durationSeconds: 240,
           audioFormat: AudioOutputFormat.mp3,
           bitrateKbps: 320,
-          filePath: '/music/legacy-1.mp3',
+          filePath: '',
           createdAtEpochMs: 1,
         ),
       );
-      rig.workspace.files['/music/legacy-1.mp3'] = [1, 2, 3];
-      rig.tools.onComputeAudioHash = (path) {
-        rig.tools.audioHashesByPath[path] ??= sharedHash;
-      };
 
       final job = await rig.insertQueuedJob(
-        id: 'dl-retag',
-        url: 'https://youtu.be/novo',
+        id: 'dl-fill',
+        url: 'https://youtu.be/syncVid1?si=xyz',
       );
       await rig.pipeline.run(job, DownloadCancelToken());
 
       final items = await rig.media.listMediaItems(const MediaLibraryFilter());
       expect(items, hasLength(1));
-      expect(items.single.id, 'legacy-1');
-      expect(items.single.audioHash, sharedHash);
-      expect((await rig.jobs.getJob('dl-retag')).resultMediaId, 'legacy-1');
+      expect(items.single.id, 'from-pc');
+      expect(items.single.hasLocalAudio, isTrue);
+      expect(rig.tools.downloadStarts, hasLength(1));
+      expect((await rig.jobs.getJob('dl-fill')).resultMediaId, 'from-pc');
+    },
+  );
+
+  test(
+    'download concorrente do mesmo link descarta saída tardia e aponta para original',
+    () async {
+      rig = await DownloadTestRig.create();
+      final convertStarted = Completer<void>();
+      final gate = rig.tools.convertGate = Completer<void>();
+      rig.tools.onConvertStart = convertStarted.complete;
+
+      final job = await rig.insertQueuedJob(
+        id: 'dl-late',
+        url: 'https://youtu.be/raceVid?si=abc',
+      );
+      final running = rig.pipeline.run(job, DownloadCancelToken());
+      await convertStarted.future;
+
+      rig.workspace.files['/music/race.mp3'] = [1, 2, 3];
+      await rig.media.insertMediaItem(
+        const NewMediaItemRecord(
+          id: 'race-winner',
+          title: 'Vencedora',
+          author: 'Autor',
+          sourceUrl: 'https://www.youtube.com/watch?v=raceVid',
+          sourceProvider: MediaSourceProvider.youtube,
+          durationSeconds: 180,
+          audioFormat: AudioOutputFormat.mp3,
+          bitrateKbps: 320,
+          filePath: '/music/race.mp3',
+          createdAtEpochMs: 1,
+        ),
+      );
+      gate.complete();
+      await running;
+
+      final items = await rig.media.listMediaItems(const MediaLibraryFilter());
+      expect(items, hasLength(1));
+      expect(items.single.id, 'race-winner');
+      expect(rig.workspace.files.keys.where((p) => p.endsWith('.mp3')), [
+        '/music/race.mp3',
+      ]);
+      final saved = await rig.jobs.getJob('dl-late');
+      expect(saved.stage, DownloadJobStage.completed);
+      expect(saved.resultMediaId, 'race-winner');
+      expect(saved.tempVideoDeleted, isTrue);
+
+      final events = await rig.jobs.listEvents('dl-late');
+      expect(events.last.message, contains('Link já existia'));
     },
   );
 }

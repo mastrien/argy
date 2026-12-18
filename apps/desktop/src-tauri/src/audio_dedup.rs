@@ -1,14 +1,15 @@
-//! Músicas repetidas, reconhecidas pelo hash do stream de áudio: tags e capa
-//! diferentes não mudam o resultado.
+//! Músicas repetidas: deduplicação da biblioteca e de downloads por link
+//! canônico de origem; o hash do áudio continua mantido para Sync e pacotes.
 
 use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
+use crate::download_domain::canonical_media_source_key;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
-use crate::media_domain::{AudioOutputFormat, MediaItem};
+use crate::media_domain::{AudioOutputFormat, MediaItem, MediaSourceProvider};
 
 /// Diferença de duração ainda aceita entre duas cópias do mesmo áudio.
 const DURATION_TOLERANCE_SECONDS: u64 = 2;
@@ -17,8 +18,8 @@ pub type HashFile<'a> = dyn Fn(&Path) -> ArgyResult<String> + 'a;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct HashedAudio {
-    pub audio_hash: String,
+pub struct MediaSourceDuplicateInfo {
+    pub source_key: String,
     pub size_bytes: u64,
 }
 
@@ -105,36 +106,55 @@ fn reread_media_hash(
     Ok(Some(audio_hash))
 }
 
-/// Hash e tamanho de uma faixa, calculando e gravando o que faltar. `None`
-/// quando o arquivo não existe ou não pode ser lido.
-pub fn resolve_media_hash(
+/// Chave canônica do link e tamanho em disco da faixa, sem decodificar áudio.
+/// `None` quando o arquivo não existe ou o link não identifica a origem.
+pub fn resolve_media_source_info(
     db: &LibraryDatabase,
     media_id: &str,
-    hash_file: &HashFile<'_>,
-) -> ArgyResult<Option<HashedAudio>> {
+) -> ArgyResult<Option<MediaSourceDuplicateInfo>> {
     let item = db.get_media_item(media_id)?;
     let size_bytes = file_size(&item.file_path);
     if size_bytes == 0 {
         return Ok(None);
     }
-    if let Some(audio_hash) = db.get_audio_hash(media_id)? {
-        return Ok(Some(HashedAudio {
-            audio_hash,
-            size_bytes,
-        }));
-    }
-    let Ok(audio_hash) = hash_file(Path::new(&item.file_path)) else {
+    let Some(source_key) = canonical_media_source_key(item.source_provider, &item.source_url)
+    else {
         return Ok(None);
     };
-    db.set_audio_hash(media_id, &audio_hash)?;
-    Ok(Some(HashedAudio {
-        audio_hash,
+    Ok(Some(MediaSourceDuplicateInfo {
+        source_key,
         size_bytes,
     }))
 }
 
-/// Faixa já salva com o mesmo áudio. As antigas sem hash só são lidas quando
-/// formato e duração batem.
+/// Faixa já salva com áudio local proveniente do mesmo link canônico.
+/// Entradas sem áudio (Sync) são ignoradas para que possam ser preenchidas.
+pub fn find_duplicate_media_by_link(
+    db: &LibraryDatabase,
+    provider: MediaSourceProvider,
+    source_url: &str,
+) -> ArgyResult<Option<MediaItem>> {
+    let Some(wanted_key) = canonical_media_source_key(provider, source_url) else {
+        return Ok(None);
+    };
+    for item in db.list_media_items(Default::default())? {
+        if item.file_path.is_empty() {
+            continue;
+        }
+        if canonical_media_source_key(item.source_provider, &item.source_url).as_deref()
+            != Some(wanted_key.as_str())
+        {
+            continue;
+        }
+        if file_size(&item.file_path) > 0 {
+            return Ok(Some(item));
+        }
+    }
+    Ok(None)
+}
+
+/// Faixa já salva com o mesmo áudio (usado na importação de pacotes `.zip`).
+/// As antigas sem hash só são lidas quando formato e duração batem.
 pub fn find_duplicate_media(
     db: &LibraryDatabase,
     audio_hash: &str,
@@ -160,13 +180,12 @@ pub fn find_duplicate_media(
     Ok(None)
 }
 
-/// Remove uma cópia e devolve os bytes liberados. Só age quando os dois
-/// arquivos, lidos agora, têm o mesmo áudio.
-pub fn remove_duplicate_media(
+/// Remove uma cópia com o mesmo link canônico e devolve os bytes liberados.
+/// Só apaga quando a faixa mantida continua presente no disco.
+pub fn remove_duplicate_media_by_link(
     db: &LibraryDatabase,
     kept_id: &str,
     duplicate_id: &str,
-    hash_file: &HashFile<'_>,
 ) -> ArgyResult<u64> {
     let kept = db.get_media_item(kept_id)?;
     let duplicate = db.get_media_item(duplicate_id)?;
@@ -175,15 +194,18 @@ pub fn remove_duplicate_media(
             "Uma faixa não é cópia de si mesma.".to_string(),
         ));
     }
-    let Some(kept_hash) = reread_media_hash(db, &kept, hash_file)? else {
+    if kept.file_path.is_empty() || file_size(&kept.file_path) == 0 {
         return Err(ArgyError::NotFound(format!(
             "Não foi possível ler o arquivo de \"{}\", que seria mantido.",
             kept.title
         )));
-    };
-    if reread_media_hash(db, &duplicate, hash_file)? != Some(kept_hash) {
+    }
+    let kept_key = canonical_media_source_key(kept.source_provider, &kept.source_url);
+    let duplicate_key =
+        canonical_media_source_key(duplicate.source_provider, &duplicate.source_url);
+    if kept_key.is_none() || kept_key != duplicate_key {
         return Err(ArgyError::InvalidInput(
-            "Os arquivos não têm mais o mesmo áudio. Verifique de novo.".to_string(),
+            "As faixas não vêm mais do mesmo link de origem. Verifique de novo.".to_string(),
         ));
     }
     db.replace_media_item(duplicate_id, kept_id)?;

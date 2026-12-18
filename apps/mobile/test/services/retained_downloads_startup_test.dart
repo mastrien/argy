@@ -205,7 +205,7 @@ BEGIN SELECT RAISE(ABORT, 'id pendente ausente'); END''');
 
   test('mídia ausente, com outra na biblioteca, não conclui o job', () async {
     await rig.pipeline.run(
-      await rig.insertQueuedJob(id: 'dl-other'),
+      await rig.insertQueuedJob(id: 'dl-other', url: 'https://youtu.be/other'),
       DownloadCancelToken(),
     );
     rig.tools.convertError = toolFailure('ffmpeg');

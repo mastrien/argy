@@ -27,7 +27,7 @@ class AudioDeduplicationController extends ChangeNotifier
   String? _busyLabel;
   ({int done, int total})? _progress;
   AudioDeduplicationScanResult? _scanResult;
-  final Map<String, String> _keptIdByHash = {};
+  final Map<String, String> _keptIdBySourceKey = {};
   DeduplicationOutcome? _outcome;
 
   bool get isBusy => _busyLabel != null;
@@ -37,10 +37,10 @@ class AudioDeduplicationController extends ChangeNotifier
   DeduplicationOutcome? get outcome => _outcome;
 
   String selectedKeptIdFor(AudioDuplicateGroup group) =>
-      _keptIdByHash[group.audioHash] ?? group.kept.id;
+      _keptIdBySourceKey[group.sourceKey] ?? group.kept.id;
 
-  void selectKept(String audioHash, String mediaId) {
-    _keptIdByHash[audioHash] = mediaId;
+  void selectKept(String sourceKey, String mediaId) {
+    _keptIdBySourceKey[sourceKey] = mediaId;
     notifyListeners();
   }
 
@@ -52,18 +52,18 @@ class AudioDeduplicationController extends ChangeNotifier
   void cancel() => _token?.cancel();
 
   Future<void> startScan() async {
-    final token = _begin('Analisando áudios da biblioteca…');
+    final token = _begin('Verificando links da biblioteca…');
     try {
       final result = await _service.scan(
         cancelToken: token,
         onProgress: _report,
       );
       _scanResult = result;
-      _keptIdByHash
+      _keptIdBySourceKey
         ..clear()
         ..addEntries([
           for (final group in result.groups)
-            MapEntry(group.audioHash, group.kept.id),
+            MapEntry(group.sourceKey, group.kept.id),
         ]);
       _finish(_scanOutcome(result));
     } on DownloadCancelled {
@@ -99,12 +99,12 @@ class AudioDeduplicationController extends ChangeNotifier
     try {
       final cleanup = await _service.removeDuplicates(
         current.groups,
-        keptIdByHash: Map.unmodifiable(_keptIdByHash),
+        keptIdBySourceKey: Map.unmodifiable(_keptIdBySourceKey),
         cancelToken: token,
         onProgress: _report,
       );
       _scanResult = null;
-      _keptIdByHash.clear();
+      _keptIdBySourceKey.clear();
       _finish(_cleanupOutcome(cleanup));
     } on DownloadCancelled {
       _finish(
@@ -157,14 +157,9 @@ class AudioDeduplicationController extends ChangeNotifier
 
   DeduplicationOutcome _scanOutcome(AudioDeduplicationScanResult result) {
     final lines = <String>[];
-    if (result.hashedNewCount > 0) {
-      lines.add(
-        '${result.hashedNewCount} faixas antigas tiveram o hash indexado.',
-      );
-    }
     if (result.unreadableCount > 0) {
       lines.add(
-        '${result.unreadableCount} faixas não puderam ser lidas no disco.',
+        '${result.unreadableCount} faixas não puderam ser verificadas.',
       );
     }
     if (result.groups.isEmpty) {

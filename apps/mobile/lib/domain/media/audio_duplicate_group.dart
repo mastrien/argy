@@ -22,13 +22,13 @@ int _compareCanonicalPriority(MediaItem a, MediaItem b) {
 
 final class AudioDuplicateGroup {
   const AudioDuplicateGroup({
-    required this.audioHash,
+    required this.sourceKey,
     required this.items,
     required this.kept,
     required this.reclaimableBytes,
   });
 
-  final String audioHash;
+  final String sourceKey;
   final List<MediaItem> items;
   final MediaItem kept;
   final int reclaimableBytes;
@@ -37,13 +37,11 @@ final class AudioDuplicateGroup {
 final class AudioDeduplicationScanResult {
   const AudioDeduplicationScanResult({
     required this.totalItems,
-    required this.hashedNewCount,
     required this.unreadableCount,
     required this.groups,
   });
 
   final int totalItems;
-  final int hashedNewCount;
   final int unreadableCount;
   final List<AudioDuplicateGroup> groups;
 

@@ -3,6 +3,7 @@
 
 use rusqlite::params;
 
+use crate::download_domain::has_same_canonical_source;
 use crate::download_source_stage::now_epoch_ms;
 use crate::error::{ArgyError, ArgyResult};
 use crate::library_repository::LibraryDatabase;
@@ -66,8 +67,12 @@ pub fn find_empty_entry(
     }
     let same_source = entries.into_iter().filter(|item| {
         !wanted.source_url.is_empty()
-            && item.source_url == wanted.source_url
-            && item.source_provider == wanted.source_provider
+            && has_same_canonical_source(
+                item.source_provider,
+                &item.source_url,
+                wanted.source_provider,
+                wanted.source_url,
+            )
             && item.duration_seconds.abs_diff(wanted.duration_seconds) <= DURATION_TOLERANCE_SECONDS
     });
     Ok(only(same_source.collect()))

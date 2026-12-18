@@ -43,9 +43,9 @@ class _AudioDeduplicationScreenState extends State<AudioDeduplicationScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               const Text(
-                'Compara o hash do stream de áudio das músicas salvas para '
-                'encontrar cópias repetidas, mesmo com título, autor ou capa '
-                'diferentes.',
+                'Compara os links de origem (YouTube e Google Drive) das '
+                'músicas salvas para encontrar cópias repetidas, mesmo vindas '
+                'de playlists ou formatos diferentes.',
               ),
               const SizedBox(height: 16),
               SmoothButton(
@@ -185,7 +185,7 @@ class _AudioDeduplicationScreenState extends State<AudioDeduplicationScreen> {
       ),
       onTap: _controller.isBusy
           ? null
-          : () => _controller.selectKept(group.audioHash, item.id),
+          : () => _controller.selectKept(group.sourceKey, item.id),
     );
   }
 

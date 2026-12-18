@@ -7,7 +7,7 @@ const meta: Meta<typeof AudioDeduplicationView> = {
   component: AudioDeduplicationView,
   args: {
     state: { phase: "idle" },
-    keptByHash: {},
+    keptBySourceKey: {},
     libraryCount: 12,
     onScan: () => undefined,
     onCancel: () => undefined,
@@ -23,7 +23,7 @@ type Story = StoryObj<typeof AudioDeduplicationView>;
 export const Idle: Story = {};
 export const EmptyLibrary: Story = { args: { libraryCount: 0 } };
 export const ScanError: Story = {
-  args: { state: { phase: "idle", errorMessage: "ffmpeg indisponível." } },
+  args: { state: { phase: "idle", errorMessage: "Falha ao consultar a biblioteca." } },
 };
 export const Scanning: Story = { args: { state: { phase: "scanning", done: 4, total: 12 } } };
 export const Removing: Story = { args: { state: { phase: "removing", done: 1, total: 3 } } };

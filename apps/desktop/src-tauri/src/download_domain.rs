@@ -127,6 +127,11 @@ fn validate_drive_file_id(raw_id: &str) -> ArgyResult<String> {
 pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
     let parsed = Url::parse(raw_url.trim())
         .map_err(|_| ArgyError::InvalidInput("Link do Google Drive inválido.".to_string()))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err(ArgyError::InvalidInput(
+            "Apenas URLs HTTP/HTTPS são suportadas.".to_string(),
+        ));
+    }
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     if host != "drive.google.com" && host != "docs.google.com" {
         return Err(ArgyError::InvalidInput(
@@ -156,6 +161,74 @@ pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
     ))
 }
 
+fn is_valid_source_id(raw_id: &str) -> bool {
+    !raw_id.is_empty()
+        && raw_id.len() <= 64
+        && raw_id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+}
+
+pub fn extract_youtube_video_id(raw_url: &str) -> Option<String> {
+    let parsed = Url::parse(raw_url.trim()).ok()?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let segments: Vec<&str> = parsed
+        .path_segments()
+        .map(|parts| parts.filter(|seg| !seg.is_empty()).collect())
+        .unwrap_or_default();
+
+    let candidate = if host == "youtu.be" {
+        segments.first().map(|seg| (*seg).to_string())
+    } else if host == "youtube.com" || host.ends_with(".youtube.com") {
+        parsed
+            .query_pairs()
+            .find(|(key, val)| key == "v" && !val.trim().is_empty())
+            .map(|(_, val)| val.trim().to_string())
+            .or_else(|| match segments.as_slice() {
+                ["shorts" | "embed" | "live" | "v", id, ..] => Some((*id).to_string()),
+                _ => None,
+            })
+    } else {
+        None
+    }?;
+    let trimmed = candidate.trim();
+    is_valid_source_id(trimmed).then(|| trimmed.to_string())
+}
+
+/// Chave canônica por provedor e identificador do vídeo/arquivo, ignorando
+/// parâmetros de playlist, tempo ou formato do link.
+pub fn canonical_media_source_key(provider: MediaSourceProvider, raw_url: &str) -> Option<String> {
+    match provider {
+        MediaSourceProvider::Youtube => {
+            extract_youtube_video_id(raw_url).map(|id| format!("youtube:{id}"))
+        }
+        MediaSourceProvider::GoogleDrive => extract_google_drive_file_id(raw_url)
+            .ok()
+            .map(|id| format!("google_drive:{id}")),
+    }
+}
+
+pub fn has_same_canonical_source(
+    provider_a: MediaSourceProvider,
+    url_a: &str,
+    provider_b: MediaSourceProvider,
+    url_b: &str,
+) -> bool {
+    if provider_a != provider_b {
+        return false;
+    }
+    match (
+        canonical_media_source_key(provider_a, url_a),
+        canonical_media_source_key(provider_b, url_b),
+    ) {
+        (Some(key_a), Some(key_b)) => key_a == key_b,
+        _ => !url_a.trim().is_empty() && url_a.trim() == url_b.trim(),
+    }
+}
+
 pub fn is_video_mime_type(content_type: &str) -> bool {
     let mime = content_type
         .split(';')
@@ -182,10 +255,76 @@ pub fn has_video_container_signature(header: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        detect_download_source_provider, extract_google_drive_file_id,
-        has_video_container_signature, is_video_mime_type,
+        canonical_media_source_key, detect_download_source_provider, extract_google_drive_file_id,
+        extract_youtube_video_id, has_same_canonical_source, has_video_container_signature,
+        is_video_mime_type,
     };
     use crate::media_domain::MediaSourceProvider;
+
+    #[test]
+    fn canonicalizes_youtube_and_google_drive_link_variants() {
+        let youtube_variants = [
+            "https://youtu.be/dQw4w9WgXcQ?si=token123",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&index=4&t=42s",
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+            "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            "https://www.youtube.com/live/dQw4w9WgXcQ",
+            "https://www.youtube.com/v/dQw4w9WgXcQ",
+        ];
+        for url in youtube_variants {
+            assert_eq!(
+                canonical_media_source_key(MediaSourceProvider::Youtube, url).as_deref(),
+                Some("youtube:dQw4w9WgXcQ"),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            extract_youtube_video_id("https://www.youtube.com/playlist?list=PL123"),
+            None
+        );
+        assert_eq!(
+            canonical_media_source_key(
+                MediaSourceProvider::Youtube,
+                "https://drive.google.com/file/d/abc/view"
+            ),
+            None
+        );
+
+        let drive_variants = [
+            "https://drive.google.com/file/d/abc_123-XYZ/view?usp=sharing",
+            "https://drive.google.com/open?id=abc_123-XYZ",
+            "https://drive.google.com/uc?id=abc_123-XYZ&export=download",
+        ];
+        for url in drive_variants {
+            assert_eq!(
+                canonical_media_source_key(MediaSourceProvider::GoogleDrive, url).as_deref(),
+                Some("google_drive:abc_123-XYZ"),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            canonical_media_source_key(
+                MediaSourceProvider::GoogleDrive,
+                "ftp://drive.google.com/open?id=abc_123-XYZ"
+            ),
+            None
+        );
+        assert!(has_same_canonical_source(
+            MediaSourceProvider::Youtube,
+            "https://youtu.be/abc?si=1",
+            MediaSourceProvider::Youtube,
+            "https://www.youtube.com/watch?v=abc&list=PL9",
+        ));
+        assert!(!has_same_canonical_source(
+            MediaSourceProvider::Youtube,
+            "https://youtu.be/abc",
+            MediaSourceProvider::Youtube,
+            "https://youtu.be/xyz",
+        ));
+    }
 
     #[test]
     fn extracts_drive_ids_from_share_and_uc_urls() {

@@ -4,6 +4,7 @@ import '../domain/argy_error.dart';
 import '../domain/downloads/audio_output_path.dart';
 import '../domain/downloads/download_job.dart';
 import '../domain/downloads/download_job_stage.dart';
+import '../domain/downloads/download_source_detection.dart';
 import '../domain/downloads/media_tool_arguments.dart';
 import '../domain/media/empty_entry.dart';
 import '../domain/media/media_item.dart';
@@ -126,6 +127,17 @@ class DownloadPipeline {
       'Validando origem da mídia.',
     );
     _throwIfCancelled(token);
+    final existingBeforeDownload = await _findDuplicateByLink(job);
+    if (existingBeforeDownload != null) {
+      return (
+        title: job.title,
+        author: job.author,
+        mediaId: existingBeforeDownload.id,
+        completionMessage:
+            'Link já existia na biblioteca ("${existingBeforeDownload.title}"); '
+            'download ignorado.',
+      );
+    }
     final source = await _acquirer.acquire(job, token);
     _throwIfCancelled(token);
     final coverPath = source.coverPath ?? await _extractCover(job.id, source);
@@ -136,23 +148,19 @@ class DownloadPipeline {
     try {
       final audioHash = await _hashes.hashFile(output, cancelToken: token);
       _throwIfCancelled(token);
-      final duplicate = await _hashes.findExistingDuplicate(
-        audioHash,
-        format: job.audioFormat,
-        durationSeconds: source.durationSeconds,
-        cancelToken: token,
-      );
-      if (duplicate != null) {
-        if (output != duplicate.filePath) {
+      // Outro download concorrente do mesmo link pode ter concluído nesse meio-tempo.
+      final concurrentDuplicate = await _findDuplicateByLink(job);
+      if (concurrentDuplicate != null) {
+        if (output != concurrentDuplicate.filePath) {
           await _workspace.deleteFile(output);
         }
         return (
           title: source.title,
           author: source.author,
-          mediaId: duplicate.id,
+          mediaId: concurrentDuplicate.id,
           completionMessage:
-              'Áudio já existia na biblioteca ("${duplicate.title}"); '
-              'cópia duplicada descartada.',
+              'Link já existia na biblioteca ("${concurrentDuplicate.title}"); '
+              'download ignorado.',
         );
       }
       // A capa precisa sair do staging antes de ele ser apagado.
@@ -187,6 +195,26 @@ class DownloadPipeline {
       await _workspace.deleteFile(output).catchError((Object _) {});
       rethrow;
     }
+  }
+
+  Future<MediaItem?> _findDuplicateByLink(DownloadJob job) async {
+    final wantedKey = canonicalMediaSourceKey(
+      job.sourceProvider,
+      job.sourceUrl,
+    );
+    if (wantedKey == null) return null;
+    final items = await _library.listMediaItems(const MediaLibraryFilter());
+    for (final item in items) {
+      if (!item.hasLocalAudio) continue;
+      final itemKey = canonicalMediaSourceKey(
+        item.sourceProvider,
+        item.sourceUrl,
+      );
+      if (itemKey != wantedKey) continue;
+      final size = await _workspace.fileSizeBytes(item.filePath);
+      if (size != null && size > 0) return item;
+    }
+    return null;
   }
 
   /// Preenche a entrada que esperava este áudio ou cria a faixa.

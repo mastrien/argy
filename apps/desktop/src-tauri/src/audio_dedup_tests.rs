@@ -1,14 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::audio_dedup::{find_duplicate_media, remove_duplicate_media, resolve_media_hash};
-use crate::download_domain::{DownloadJobStage, EnqueueDownloadRequest};
-use crate::download_orchestrator::{enqueue_download_jobs, process_download_job};
-use crate::download_orchestrator_tests::FakeToolsDriver;
-use crate::error::{ArgyError, ArgyResult};
+use crate::audio_dedup::{
+    find_duplicate_media, find_duplicate_media_by_link, remove_duplicate_media_by_link,
+    resolve_media_source_info,
+};
+use crate::error::ArgyResult;
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{AudioOutputFormat, MediaSourceProvider, NewMediaItemRecord};
-use crate::sidecar_runner::MediaToolsDriver;
 
 struct Fixture {
     root: PathBuf,
@@ -24,7 +23,13 @@ impl Fixture {
         Self { root, db }
     }
 
-    fn add(&self, id: &str, audio: &str) -> PathBuf {
+    fn add_with_source(
+        &self,
+        id: &str,
+        audio: &str,
+        provider: MediaSourceProvider,
+        source_url: &str,
+    ) -> PathBuf {
         let path = self.root.join(format!("{id}.mp3"));
         std::fs::write(&path, audio).expect("audio");
         let cover = self.root.join(format!("{id}.jpg"));
@@ -34,8 +39,8 @@ impl Fixture {
                 id: id.into(),
                 title: id.to_uppercase(),
                 author: "A".into(),
-                source_url: "https://youtu.be/x".into(),
-                source_provider: MediaSourceProvider::Youtube,
+                source_url: source_url.into(),
+                source_provider: provider,
                 duration_seconds: 180,
                 manual_category: None,
                 audio_format: AudioOutputFormat::Mp3,
@@ -48,8 +53,13 @@ impl Fixture {
         path
     }
 
-    fn hash(&self, id: &str) {
-        resolve_media_hash(&self.db, id, &content_hash).expect("hash");
+    fn add(&self, id: &str, audio: &str) -> PathBuf {
+        self.add_with_source(
+            id,
+            audio,
+            MediaSourceProvider::Youtube,
+            "https://youtu.be/x",
+        )
     }
 
     fn ids(&self) -> Vec<String> {
@@ -76,139 +86,123 @@ fn content_hash(path: &Path) -> ArgyResult<String> {
 }
 
 #[test]
-fn stores_the_hash_once_and_skips_missing_files() {
+fn resolves_canonical_source_key_and_skips_missing_or_unparseable_items() {
     let fx = Fixture::new("resolve");
-    let path = fx.add("a", "same");
+    let path = fx.add_with_source(
+        "a",
+        "same",
+        MediaSourceProvider::Youtube,
+        "https://www.youtube.com/watch?v=abc123&list=PL9&index=2",
+    );
+    fx.add_with_source(
+        "bad",
+        "same",
+        MediaSourceProvider::Youtube,
+        "https://www.youtube.com/playlist?list=PL9",
+    );
 
-    let first = resolve_media_hash(&fx.db, "a", &content_hash)
+    let info = resolve_media_source_info(&fx.db, "a")
         .expect("resolve")
-        .expect("hashed");
-    assert_eq!((first.audio_hash.as_str(), first.size_bytes), ("same", 4));
-    let cached = resolve_media_hash(&fx.db, "a", &|_| {
-        Err(ArgyError::Internal("não deveria ler".into()))
-    })
-    .expect("cached");
-    assert_eq!(cached, Some(first));
+        .expect("info");
+    assert_eq!(
+        (info.source_key.as_str(), info.size_bytes),
+        ("youtube:abc123", 4)
+    );
+    assert_eq!(resolve_media_source_info(&fx.db, "bad").expect("bad"), None);
 
     std::fs::remove_file(path).expect("remove");
-    let missing = resolve_media_hash(&fx.db, "a", &content_hash).expect("missing");
-    assert_eq!(missing, None);
-}
-
-#[test]
-fn finds_a_duplicate_among_indexed_and_legacy_tracks() {
-    let fx = Fixture::new("find");
-    fx.add("legacy", "beat");
-    let find = |hash: &str, format, duration| {
-        find_duplicate_media(&fx.db, hash, format, duration, &content_hash)
-            .expect("find")
-            .map(|item| item.id)
-    };
-
-    assert_eq!(find("beat", AudioOutputFormat::Flac, 180), None);
-    assert_eq!(find("beat", AudioOutputFormat::Mp3, 190), None);
-    assert_eq!(find("other", AudioOutputFormat::Mp3, 181), None);
     assert_eq!(
-        find("beat", AudioOutputFormat::Mp3, 181).as_deref(),
-        Some("legacy")
-    );
-    // Já indexada: vale mesmo com outro formato.
-    assert_eq!(
-        find("beat", AudioOutputFormat::Flac, 10).as_deref(),
-        Some("legacy")
+        resolve_media_source_info(&fx.db, "a").expect("missing"),
+        None
     );
 }
 
 #[test]
-fn removes_a_copy_and_moves_its_playlist_places_to_the_kept_one() {
+fn finds_duplicate_by_canonical_link_across_variants_and_ignores_empty_entries() {
+    let fx = Fixture::new("find_link");
+    let yt_path = fx.add_with_source(
+        "yt",
+        "beat",
+        MediaSourceProvider::Youtube,
+        "https://youtu.be/song123?si=xyz",
+    );
+    fx.add_with_source(
+        "drive",
+        "beat",
+        MediaSourceProvider::GoogleDrive,
+        "https://drive.google.com/file/d/file_ABC-9/view?usp=sharing",
+    );
+    fx.add_with_source(
+        "empty",
+        "x",
+        MediaSourceProvider::Youtube,
+        "https://youtu.be/only_on_phone",
+    );
+    fx.db
+        .with_connection(|conn| {
+            conn.execute(
+                "UPDATE media_items SET file_path = '' WHERE id = 'empty'",
+                [],
+            )?;
+            Ok(())
+        })
+        .expect("empty entry");
+
+    assert_eq!(
+        find_duplicate_media_by_link(
+            &fx.db,
+            MediaSourceProvider::Youtube,
+            "https://music.youtube.com/watch?v=song123&list=PL1",
+        )
+        .expect("yt")
+        .map(|item| item.id)
+        .as_deref(),
+        Some("yt")
+    );
+    assert_eq!(
+        find_duplicate_media_by_link(
+            &fx.db,
+            MediaSourceProvider::GoogleDrive,
+            "https://drive.google.com/open?id=file_ABC-9",
+        )
+        .expect("drive")
+        .map(|item| item.id)
+        .as_deref(),
+        Some("drive")
+    );
+    assert!(find_duplicate_media_by_link(
+        &fx.db,
+        MediaSourceProvider::Youtube,
+        "https://www.youtube.com/watch?v=only_on_phone",
+    )
+    .expect("empty ignored")
+    .is_none());
+
+    std::fs::remove_file(yt_path).expect("remove");
+    assert!(find_duplicate_media_by_link(
+        &fx.db,
+        MediaSourceProvider::Youtube,
+        "https://youtu.be/song123",
+    )
+    .expect("missing file ignored")
+    .is_none());
+}
+
+#[test]
+fn removes_a_link_duplicate_and_moves_playlist_places_and_covers() {
     let fx = Fixture::new("remove");
-    let kept = fx.add("keep", "beat");
-    let copy = fx.add("copy", "beat");
-    fx.hash("keep");
-    fx.hash("copy");
-    for (playlist, tracks) in [("only-copy", vec!["copy"]), ("both", vec!["keep", "copy"])] {
-        fx.db
-            .create_playlist(playlist, playlist, 1)
-            .expect("playlist");
-        for track in tracks {
-            fx.db.add_track_to_playlist(playlist, track).expect("track");
-        }
-    }
-
-    let freed = remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).expect("remove");
-
-    assert_eq!(freed, 4);
-    assert_eq!(fx.ids(), ["keep"]);
-    assert!(kept.exists() && !copy.exists());
-    assert!(fx.root.join("keep.jpg").exists() && !fx.root.join("copy.jpg").exists());
-    for playlist in ["only-copy", "both"] {
-        let tracks = fx.db.list_playlist_tracks(playlist).expect("tracks");
-        assert_eq!(tracks.len(), 1, "{playlist}");
-        assert_eq!(tracks[0].id, "keep");
-    }
-}
-
-#[test]
-fn refuses_to_delete_when_the_tracks_differ_or_the_kept_file_is_gone() {
-    let fx = Fixture::new("refuse");
-    let kept = fx.add("keep", "beat");
-    let copy = fx.add("copy", "beat");
-    fx.add("other", "noise");
-    fx.hash("keep");
-    fx.hash("copy");
-
-    fx.hash("other");
-    assert!(
-        remove_duplicate_media(&fx.db, "keep", "other", &content_hash).is_err(),
-        "áudio diferente"
+    let kept = fx.add_with_source(
+        "keep",
+        "mp3-bytes",
+        MediaSourceProvider::Youtube,
+        "https://youtu.be/same_id",
     );
-    assert!(
-        remove_duplicate_media(&fx.db, "keep", "keep", &content_hash).is_err(),
-        "a própria"
+    let copy = fx.add_with_source(
+        "copy",
+        "flac",
+        MediaSourceProvider::Youtube,
+        "https://www.youtube.com/watch?v=same_id&list=PL1",
     );
-    std::fs::remove_file(kept).expect("remove kept");
-    assert!(
-        remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).is_err(),
-        "mantida sumiu"
-    );
-
-    assert!(copy.exists());
-    assert_eq!(fx.ids().len(), 3);
-}
-
-#[test]
-fn rereads_the_files_before_deleting_anything() {
-    let fx = Fixture::new("stale");
-    let kept = fx.add("keep", "beat");
-    let copy = fx.add("copy", "beat");
-    fx.hash("keep");
-    fx.hash("copy");
-    // Outro programa alterou o arquivo que seria mantido.
-    std::fs::write(&kept, "cut!").expect("overwrite");
-
-    let result = remove_duplicate_media(&fx.db, "keep", "copy", &content_hash);
-
-    assert!(result.is_err());
-    assert!(copy.exists(), "a única cópia íntegra fica");
-    assert_eq!(
-        fx.db.get_audio_hash("keep").expect("hash").as_deref(),
-        Some("cut!")
-    );
-    let found = find_duplicate_media(&fx.db, "beat", AudioOutputFormat::Mp3, 180, &content_hash)
-        .expect("find")
-        .map(|item| item.id);
-    assert_eq!(
-        found.as_deref(),
-        Some("copy"),
-        "a alterada não vale como existente"
-    );
-}
-
-#[test]
-fn keeps_a_cover_the_kept_copy_did_not_have_and_a_shared_one() {
-    let fx = Fixture::new("covers");
-    fx.add("keep", "beat");
-    fx.add("copy", "beat");
     fx.db
         .with_connection(|conn| {
             conn.execute(
@@ -218,140 +212,56 @@ fn keeps_a_cover_the_kept_copy_did_not_have_and_a_shared_one() {
             Ok(())
         })
         .expect("no cover");
-
-    remove_duplicate_media(&fx.db, "keep", "copy", &content_hash).expect("remove");
-
-    let cover = fx.db.get_media_item("keep").expect("kept").cover_art_path;
-    assert!(cover.is_some_and(|path| Path::new(&path).exists()));
-}
-
-#[test]
-fn a_stale_cached_hash_does_not_count_as_an_existing_track() {
-    let fx = Fixture::new("stale_find");
-    let path = fx.add("keep", "beat");
-    fx.hash("keep");
-    std::fs::write(path, "cut!").expect("overwrite");
-
-    let found = find_duplicate_media(&fx.db, "beat", AudioOutputFormat::Mp3, 180, &content_hash)
-        .expect("find");
-
-    assert!(found.is_none());
-}
-
-#[test]
-fn removal_is_refused_if_the_kept_track_vanishes_while_reading() {
-    let fx = Fixture::new("vanishes");
-    fx.add("keep", "beat");
-    let copy = fx.add("copy", "beat");
-    // Outra remoção apaga a mantida entre a leitura e a transação.
-    let remove_kept_while_reading = |path: &Path| {
-        if path.ends_with("copy.mp3") {
-            fx.db.delete_media_item("keep")?;
+    for (playlist, tracks) in [("only-copy", vec!["copy"]), ("both", vec!["keep", "copy"])] {
+        fx.db
+            .create_playlist(playlist, playlist, 1)
+            .expect("playlist");
+        for track in tracks {
+            fx.db.add_track_to_playlist(playlist, track).expect("track");
         }
-        content_hash(path)
-    };
+    }
 
-    let result = remove_duplicate_media(&fx.db, "keep", "copy", &remove_kept_while_reading);
+    let freed = remove_duplicate_media_by_link(&fx.db, "keep", "copy").expect("remove");
 
-    assert!(result.is_err());
-    assert!(copy.exists());
-    assert_eq!(fx.ids(), ["copy"]);
-}
-
-#[tokio::test]
-async fn a_download_that_cannot_be_hashed_leaves_no_files() {
-    let fx = Fixture::new("hash_fails");
-    let driver: Arc<dyn MediaToolsDriver> = Arc::new(FakeToolsDriver {
-        fail_convert: false,
-    });
-    let request = EnqueueDownloadRequest {
-        url: "https://youtu.be/one".into(),
-        audio_format: None,
-        bitrate_kbps: None,
-        manual_category: None,
-    };
-    // Uma faixa antiga sem hash cuja leitura quebra o banco no meio.
-    fx.db
-        .with_connection(|conn| {
-            conn.execute_batch(
-                "CREATE TRIGGER block_hash BEFORE UPDATE OF audio_hash ON media_items
-                 BEGIN SELECT RAISE(ABORT, 'boom'); END;",
-            )?;
-            Ok(())
-        })
-        .expect("trigger");
-    fx.add("legacy", "Temp");
-    let queued = enqueue_download_jobs(&fx.db, &driver, &request)
-        .await
-        .expect("enqueue");
-    let id = queued[0].0.id.clone();
-    process_download_job(
-        Arc::clone(&fx.db),
-        driver,
-        reqwest::Client::new(),
-        fx.root.join("staging"),
-        fx.root.join("covers"),
-        queued[0].0.clone(),
-        None,
-    )
-    .await;
-
-    let job = fx.db.get_download_job(&id).expect("job");
-    assert_eq!(fx.ids(), ["legacy"]);
-    for folder in ["out", "covers"] {
-        let files = std::fs::read_dir(fx.root.join(folder)).map_or(0, |dir| dir.count());
-        assert_eq!(
-            files,
-            usize::from(job.stage == DownloadJobStage::Completed),
-            "{folder}"
-        );
+    assert_eq!(freed, 4);
+    assert_eq!(fx.ids(), ["keep"]);
+    assert!(kept.exists() && !copy.exists());
+    let kept_cover = fx.db.get_media_item("keep").expect("kept").cover_art_path;
+    assert!(kept_cover.is_some_and(|path| Path::new(&path).exists()));
+    for playlist in ["only-copy", "both"] {
+        let tracks = fx.db.list_playlist_tracks(playlist).expect("tracks");
+        assert_eq!(tracks.len(), 1, "{playlist}");
+        assert_eq!(tracks[0].id, "keep");
     }
 }
 
-#[tokio::test]
-async fn a_download_of_known_audio_points_to_the_existing_track() {
-    let fx = Fixture::new("pipeline");
-    let driver: Arc<dyn MediaToolsDriver> = Arc::new(FakeToolsDriver {
-        fail_convert: false,
-    });
-    let request = EnqueueDownloadRequest {
-        url: "https://youtu.be/one".into(),
-        audio_format: None,
-        bitrate_kbps: None,
-        manual_category: None,
-    };
-    let mut ids = Vec::new();
-    for _ in 0..2 {
-        let queued = enqueue_download_jobs(&fx.db, &driver, &request)
-            .await
-            .expect("enqueue");
-        let job = queued[0].0.clone();
-        ids.push(job.id.clone());
-        process_download_job(
-            Arc::clone(&fx.db),
-            Arc::clone(&driver),
-            reqwest::Client::new(),
-            fx.root.join("staging"),
-            fx.root.join("covers"),
-            job,
-            None,
-        )
-        .await;
-    }
-
-    let first = fx.db.get_download_job(&ids[0]).expect("first");
-    let second = fx.db.get_download_job(&ids[1]).expect("second");
-    assert_eq!(second.stage, DownloadJobStage::Completed);
-    assert_eq!(second.result_media_id, first.result_media_id);
-    assert!(second.status_message.contains("já existia"));
-    let kept = first.result_media_id.as_deref().expect("media");
-    assert!(
-        fx.db.get_audio_hash(kept).expect("hash").is_some(),
-        "hash gravado no download"
+#[test]
+fn refuses_to_delete_when_links_differ_or_kept_file_is_missing() {
+    let fx = Fixture::new("refuse");
+    let kept = fx.add("keep", "beat");
+    let copy = fx.add("copy", "beat");
+    fx.add_with_source(
+        "other",
+        "beat",
+        MediaSourceProvider::Youtube,
+        "https://youtu.be/other_id",
     );
-    assert_eq!(fx.ids().len(), 1);
-    for folder in ["out", "covers"] {
-        let files = std::fs::read_dir(fx.root.join(folder)).map_or(0, |dir| dir.count());
-        assert_eq!(files, 1, "{folder}");
-    }
+
+    assert!(remove_duplicate_media_by_link(&fx.db, "keep", "other").is_err());
+    assert!(remove_duplicate_media_by_link(&fx.db, "keep", "keep").is_err());
+    std::fs::remove_file(kept).expect("remove kept");
+    assert!(remove_duplicate_media_by_link(&fx.db, "keep", "copy").is_err());
+    assert!(copy.exists());
+    assert_eq!(fx.ids().len(), 3);
+}
+
+#[test]
+fn hash_duplicate_finder_still_matches_for_music_packages() {
+    let fx = Fixture::new("package_hash");
+    fx.add("legacy", "beat");
+
+    let found = find_duplicate_media(&fx.db, "beat", AudioOutputFormat::Mp3, 181, &content_hash)
+        .expect("find")
+        .map(|item| item.id);
+    assert_eq!(found.as_deref(), Some("legacy"));
 }

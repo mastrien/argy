@@ -160,6 +160,9 @@ class FakeMediaTools implements MediaToolsPort {
     progressToReport.forEach(onProgress);
     _failIfKilled(cancelToken);
     if (convertError case final Object error) throw error;
+    workspace.files[spec.outputAudioPath] = utf8.encode(
+      spec.title.isEmpty ? 'audio' : spec.title,
+    );
   }
 }
 

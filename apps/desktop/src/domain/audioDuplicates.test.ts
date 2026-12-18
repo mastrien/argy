@@ -2,33 +2,33 @@ import { describe, expect, it } from "vitest";
 import { buildPickerSampleTrack } from "@/components/library/pickerSampleTracks";
 import {
   groupDuplicateAudio,
-  type HashedTrack,
   planDuplicateRemovals,
   reclaimableBytes,
+  type TrackedSourceDuplicate,
 } from "./audioDuplicates";
 
 const track = (
   id: string,
-  audioHash: string,
+  sourceKey: string,
   createdAtEpochMs: number,
   coverArtPath: string | null = null,
-): HashedTrack => ({
-  audioHash,
+): TrackedSourceDuplicate => ({
+  sourceKey,
   sizeBytes: 100,
   item: { ...buildPickerSampleTrack(id, id), createdAtEpochMs, coverArtPath },
 });
 
 const TRACKS = [
-  track("new", "x", 30),
-  track("old", "x", 10),
-  track("alone", "y", 1),
-  track("b", "z", 5),
-  track("a", "z", 5),
-  track("covered", "z", 5, "c.jpg"),
+  track("new", "youtube:x", 30),
+  track("old", "youtube:x", 10),
+  track("alone", "youtube:y", 1),
+  track("b", "google_drive:z", 5),
+  track("a", "google_drive:z", 5),
+  track("covered", "google_drive:z", 5, "c.jpg"),
 ];
 
 describe("audioDuplicates", () => {
-  it("groups equal audio and suggests the oldest, then the one with cover", () => {
+  it("groups tracks from the same canonical link and suggests oldest, then with cover", () => {
     const groups = groupDuplicateAudio(TRACKS);
 
     expect(groups.map((group) => group.tracks.map((t) => t.item.id))).toEqual([
@@ -39,7 +39,10 @@ describe("audioDuplicates", () => {
 
   it("plans removals around the chosen copy and sums what they free", () => {
     const groups = groupDuplicateAudio(TRACKS);
-    const plan = planDuplicateRemovals(groups, { x: "new", z: "missing" });
+    const plan = planDuplicateRemovals(groups, {
+      "youtube:x": "new",
+      "google_drive:z": "missing",
+    });
 
     expect(plan.map((r) => [r.keptId, r.duplicate.id])).toEqual([
       ["new", "old"],

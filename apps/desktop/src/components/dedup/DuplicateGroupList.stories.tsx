@@ -5,12 +5,14 @@ import { buildSampleDuplicateGroups } from "./sampleDuplicateGroups";
 const meta: Meta<typeof DuplicateGroupList> = {
   title: "Dedup/DuplicateGroupList",
   component: DuplicateGroupList,
-  args: { groups: buildSampleDuplicateGroups(), keptByHash: {}, onKeep: () => undefined },
+  args: { groups: buildSampleDuplicateGroups(), keptBySourceKey: {}, onKeep: () => undefined },
 };
 
 export default meta;
 type Story = StoryObj<typeof DuplicateGroupList>;
 
 export const SuggestedCopy: Story = {};
-export const ChosenByUser: Story = { args: { keptByHash: { x: "m2" } } };
+export const ChosenByUser: Story = {
+  args: { keptBySourceKey: { "youtube:ambient123": "m2" } },
+};
 export const Empty: Story = { args: { groups: [] } };
