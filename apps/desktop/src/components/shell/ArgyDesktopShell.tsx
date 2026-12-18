@@ -45,6 +45,7 @@ import {
 } from "./TransparentDownloadPreviewPanel";
 import { useArgyDesktopController } from "./useArgyDesktopController";
 import { useDesktopPlaybackController } from "./useDesktopPlaybackController";
+import { useDesktopPlayerVolume } from "./useDesktopPlayerVolume";
 import { useListeningTimeTracker } from "./useListeningTimeTracker";
 
 export type ShellPreviewState = TransparentPreviewState;
@@ -123,6 +124,7 @@ export function ArgyDesktopShell({
     interactionPort,
     onItemPositionPersisted: ctrl.updateLibraryItemInPlace,
   });
+  const playerVolume = useDesktopPlayerVolume();
   const phoneSyncPort = useMemo(() => syncPort ?? createDefaultSyncPort(), [syncPort]);
   const missingAudio = useMissingAudioPrompt(phoneSyncPort);
   useSyncLibraryRefresh(phoneSyncPort, () => {
@@ -371,19 +373,23 @@ export function ArgyDesktopShell({
       ) : null}
 
       <DesktopPlayerDockPreview
+        isMuted={playerVolume.isMuted}
         isQueueOpen={playback.isQueueOpen}
         onAudioEnded={playback.handleAudioEnded}
         onAudioError={playback.handleAudioError}
         onAudioTimeUpdate={playback.handleAudioTimeUpdate}
         onChangePlaybackRate={playback.changePodcastPlaybackRate}
+        onChangeVolume={playerVolume.setVolume}
         onNext={() => playback.stepQueue("next")}
         onPrevious={() => playback.stepQueue("previous")}
         onSeek={onSeekTrack ?? playback.seekToSeconds}
         onSkipSeconds={playback.skipPodcastSeconds}
+        onToggleMute={playerVolume.toggleMute}
         onTogglePlay={onTogglePlay ?? playback.togglePlayPause}
         onToggleQueueDrawer={playback.toggleQueueDrawer}
         onToggleShuffle={playback.toggleShuffle}
         track={activeDockTrack}
+        volume={playerVolume.effectiveVolume}
       />
     </div>
   );

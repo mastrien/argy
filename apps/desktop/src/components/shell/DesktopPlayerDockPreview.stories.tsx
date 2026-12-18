@@ -11,6 +11,8 @@ const meta: Meta<typeof DesktopPlayerDockPreview> = {
   args: {
     onTogglePlay: () => undefined,
     onSeek: () => undefined,
+    onChangeVolume: () => undefined,
+    onToggleMute: () => undefined,
     onPrevious: () => undefined,
     onNext: () => undefined,
     onToggleShuffle: () => undefined,
@@ -69,6 +71,7 @@ export const MusicNormalPaused: Story = {
 
 export const PodcastPlayingWithSpeed: Story = {
   args: {
+    volume: 0.75,
     track: {
       mediaId: "p1",
       title: "Episódio 19 — Sistemas Locais",
@@ -81,6 +84,27 @@ export const PodcastPlayingWithSpeed: Story = {
       canPrevious: false,
       canNext: false,
       queueCount: 1,
+    },
+  },
+};
+
+export const MusicMuted: Story = {
+  args: {
+    volume: 0.6,
+    isMuted: true,
+    track: {
+      mediaId: "m3",
+      title: "Silent Session",
+      author: "Night Synth",
+      category: "music",
+      coverArtPath: SAMPLE_COVER_SVG,
+      currentSeconds: 50,
+      durationSeconds: 210,
+      isPlaying: true,
+      shuffleEnabled: false,
+      canPrevious: true,
+      canNext: true,
+      queueCount: 2,
     },
   },
 };

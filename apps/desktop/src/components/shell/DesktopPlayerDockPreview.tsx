@@ -13,8 +13,10 @@ import { MediaCoverThumbnail } from "@/components/library/MediaCoverThumbnail";
 import { SmoothBadge } from "@/components/smoothui/SmoothBadge";
 import { SmoothButton } from "@/components/smoothui/SmoothButton";
 import { SmoothScrubber } from "@/components/smoothui/SmoothScrubber";
+import { SmoothVolumeControl } from "@/components/smoothui/SmoothVolumeControl";
 import { formatDurationTimestamp } from "@/domain/formatDurationTimestamp";
 import type { MediaCategory } from "@/domain/mediaCategorization";
+import { clampPlayerVolume, DEFAULT_PLAYER_VOLUME } from "@/domain/playerVolume";
 import {
   PODCAST_PLAYBACK_RATES,
   type PodcastPlaybackRate,
@@ -43,8 +45,12 @@ export interface PreviewPlayerTrack {
 export interface DesktopPlayerDockPreviewProps {
   track?: PreviewPlayerTrack;
   isQueueOpen?: boolean;
+  volume?: number;
+  isMuted?: boolean;
   onTogglePlay: () => void;
   onSeek: (nextSeconds: number) => void;
+  onChangeVolume?: (nextVolume: number) => void;
+  onToggleMute?: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
   onToggleShuffle?: () => void;
@@ -60,8 +66,12 @@ export interface DesktopPlayerDockPreviewProps {
 export function DesktopPlayerDockPreview({
   track,
   isQueueOpen = false,
+  volume = DEFAULT_PLAYER_VOLUME,
+  isMuted = false,
   onTogglePlay,
   onSeek,
+  onChangeVolume,
+  onToggleMute,
   onPrevious,
   onNext,
   onToggleShuffle,
@@ -82,8 +92,20 @@ export function DesktopPlayerDockPreview({
   const currentSeconds = track?.currentSeconds ?? 0;
   const isPlaying = track?.isPlaying ?? false;
   const startSeconds = track?.startSeconds ?? 0;
+  const clampedVolume = clampPlayerVolume(volume);
+  const effectiveMuted = isMuted || clampedVolume === 0;
+  const effectiveAudioVolume = effectiveMuted ? 0 : clampedVolume;
   // Editar as tags regrava o arquivo: o elemento é recriado para recarregá-lo.
   const audioRevision = JSON.stringify([playableSrc, track?.title, track?.author]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      return;
+    }
+    audio.volume = effectiveAudioVolume;
+    audio.muted = effectiveMuted;
+  }, [effectiveAudioVolume, effectiveMuted, playableSrc, mediaId, audioRevision]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -130,6 +152,8 @@ export function DesktopPlayerDockPreview({
             onAudioError?.("Falha ao carregar o arquivo de áudio no player local.")
           }
           onLoadedMetadata={(event) => {
+            event.currentTarget.volume = effectiveAudioVolume;
+            event.currentTarget.muted = effectiveMuted;
             event.currentTarget.playbackRate =
               trackCategory === "podcast" ? currentRate : 1;
             if (
@@ -324,6 +348,13 @@ export function DesktopPlayerDockPreview({
               Aleatório
             </SmoothButton>
           ) : null}
+
+          <SmoothVolumeControl
+            isMuted={effectiveMuted}
+            onChangeVolume={(next) => onChangeVolume?.(next)}
+            onToggleMute={() => onToggleMute?.()}
+            volume={clampedVolume}
+          />
 
           {onToggleQueueDrawer ? (
             <SmoothButton

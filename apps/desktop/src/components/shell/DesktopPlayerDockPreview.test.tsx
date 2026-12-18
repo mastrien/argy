@@ -191,4 +191,94 @@ describe("DesktopPlayerDockPreview", () => {
     fireEvent.timeUpdate(audio);
     expect(audio.currentTime).toBe(1);
   });
+
+  it("syncs volume and muted state to the audio element across updates, metadata load, and remounts", () => {
+    const onChangeVolume = vi.fn();
+    const onToggleMute = vi.fn();
+    const baseTrack = {
+      mediaId: "m1",
+      title: "Faixa",
+      author: "Autor",
+      category: "music" as const,
+      playableSrc: "asset://song.mp3",
+      currentSeconds: 10,
+      durationSeconds: 200,
+      isPlaying: false,
+    };
+
+    const { container, rerender } = render(
+      <DesktopPlayerDockPreview
+        isMuted={false}
+        onChangeVolume={onChangeVolume}
+        onSeek={vi.fn()}
+        onToggleMute={onToggleMute}
+        onTogglePlay={vi.fn()}
+        track={baseTrack}
+        volume={0.4}
+      />,
+    );
+
+    const audio = container.querySelector("audio")!;
+    expect(audio.volume).toBe(0.4);
+    expect(audio.muted).toBe(false);
+
+    fireEvent.change(screen.getByRole("slider", { name: "Volume" }), {
+      target: { value: "65" },
+    });
+    expect(onChangeVolume).toHaveBeenCalledWith(0.65);
+
+    fireEvent.click(screen.getByRole("button", { name: "Silenciar" }));
+    expect(onToggleMute).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <DesktopPlayerDockPreview
+        isMuted
+        onChangeVolume={onChangeVolume}
+        onSeek={vi.fn()}
+        onToggleMute={onToggleMute}
+        onTogglePlay={vi.fn()}
+        track={baseTrack}
+        volume={0.4}
+      />,
+    );
+    expect(audio.volume).toBe(0);
+    expect(audio.muted).toBe(true);
+
+    audio.volume = 1;
+    audio.muted = false;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.volume).toBe(0);
+    expect(audio.muted).toBe(true);
+
+    rerender(
+      <DesktopPlayerDockPreview
+        isMuted={false}
+        onChangeVolume={onChangeVolume}
+        onSeek={vi.fn()}
+        onToggleMute={onToggleMute}
+        onTogglePlay={vi.fn()}
+        track={baseTrack}
+        volume={0.35}
+      />,
+    );
+    expect(audio.volume).toBe(0.35);
+    expect(audio.muted).toBe(false);
+
+    // Recria o <audio> mudando apenas os metadados, com volume e mute inalterados.
+    rerender(
+      <DesktopPlayerDockPreview
+        isMuted={false}
+        onChangeVolume={onChangeVolume}
+        onSeek={vi.fn()}
+        onToggleMute={onToggleMute}
+        onTogglePlay={vi.fn()}
+        track={{ ...baseTrack, title: "Faixa Editada" }}
+        volume={0.35}
+      />,
+    );
+    const remounted = container.querySelector("audio")!;
+    expect(remounted).not.toBe(audio);
+    expect(remounted.volume).toBe(0.35);
+    expect(remounted.muted).toBe(false);
+  });
 });
