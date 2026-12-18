@@ -10,15 +10,15 @@ const ITEMS = [
   buildPickerSampleTrack("b", "Beta"),
   buildPickerSampleTrack("c", "Gama"),
 ];
-const HASHES = {
-  a: { audioHash: "x", sizeBytes: 2048 },
-  b: { audioHash: "x", sizeBytes: 1024 },
+const SOURCE_INFO = {
+  a: { sourceKey: "youtube:same", sizeBytes: 2048 },
+  b: { sourceKey: "youtube:same", sizeBytes: 1024 },
 };
 
 function renderSection(items = ITEMS) {
   const port = new InMemoryAudioDeduplicationAdapter(
     new InMemoryDesktopLibraryAdapter({ initialItems: ITEMS }),
-    HASHES,
+    SOURCE_INFO,
   );
   const remove = vi.spyOn(port, "removeDuplicate");
   const onLibraryChanged = vi.fn();
@@ -37,8 +37,8 @@ describe("AudioDeduplicationSection", () => {
 
     click("Verificar duplicatas");
 
-    // Só "c" fica sem hash: a entrada vazia nem é lida.
-    expect(await screen.findByText(/1 arquivos não puderam ser lidos/)).toBeInTheDocument();
+    // Só "c" fica sem link verificável: a entrada vazia nem é consultada.
+    expect(await screen.findByText(/1 faixas não puderam ser verificadas/)).toBeInTheDocument();
   });
 
   it("scans, keeps the chosen copy and removes only after confirming", async () => {
@@ -46,7 +46,7 @@ describe("AudioDeduplicationSection", () => {
 
     click("Verificar duplicatas");
     expect(await screen.findByText(/1 cópias a remover, liberando 1 KB/)).toBeInTheDocument();
-    expect(screen.getByText(/1 arquivos não puderam ser lidos/)).toBeInTheDocument();
+    expect(screen.getByText(/1 faixas não puderam ser verificadas/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /Beta/ }));
     click("Remover duplicatas (1)");
     fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }), { detail: 2 });
@@ -76,7 +76,7 @@ describe("AudioDeduplicationSection", () => {
   it("can be cancelled while scanning and explains a failed scan", async () => {
     const { port } = renderSection();
     const resolve = vi
-      .spyOn(port, "resolveAudioHash")
+      .spyOn(port, "resolveSourceInfo")
       .mockImplementationOnce(() => new Promise((done) => setTimeout(() => done(null), 10)));
 
     click("Verificar duplicatas");
@@ -84,9 +84,9 @@ describe("AudioDeduplicationSection", () => {
     expect(await screen.findByRole("button", { name: "Verificar duplicatas" })).toBeEnabled();
     expect(resolve).toHaveBeenCalledTimes(1);
 
-    resolve.mockRejectedValueOnce({ code: "X", message: "ffmpeg indisponível" });
+    resolve.mockRejectedValueOnce({ code: "X", message: "banco indisponível" });
     click("Verificar duplicatas");
-    expect(await screen.findByText("ffmpeg indisponível")).toBeInTheDocument();
+    expect(await screen.findByText("banco indisponível")).toBeInTheDocument();
   });
 
   it("only undoes the confirmation on cancel, and stops removing when asked", async () => {

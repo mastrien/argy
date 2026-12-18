@@ -10,16 +10,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_audio_file_store.dart';
-import '../../support/fake_media_tools.dart';
 import '../../support/in_memory_download_workspace.dart';
 import '../../support/in_memory_library_ports.dart';
 import '../../support/pump_with_argy_theme.dart';
 
-MediaItem _item(String id, String hash, int createdAtEpochMs) => MediaItem(
+MediaItem _item(String id, String sourceUrl, int createdAtEpochMs) => MediaItem(
   id: id,
   title: 'Música $id',
   author: 'Autor',
-  sourceUrl: 'https://youtu.be/$id',
+  sourceUrl: sourceUrl,
   sourceProvider: MediaSourceProvider.youtube,
   durationSeconds: 180,
   category: MediaCategory.music,
@@ -27,7 +26,6 @@ MediaItem _item(String id, String hash, int createdAtEpochMs) => MediaItem(
   audioFormat: AudioOutputFormat.mp3,
   bitrateKbps: 320,
   filePath: '/music/$id.mp3',
-  audioHash: hash,
   lastPositionSeconds: 0,
   createdAtEpochMs: createdAtEpochMs,
 );
@@ -38,7 +36,6 @@ class _ScreenRig {
     service = AudioDeduplicationService(
       library: library,
       playlists: library,
-      tools: tools,
       files: files,
       workspace: workspace,
     );
@@ -47,7 +44,6 @@ class _ScreenRig {
   final InMemoryMediaLibrary library;
   final FakeAudioFileStore files = FakeAudioFileStore();
   final InMemoryDownloadWorkspace workspace = InMemoryDownloadWorkspace();
-  late final FakeMediaTools tools = FakeMediaTools(workspace);
   late final AudioDeduplicationService service;
 }
 
@@ -55,7 +51,7 @@ void main() {
   testWidgets('varredura sem duplicatas exibe aviso de sucesso', (
     tester,
   ) async {
-    final rig = _ScreenRig([_item('a', 'a' * 64, 1)]);
+    final rig = _ScreenRig([_item('a', 'https://youtu.be/uniqueA', 1)]);
     rig.files.files['/music/a.mp3'] = List.filled(100, 1);
 
     await pumpWithArgyTheme(
@@ -74,10 +70,9 @@ void main() {
   testWidgets('permite escolher cópia mantida, confirma e remove duplicata', (
     tester,
   ) async {
-    final hash = 'b' * 64;
     final rig = _ScreenRig([
-      _item('antiga', hash, 10),
-      _item('nova', hash, 20),
+      _item('antiga', 'https://youtu.be/sameSong?si=1', 10),
+      _item('nova', 'https://www.youtube.com/watch?v=sameSong&list=PL1', 20),
     ]);
     rig.files.files['/music/antiga.mp3'] = List.filled(1024, 1);
     rig.files.files['/music/nova.mp3'] = List.filled(2048, 2);
@@ -106,25 +101,9 @@ void main() {
   });
 
   testWidgets('permite cancelar varredura em andamento', (tester) async {
-    final rig = _ScreenRig([
-      MediaItem(
-        id: 'sem-hash',
-        title: 'Antiga',
-        author: 'Autor',
-        sourceUrl: 'https://youtu.be/1',
-        sourceProvider: MediaSourceProvider.youtube,
-        durationSeconds: 180,
-        category: MediaCategory.music,
-        isCategoryManual: false,
-        audioFormat: AudioOutputFormat.mp3,
-        bitrateKbps: 320,
-        filePath: '/music/sem-hash.mp3',
-        lastPositionSeconds: 0,
-        createdAtEpochMs: 1,
-      ),
-    ]);
-    rig.files.files['/music/sem-hash.mp3'] = [1];
-    final gate = rig.tools.audioHashGate = Completer<void>();
+    final rig = _ScreenRig([_item('a', 'https://youtu.be/1', 1)]);
+    rig.files.files['/music/a.mp3'] = [1];
+    final gate = rig.files.sizeGate = Completer<void>();
 
     await pumpWithArgyTheme(
       tester,

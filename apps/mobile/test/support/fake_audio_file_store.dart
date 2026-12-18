@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/domain/argy_error.dart';
 import 'package:argy/services/audio_file_store_port.dart';
 
@@ -7,9 +9,13 @@ class FakeAudioFileStore implements AudioFileStorePort {
   final List<String> operations = [];
   Object? replaceError;
   Object? deleteError;
+  Completer<void>? sizeGate;
 
   @override
-  Future<int?> sizeBytes(String path) async => files[path]?.length;
+  Future<int?> sizeBytes(String path) async {
+    await sizeGate?.future;
+    return files[path]?.length;
+  }
 
   @override
   Future<void> replace(String sourcePath, String targetPath) async {

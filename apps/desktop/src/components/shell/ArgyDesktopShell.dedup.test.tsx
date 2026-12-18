@@ -11,12 +11,15 @@ describe("ArgyDesktopShell deduplication", () => {
     const libraryPort = new InMemoryDesktopLibraryAdapter({
       initialItems: [buildPickerSampleTrack("a", "Alfa"), buildPickerSampleTrack("b", "Beta")],
     });
-    const hashed = { audioHash: "x", sizeBytes: 1024 };
+    const sourceInfo = { sourceKey: "youtube:same", sizeBytes: 1024 };
     render(
       <ThemeModeProvider>
         <ArgyDesktopShell
           audioDeduplicationPort={
-            new InMemoryAudioDeduplicationAdapter(libraryPort, { a: hashed, b: hashed })
+            new InMemoryAudioDeduplicationAdapter(libraryPort, {
+              a: sourceInfo,
+              b: sourceInfo,
+            })
           }
           initialSection="settings"
           libraryPort={libraryPort}

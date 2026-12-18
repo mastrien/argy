@@ -240,7 +240,6 @@ Future<void> bootstrapArgyApp(
         deduplication: AudioDeduplicationService(
           library: media,
           playlists: playlists,
-          tools: tools,
           files: files,
           workspace: workspace,
         ),

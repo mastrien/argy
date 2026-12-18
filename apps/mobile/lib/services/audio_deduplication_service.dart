@@ -1,10 +1,11 @@
+import '../domain/argy_error.dart';
+import '../domain/downloads/download_source_detection.dart';
 import '../domain/media/audio_duplicate_group.dart';
 import '../domain/media/media_item.dart';
 import 'audio_file_store_port.dart';
 import 'download_cancel_token.dart';
 import 'download_workspace_port.dart';
 import 'media_library_port.dart';
-import 'media_tools_port.dart';
 import 'playlist_library_port.dart';
 
 typedef DeduplicationProgress = void Function(int done, int total);
@@ -13,14 +14,12 @@ class AudioDeduplicationService {
   const AudioDeduplicationService({
     required this._library,
     required this._playlists,
-    required this._tools,
     required this._files,
     required this._workspace,
   });
 
   final MediaLibraryPort _library;
   final PlaylistLibraryPort _playlists;
-  final MediaToolsPort _tools;
   final AudioFileStorePort _files;
   final DownloadWorkspacePort _workspace;
 
@@ -35,9 +34,8 @@ class AudioDeduplicationService {
       ))
         if (item.hasLocalAudio) item,
     ];
-    final byHash = <String, List<MediaItem>>{};
+    final bySourceKey = <String, List<MediaItem>>{};
     final sizeById = <String, int>{};
-    var hashedNewCount = 0;
     var unreadableCount = 0;
 
     for (var i = 0; i < items.length; i++) {
@@ -45,25 +43,24 @@ class AudioDeduplicationService {
       onProgress?.call(i, items.length);
       final item = items[i];
       final bytes = await _files.sizeBytes(item.filePath);
-      if (bytes == null || bytes == 0) {
+      _throwIfCancelled(cancelToken);
+      final sourceKey = canonicalMediaSourceKey(
+        item.sourceProvider,
+        item.sourceUrl,
+      );
+      if (bytes == null || bytes == 0 || sourceKey == null) {
         unreadableCount++;
         continue;
       }
       sizeById[item.id] = bytes;
-      final resolved = await _resolveHash(item, cancelToken);
-      if (resolved == null) {
-        unreadableCount++;
-        continue;
-      }
-      if (item.audioHash == null) hashedNewCount++;
-      byHash.putIfAbsent(resolved.audioHash!, () => []).add(resolved);
+      bySourceKey.putIfAbsent(sourceKey, () => []).add(item);
     }
 
     _throwIfCancelled(cancelToken);
     onProgress?.call(items.length, items.length);
 
     final groups = <AudioDuplicateGroup>[];
-    for (final entry in byHash.entries) {
+    for (final entry in bySourceKey.entries) {
       if (entry.value.length < 2) continue;
       final kept = selectCanonicalMediaItem(entry.value);
       final ordered = [
@@ -76,7 +73,7 @@ class AudioDeduplicationService {
           .fold<int>(0, (sum, item) => sum + (sizeById[item.id] ?? 0));
       groups.add(
         AudioDuplicateGroup(
-          audioHash: entry.key,
+          sourceKey: entry.key,
           items: ordered,
           kept: kept,
           reclaimableBytes: reclaimable,
@@ -86,7 +83,6 @@ class AudioDeduplicationService {
 
     return AudioDeduplicationScanResult(
       totalItems: items.length,
-      hashedNewCount: hashedNewCount,
       unreadableCount: unreadableCount,
       groups: groups,
     );
@@ -95,10 +91,10 @@ class AudioDeduplicationService {
   Future<AudioDeduplicationCleanupResult> removeDuplicates(
     List<AudioDuplicateGroup> groups, {
     required DownloadCancelToken cancelToken,
-    Map<String, String> keptIdByHash = const {},
+    Map<String, String> keptIdBySourceKey = const {},
     DeduplicationProgress? onProgress,
   }) async {
-    final pairs = _collectRemovals(groups, keptIdByHash);
+    final pairs = _collectRemovals(groups, keptIdBySourceKey);
     var removedCount = 0;
     var freedBytes = 0;
     final failedTitles = <String>[];
@@ -129,32 +125,13 @@ class AudioDeduplicationService {
     );
   }
 
-  Future<MediaItem?> _resolveHash(
-    MediaItem item,
-    DownloadCancelToken cancelToken,
-  ) async {
-    if (item.audioHash != null) return item;
-    try {
-      final hash = await _tools.computeAudioStreamHash(
-        item.filePath,
-        cancelToken: cancelToken,
-      );
-      return await _library.updateAudioHash(item.id, hash);
-    } on DownloadCancelled {
-      rethrow;
-    } on Object {
-      if (cancelToken.isCancelled) throw DownloadCancelled(cancelToken.reason);
-      return null;
-    }
-  }
-
   List<(MediaItem, MediaItem)> _collectRemovals(
     List<AudioDuplicateGroup> groups,
-    Map<String, String> keptIdByHash,
+    Map<String, String> keptIdBySourceKey,
   ) {
     final pairs = <(MediaItem, MediaItem)>[];
     for (final group in groups) {
-      final chosenId = keptIdByHash[group.audioHash];
+      final chosenId = keptIdBySourceKey[group.sourceKey];
       final kept = group.items.firstWhere(
         (item) => item.id == chosenId,
         orElse: () => group.kept,
@@ -170,6 +147,25 @@ class AudioDeduplicationService {
     required MediaItem kept,
     required MediaItem duplicate,
   }) async {
+    final keptBytes = await _files.sizeBytes(kept.filePath);
+    if (keptBytes == null || keptBytes == 0) {
+      throw ArgyNotFoundError(
+        'Não foi possível ler o arquivo de "${kept.title}", que seria mantido.',
+      );
+    }
+    final keptKey = canonicalMediaSourceKey(
+      kept.sourceProvider,
+      kept.sourceUrl,
+    );
+    final duplicateKey = canonicalMediaSourceKey(
+      duplicate.sourceProvider,
+      duplicate.sourceUrl,
+    );
+    if (keptKey == null || keptKey != duplicateKey) {
+      throw const ArgyInvalidInputError(
+        'As faixas não vêm do mesmo link de origem.',
+      );
+    }
     await _playlists.replaceTrackInPlaylists(duplicate.id, kept.id);
     await _library.deleteMediaItem(duplicate.id);
     var freed = 0;

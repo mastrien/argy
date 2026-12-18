@@ -10,11 +10,11 @@ import type { DeduplicationState } from "./useAudioDeduplication";
 
 export interface AudioDeduplicationViewProps {
   state: DeduplicationState;
-  keptByHash: Readonly<Record<string, string>>;
+  keptBySourceKey: Readonly<Record<string, string>>;
   libraryCount: number;
   onScan: () => void;
   onCancel: () => void;
-  onKeep: (audioHash: string, mediaId: string) => void;
+  onKeep: (sourceKey: string, mediaId: string) => void;
   onRemove: () => void;
   onClose: () => void;
 }
@@ -28,7 +28,8 @@ export function AudioDeduplicationView(props: AudioDeduplicationViewProps) {
       <div>
         <h2 className="text-sm font-semibold text-foreground">Deduplicar músicas</h2>
         <p className="text-xs text-muted-foreground">
-          Encontra cópias com o mesmo áudio, mesmo com título ou capa diferentes.
+          Encontra cópias baixadas do mesmo link (YouTube ou Google Drive), mesmo em formatos ou
+          playlists diferentes.
         </p>
       </div>
       <DeduplicationStep {...props} />
@@ -62,7 +63,7 @@ function DeduplicationStep(props: AudioDeduplicationViewProps) {
     );
   }
   if (state.phase === "scanning" || state.phase === "removing") {
-    const label = state.phase === "scanning" ? "Lendo os áudios" : "Removendo cópias";
+    const label = state.phase === "scanning" ? "Verificando links" : "Removendo cópias";
     return (
       <>
         <SmoothProgressBar
@@ -80,7 +81,7 @@ function DeduplicationStep(props: AudioDeduplicationViewProps) {
 
 function ReviewStep({
   state,
-  keptByHash,
+  keptBySourceKey,
   onKeep,
   onRemove,
   onClose,
@@ -89,17 +90,23 @@ function ReviewStep({
   if (state.phase !== "review") {
     return null;
   }
-  const count = planDuplicateRemovals(state.groups, keptByHash).length;
-  const freed = formatBytesCompact(reclaimableBytes(state.groups, keptByHash));
+  const count = planDuplicateRemovals(state.groups, keptBySourceKey).length;
+  const freed = formatBytesCompact(reclaimableBytes(state.groups, keptBySourceKey));
   return (
     <>
       <p className="text-xs text-muted-foreground">
         {count === 0
           ? "Nenhuma música duplicada encontrada."
           : `${count} cópias a remover, liberando ${freed}.`}
-        {state.unreadableCount > 0 ? ` ${state.unreadableCount} arquivos não puderam ser lidos.` : ""}
+        {state.unreadableCount > 0
+          ? ` ${state.unreadableCount} faixas não puderam ser verificadas.`
+          : ""}
       </p>
-      <DuplicateGroupList groups={state.groups} keptByHash={keptByHash} onKeep={onKeep} />
+      <DuplicateGroupList
+        groups={state.groups}
+        keptBySourceKey={keptBySourceKey}
+        onKeep={onKeep}
+      />
       {isConfirming ? (
         <p className="text-xs text-foreground">
           Os arquivos das cópias serão apagados do disco. As playlists passam a usar a mantida.

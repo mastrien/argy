@@ -1,6 +1,8 @@
 mod audio_dedup;
 mod audio_dedup_commands;
 #[cfg(test)]
+mod audio_dedup_pipeline_tests;
+#[cfg(test)]
 mod audio_dedup_tests;
 mod audio_entry;
 #[cfg(test)]
@@ -212,7 +214,7 @@ pub fn run() -> Result<(), tauri::Error> {
             library_commands::list_library_items,
             library_commands::set_library_item_category,
             library_commands::delete_library_item,
-            audio_dedup_commands::resolve_library_audio_hash,
+            audio_dedup_commands::resolve_library_source_info,
             audio_dedup_commands::remove_duplicate_library_item,
             library_commands::update_library_item_metadata,
             library_commands::get_desktop_settings,

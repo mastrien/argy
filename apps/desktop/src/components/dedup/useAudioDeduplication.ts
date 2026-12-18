@@ -3,8 +3,8 @@ import { describeDesktopCommandError } from "@/domain/describeDesktopCommandErro
 import {
   type AudioDuplicateGroup,
   groupDuplicateAudio,
-  type HashedTrack,
   planDuplicateRemovals,
+  type TrackedSourceDuplicate,
 } from "@/domain/audioDuplicates";
 import type { LibraryMediaItem } from "@/domain/mediaCategorization";
 import type { AudioDeduplicationPort } from "@/services/audioDeduplicationPort";
@@ -29,7 +29,7 @@ export function useAudioDeduplication({
   initialState = { phase: "idle" },
 }: UseAudioDeduplicationOptions) {
   const [state, setState] = useState<DeduplicationState>(initialState);
-  const [keptByHash, setKeptByHash] = useState<Record<string, string>>({});
+  const [keptBySourceKey, setKeptBySourceKey] = useState<Record<string, string>>({});
   const isCancelledRef = useRef(false);
   // Sair da tela interrompe o trabalho entre uma faixa e outra.
   useEffect(() => {
@@ -41,8 +41,8 @@ export function useAudioDeduplication({
 
   async function scan() {
     isCancelledRef.current = false;
-    setKeptByHash({});
-    const tracks: HashedTrack[] = [];
+    setKeptBySourceKey({});
+    const tracks: TrackedSourceDuplicate[] = [];
     let unreadableCount = 0;
     try {
       for (const [index, item] of items.entries()) {
@@ -50,9 +50,9 @@ export function useAudioDeduplication({
           return setState({ phase: "idle" });
         }
         setState({ phase: "scanning", done: index, total: items.length });
-        const hashed = await port.resolveAudioHash(item.id);
-        if (hashed) {
-          tracks.push({ ...hashed, item });
+        const info = await port.resolveSourceInfo(item.id);
+        if (info) {
+          tracks.push({ ...info, item });
         } else {
           unreadableCount += 1;
         }
@@ -69,7 +69,7 @@ export function useAudioDeduplication({
       return;
     }
     isCancelledRef.current = false;
-    const plan = planDuplicateRemovals(state.groups, keptByHash);
+    const plan = planDuplicateRemovals(state.groups, keptBySourceKey);
     const failures: string[] = [];
     let removedCount = 0;
     let freedBytes = 0;
@@ -92,14 +92,14 @@ export function useAudioDeduplication({
 
   return {
     state,
-    keptByHash,
+    keptBySourceKey,
     scan: () => void scan(),
     removeDuplicates: () => void removeDuplicates(),
     cancel: () => {
       isCancelledRef.current = true;
     },
-    keep: (audioHash: string, mediaId: string) =>
-      setKeptByHash((previous) => ({ ...previous, [audioHash]: mediaId })),
+    keep: (sourceKey: string, mediaId: string) =>
+      setKeptBySourceKey((previous) => ({ ...previous, [sourceKey]: mediaId })),
     reset: () => setState({ phase: "idle" }),
   };
 }

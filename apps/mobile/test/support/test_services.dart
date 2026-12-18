@@ -122,7 +122,6 @@ class TestServices {
     deduplication: AudioDeduplicationService(
       library: library,
       playlists: library,
-      tools: tools,
       files: audioFiles,
       workspace: workspace,
     ),

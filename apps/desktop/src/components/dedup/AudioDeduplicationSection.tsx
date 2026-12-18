@@ -21,7 +21,7 @@ export function AudioDeduplicationSection({
   const dedup = useAudioDeduplication({ port, items: local, onLibraryChanged });
   return (
     <AudioDeduplicationView
-      keptByHash={dedup.keptByHash}
+      keptBySourceKey={dedup.keptBySourceKey}
       libraryCount={local.length}
       onCancel={dedup.cancel}
       onClose={dedup.reset}

@@ -1,10 +1,11 @@
+import '../downloads/download_source_detection.dart';
 import 'media_item.dart';
 import 'media_source_provider.dart';
 
 const int _durationToleranceSeconds = 2;
 
 /// A entrada sem áudio que esta música preencheria: pelo hash, senão pela
-/// origem e duração. Na dúvida, nenhuma.
+/// origem canônica e duração. Na dúvida, nenhuma.
 MediaItem? findEmptyEntry(
   List<MediaItem> items, {
   required MediaSourceProvider sourceProvider,
@@ -26,8 +27,12 @@ MediaItem? findEmptyEntry(
   final sameSource = [
     for (final item in entries)
       if (sourceUrl.isNotEmpty &&
-          item.sourceUrl == sourceUrl &&
-          item.sourceProvider == sourceProvider &&
+          hasSameCanonicalSource(
+            providerA: item.sourceProvider,
+            urlA: item.sourceUrl,
+            providerB: sourceProvider,
+            urlB: sourceUrl,
+          ) &&
           (item.durationSeconds - durationSeconds).abs() <=
               _durationToleranceSeconds)
         item,

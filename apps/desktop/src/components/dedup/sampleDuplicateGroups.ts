@@ -4,10 +4,14 @@ import { type AudioDuplicateGroup, groupDuplicateAudio } from "@/domain/audioDup
 /** Grupo fictício para stories. */
 export function buildSampleDuplicateGroups(): AudioDuplicateGroup[] {
   return groupDuplicateAudio([
-    { item: buildPickerSampleTrack("m1", "Ambient Wave"), audioHash: "x", sizeBytes: 7_340_032 },
+    {
+      item: buildPickerSampleTrack("m1", "Ambient Wave"),
+      sourceKey: "youtube:ambient123",
+      sizeBytes: 7_340_032,
+    },
     {
       item: buildPickerSampleTrack("m2", "Ambient Wave (cópia)"),
-      audioHash: "x",
+      sourceKey: "youtube:ambient123",
       sizeBytes: 7_340_032,
     },
   ]);

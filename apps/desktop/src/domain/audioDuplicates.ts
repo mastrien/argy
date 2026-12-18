@@ -1,18 +1,18 @@
 import type { LibraryMediaItem } from "./mediaCategorization";
 
-export interface HashedAudio {
-  audioHash: string;
+export interface MediaSourceDuplicateInfo {
+  sourceKey: string;
   sizeBytes: number;
 }
 
-export interface HashedTrack extends HashedAudio {
+export interface TrackedSourceDuplicate extends MediaSourceDuplicateInfo {
   item: LibraryMediaItem;
 }
 
 export interface AudioDuplicateGroup {
-  audioHash: string;
+  sourceKey: string;
   /** A cópia sugerida para ficar vem primeiro. */
-  tracks: readonly HashedTrack[];
+  tracks: readonly TrackedSourceDuplicate[];
 }
 
 export interface DuplicateRemoval {
@@ -21,7 +21,10 @@ export interface DuplicateRemoval {
 }
 
 // Fica a mais antiga; no empate, a que tem capa e, por fim, o menor id.
-function compareKeepPriority(a: HashedTrack, b: HashedTrack): number {
+function compareKeepPriority(
+  a: TrackedSourceDuplicate,
+  b: TrackedSourceDuplicate,
+): number {
   return (
     a.item.createdAtEpochMs - b.item.createdAtEpochMs ||
     Number(a.item.coverArtPath === null) - Number(b.item.coverArtPath === null) ||
@@ -29,26 +32,33 @@ function compareKeepPriority(a: HashedTrack, b: HashedTrack): number {
   );
 }
 
-export function groupDuplicateAudio(tracks: readonly HashedTrack[]): AudioDuplicateGroup[] {
-  const byHash = new Map<string, HashedTrack[]>();
+export function groupDuplicateAudio(
+  tracks: readonly TrackedSourceDuplicate[],
+): AudioDuplicateGroup[] {
+  const bySourceKey = new Map<string, TrackedSourceDuplicate[]>();
   for (const track of tracks) {
-    byHash.set(track.audioHash, [...(byHash.get(track.audioHash) ?? []), track]);
+    bySourceKey.set(track.sourceKey, [
+      ...(bySourceKey.get(track.sourceKey) ?? []),
+      track,
+    ]);
   }
-  return [...byHash]
+  return [...bySourceKey]
     .filter(([, group]) => group.length > 1)
-    .map(([audioHash, group]) => ({
-      audioHash,
+    .map(([sourceKey, group]) => ({
+      sourceKey,
       tracks: [...group].sort(compareKeepPriority),
     }));
 }
 
-/** `keptByHash` troca a sugestão pela escolha do usuário. */
+/** `keptBySourceKey` troca a sugestão pela escolha do usuário. */
 export function planDuplicateRemovals(
   groups: readonly AudioDuplicateGroup[],
-  keptByHash: Readonly<Record<string, string>>,
+  keptBySourceKey: Readonly<Record<string, string>>,
 ): DuplicateRemoval[] {
   return groups.flatMap((group) => {
-    const chosen = group.tracks.find((t) => t.item.id === keptByHash[group.audioHash]);
+    const chosen = group.tracks.find(
+      (track) => track.item.id === keptBySourceKey[group.sourceKey],
+    );
     const kept = chosen ?? group.tracks[0];
     return group.tracks
       .filter((track) => kept && track.item.id !== kept.item.id)
@@ -58,9 +68,11 @@ export function planDuplicateRemovals(
 
 export function reclaimableBytes(
   groups: readonly AudioDuplicateGroup[],
-  keptByHash: Readonly<Record<string, string>>,
+  keptBySourceKey: Readonly<Record<string, string>>,
 ): number {
-  const removed = new Set(planDuplicateRemovals(groups, keptByHash).map((r) => r.duplicate.id));
+  const removed = new Set(
+    planDuplicateRemovals(groups, keptBySourceKey).map((r) => r.duplicate.id),
+  );
   return groups
     .flatMap((group) => group.tracks)
     .filter((track) => removed.has(track.item.id))
