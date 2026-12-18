@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import '../../domain/argy_error.dart';
@@ -35,6 +36,20 @@ class PeerUploader {
   final MediaLibraryPort library;
 
   bool _isServing = false;
+  int _pendingUploads = 0;
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  /// Avisa quando a quantidade de faixas sendo enviadas ao computador muda.
+  Stream<void> get changes => _changes.stream;
+
+  /// Quantas faixas ainda faltam enviar na rodada atual (`0` fora de envio).
+  int get pendingUploadCount => _pendingUploads;
+
+  void _setPendingUploads(int next) {
+    if (next == _pendingUploads) return;
+    _pendingUploads = next;
+    _changes.add(null);
+  }
 
   /// Conta ao computador o que falta aqui e envia o que ele pediu. Devolve
   /// quantas faixas foram.
@@ -55,15 +70,21 @@ class PeerUploader {
         for (final item in items)
           if (item.hasLocalAudio) item.id: item,
       };
+      final toSend = [for (final id in requested) ?here[id]];
+      if (toSend.isEmpty) return 0;
+      _setPendingUploads(toSend.length);
       var sent = 0;
-      for (final id in requested) {
-        final item = here[id];
-        if (item == null) continue;
-        if (await _send(server, pairing.token, item)) sent++;
+      for (final item in toSend) {
+        try {
+          if (await _send(server, pairing.token, item)) sent++;
+        } finally {
+          if (_pendingUploads > 0) _setPendingUploads(_pendingUploads - 1);
+        }
       }
       return sent;
     } finally {
       _isServing = false;
+      _setPendingUploads(0);
     }
   }
 

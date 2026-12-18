@@ -44,6 +44,7 @@ import 'components/update/update_controller.dart';
 import 'components/theme/appearance_controller.dart';
 import 'domain/media/media_item.dart';
 import 'domain/mobile_runtime_health.dart';
+import 'domain/package/music_package_manifest.dart';
 import 'services/argy_local_services.dart';
 import 'services/audio_deduplication_service.dart';
 import 'services/audio_hash_catalog.dart';
@@ -162,9 +163,8 @@ Future<void> bootstrapArgyApp(
   // Restaurar antes do primeiro frame evita piscar o tema padrão.
   await appearance.restore();
   await downloads.recoverInterruptedJobs();
-  // Vive enquanto o processo viver, como a fila.
-  final background = DownloadBackgroundSession(downloads, keepAlive)..start();
-  AppLifecycleListener(onResume: background.refresh);
+  final outputDirectory = (await settings.loadAppSettings()).outputDirectory;
+  await files.deleteFilesWithPrefix(outputDirectory, importTempFilePrefix);
   final interactions = SqlitePlaybackInteractions(database);
   final interactionRecorder = PlaybackInteractionRecorder(interactions);
   final playback = PlaybackController(
@@ -186,16 +186,36 @@ Future<void> bootstrapArgyApp(
     media,
   );
   final peerMedia = IoSyncMediaClient();
+  final transfers = SqlitePeerTransfers(database);
+  await transfers.recoverInterrupted();
+  final peerDownloader = PeerDownloader(
+    connection: sync.connection,
+    client: sync.client,
+    media: peerMedia,
+    library: media,
+    settings: settings,
+    files: files,
+    workspace: workspace,
+    history: transfers,
+    hashAudio: hashes.hashFile,
+  );
+  PeerUploader? peerUploader;
   if (peerServeEvery case final interval?) {
-    final uploader = PeerUploader(
+    peerUploader = PeerUploader(
       connection: sync.connection,
       media: peerMedia,
       library: media,
     );
-    _servePeerRequests(uploader, interval);
+    _servePeerRequests(peerUploader, interval);
   }
-  final transfers = SqlitePeerTransfers(database);
-  await transfers.recoverInterrupted();
+  // Vive enquanto o processo viver, cobrindo downloads e transferências do par.
+  final background = DownloadBackgroundSession(
+    downloads,
+    keepAlive,
+    peerDownloader: peerDownloader,
+    peerUploader: peerUploader,
+  )..start();
+  AppLifecycleListener(onResume: background.refresh);
   runApp(
     ArgyMobileApp(
       health: evaluateMobileRuntimeHealth(argyMobileAppVersion),
@@ -215,17 +235,7 @@ Future<void> bootstrapArgyApp(
         stats: stats,
         interactions: interactions,
         sync: sync,
-        peer: PeerDownloader(
-          connection: sync.connection,
-          client: sync.client,
-          media: peerMedia,
-          library: media,
-          settings: settings,
-          files: files,
-          workspace: workspace,
-          history: transfers,
-          hashAudio: hashes.hashFile,
-        ),
+        peer: peerDownloader,
         packages: _buildPackageServices(media, settings, workspace, hashes),
         deduplication: AudioDeduplicationService(
           library: media,

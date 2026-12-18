@@ -70,6 +70,9 @@ class PeerDownloader {
 
   bool isDownloading(String trackId) => _running.contains(trackId);
 
+  /// Quantas faixas estão sendo baixadas do computador agora.
+  int get activeDownloadCount => _running.length;
+
   static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   Future<PeerDifference> compare() async {
@@ -83,6 +86,7 @@ class PeerDownloader {
     if (!_running.add(trackId)) {
       throw const ArgyInvalidInputError('Esta faixa já está sendo baixada.');
     }
+    _changes.add(null);
     try {
       final entry = (await _items())
           .where((item) => item.id == trackId)

@@ -2,6 +2,7 @@
 //! pedido à espera, o nome do arquivo sai do banco e o áudio só entra na
 //! entrada quando chega inteiro.
 
+use std::fs::{File as StdFile, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -22,7 +23,47 @@ pub const MAX_COVER_BYTES: u64 = 10 * 1024 * 1024;
 const CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK_BYTES: usize = 64 * 1024;
 const LEFTOVER_PREFIX: &str = ".argy-upload-";
+const SYNC_SERVER_LOCK_NAME: &str = "sync-server.lock";
 static UPLOAD_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+pub fn sync_server_lock_path(covers_root: &Path) -> PathBuf {
+    covers_root
+        .parent()
+        .unwrap_or(covers_root)
+        .join(SYNC_SERVER_LOCK_NAME)
+}
+
+/// Trava exclusiva do servidor de sincronização: enquanto um servidor estiver
+/// no ar (nesta ou em outra janela), outra tentativa recebe `Ok(None)`.
+pub fn try_acquire_sync_server_lock(lock_path: &Path) -> ArgyResult<Option<StdFile>> {
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // Sem `.truncate(true)`: no Windows, truncar um arquivo já travado falha.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(lock_path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(err)) => Err(err.into()),
+    }
+}
+
+/// Acerta envios interrompidos apenas quando nenhum servidor está rodando.
+pub fn settle_interrupted_uploads_if_idle(
+    database: &LibraryDatabase,
+    covers_root: &Path,
+) -> ArgyResult<bool> {
+    let Some(_lock) = try_acquire_sync_server_lock(&sync_server_lock_path(covers_root))? else {
+        return Ok(false);
+    };
+    settle_interrupted_uploads(database, covers_root)?;
+    Ok(true)
+}
 
 /// Nunca repetido: dois envios não escrevem no mesmo arquivo.
 fn temporary_in(directory: &Path, media_id: &str) -> PathBuf {

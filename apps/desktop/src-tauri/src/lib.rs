@@ -61,6 +61,8 @@ mod sync_media;
 mod sync_media_routes;
 mod sync_pairing;
 mod sync_protocol;
+#[cfg(test)]
+mod sync_recovery_tests;
 mod sync_repository;
 mod sync_requests;
 mod sync_server;
@@ -150,6 +152,9 @@ pub fn run() -> Result<(), tauri::Error> {
                 if let Err(err) = sync_upload::settle_interrupted_uploads(&database, &covers_root) {
                     eprintln!("Envios interrompidos não foram acertados: {err}");
                 }
+                package_import::remove_import_leftovers(std::path::Path::new(
+                    &settings.output_directory,
+                ));
             });
             match instance_lock {
                 Ok(lock) => {

@@ -242,10 +242,12 @@ String _text(
   return clean;
 }
 
+const String importTempFilePrefix = '.argy-import-';
+
 /// Arquivo escondido na mesma pasta do destino: só ganha o nome final quando
 /// termina de ser gravado.
 String importTempPathFor(String audioPath) {
   final slash = audioPath.lastIndexOf('/');
-  return '${audioPath.substring(0, slash + 1)}.argy-import-'
+  return '${audioPath.substring(0, slash + 1)}$importTempFilePrefix'
       '${audioPath.substring(slash + 1)}';
 }

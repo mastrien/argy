@@ -84,16 +84,18 @@ campo, aplica o resultado em si e envia ao PC o que mudar lá.
 oferece baixar, e Ajustes tem a tela *Músicas em um só aparelho*, com o que falta
 de cada lado. O áudio vai para um arquivo escondido e só entra na entrada quando
 chega inteiro; a capa é opcional. Os caminhos vêm do banco do PC, nunca do
-pedido. O app precisa ficar aberto durante o download. Cada um aparece em
+pedido. Enquanto a transferência está em curso, o serviço em primeiro plano
+mantém o app ativo mesmo fora da tela. Cada um aparece em
 Downloads, com o progresso, e fica no histórico com o resultado.
 
 Os `id` que chegam pela rede viram nomes de arquivo: só letras, números e
 `-_.`, sem começar por ponto, nos dois aparelhos.
 
-Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, atendido
+Como só o PC escuta conexões, **Baixar do par no PC** registra um pedido, consultado
 quando o app do celular está aberto e na mesma rede. A cada 30 s na tela, o
 celular manda em `POST /sync/requests` as faixas que não tem e recebe as que o PC
-pediu; envia a capa e o áudio por `PUT`. O PC só aceita o que pediu e ainda é uma
+pediu; enquanto envia a capa e o áudio por `PUT`, o serviço em primeiro plano
+mantém o envio vivo mesmo fora da tela. O PC só aceita o que pediu e ainda é uma
 entrada sem áudio, grava num arquivo escondido e só preenche a entrada quando
 chega inteiro. Cada pedido aparece em Downloads e em Configurações, com o
 progresso, e fica no histórico com o resultado.
