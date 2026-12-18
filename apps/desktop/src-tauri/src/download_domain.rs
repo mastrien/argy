@@ -127,6 +127,11 @@ fn validate_drive_file_id(raw_id: &str) -> ArgyResult<String> {
 pub fn extract_google_drive_file_id(raw_url: &str) -> ArgyResult<String> {
     let parsed = Url::parse(raw_url.trim())
         .map_err(|_| ArgyError::InvalidInput("Link do Google Drive inválido.".to_string()))?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err(ArgyError::InvalidInput(
+            "Apenas URLs HTTP/HTTPS são suportadas.".to_string(),
+        ));
+    }
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     if host != "drive.google.com" && host != "docs.google.com" {
         return Err(ArgyError::InvalidInput(
@@ -267,6 +272,7 @@ mod tests {
             "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
             "https://www.youtube.com/embed/dQw4w9WgXcQ",
             "https://www.youtube.com/live/dQw4w9WgXcQ",
+            "https://www.youtube.com/v/dQw4w9WgXcQ",
         ];
         for url in youtube_variants {
             assert_eq!(
@@ -299,6 +305,13 @@ mod tests {
                 "{url}"
             );
         }
+        assert_eq!(
+            canonical_media_source_key(
+                MediaSourceProvider::GoogleDrive,
+                "ftp://drive.google.com/open?id=abc_123-XYZ"
+            ),
+            None
+        );
         assert!(has_same_canonical_source(
             MediaSourceProvider::Youtube,
             "https://youtu.be/abc?si=1",

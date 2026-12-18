@@ -193,9 +193,11 @@ async fn execute_job_pipeline(
 
     if let Some(existing) = find_duplicate_media_by_link(db, job.source_provider, &job.source_url)?
     {
+        let had_retained_temp =
+            *had_temp_video || (job.temp_video_path.is_some() && !job.temp_video_deleted);
         db.link_download_result_media(&job.id, &existing.id, now_epoch_ms())?;
-        if staging_dir.exists() {
-            cleanup_staging_and_record(db, &job.id, staging_dir, *had_temp_video);
+        if had_retained_temp || staging_dir.exists() {
+            cleanup_staging_and_record(db, &job.id, staging_dir, had_retained_temp);
             *had_temp_video = false;
         }
         return complete_as_duplicate(db, job, &job.title, &job.author, &existing);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:argy/domain/downloads/download_job_stage.dart';
 import 'package:argy/domain/media/audio_output_format.dart';
 import 'package:argy/domain/media/media_item.dart';
@@ -111,6 +113,55 @@ void main() {
       expect(items.single.hasLocalAudio, isTrue);
       expect(rig.tools.downloadStarts, hasLength(1));
       expect((await rig.jobs.getJob('dl-fill')).resultMediaId, 'from-pc');
+    },
+  );
+
+  test(
+    'download concorrente do mesmo link descarta saída tardia e aponta para original',
+    () async {
+      rig = await DownloadTestRig.create();
+      final convertStarted = Completer<void>();
+      final gate = rig.tools.convertGate = Completer<void>();
+      rig.tools.onConvertStart = convertStarted.complete;
+
+      final job = await rig.insertQueuedJob(
+        id: 'dl-late',
+        url: 'https://youtu.be/raceVid?si=abc',
+      );
+      final running = rig.pipeline.run(job, DownloadCancelToken());
+      await convertStarted.future;
+
+      rig.workspace.files['/music/race.mp3'] = [1, 2, 3];
+      await rig.media.insertMediaItem(
+        const NewMediaItemRecord(
+          id: 'race-winner',
+          title: 'Vencedora',
+          author: 'Autor',
+          sourceUrl: 'https://www.youtube.com/watch?v=raceVid',
+          sourceProvider: MediaSourceProvider.youtube,
+          durationSeconds: 180,
+          audioFormat: AudioOutputFormat.mp3,
+          bitrateKbps: 320,
+          filePath: '/music/race.mp3',
+          createdAtEpochMs: 1,
+        ),
+      );
+      gate.complete();
+      await running;
+
+      final items = await rig.media.listMediaItems(const MediaLibraryFilter());
+      expect(items, hasLength(1));
+      expect(items.single.id, 'race-winner');
+      expect(rig.workspace.files.keys.where((p) => p.endsWith('.mp3')), [
+        '/music/race.mp3',
+      ]);
+      final saved = await rig.jobs.getJob('dl-late');
+      expect(saved.stage, DownloadJobStage.completed);
+      expect(saved.resultMediaId, 'race-winner');
+      expect(saved.tempVideoDeleted, isTrue);
+
+      final events = await rig.jobs.listEvents('dl-late');
+      expect(events.last.message, contains('Link já existia'));
     },
   );
 }

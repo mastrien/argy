@@ -13,6 +13,7 @@ void main() {
       'https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share',
       'https://www.youtube.com/embed/dQw4w9WgXcQ',
       'https://www.youtube.com/live/dQw4w9WgXcQ',
+      'https://www.youtube.com/v/dQw4w9WgXcQ',
     ];
     for (final url in variants) {
       expect(
@@ -51,6 +52,13 @@ void main() {
       canonicalMediaSourceKey(
         MediaSourceProvider.googleDrive,
         'https://drive.google.com/drive/my-drive',
+      ),
+      isNull,
+    );
+    expect(
+      canonicalMediaSourceKey(
+        MediaSourceProvider.googleDrive,
+        'ftp://drive.google.com/open?id=abc_123-XYZ',
       ),
       isNull,
     );

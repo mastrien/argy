@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use crate::download_domain::{DownloadJobStage, EnqueueDownloadRequest};
 use crate::download_orchestrator::{enqueue_download_jobs, process_download_job};
-use crate::error::ArgyResult;
+use crate::error::{ArgyError, ArgyResult};
 use crate::ffmpeg_args_builder::AudioConversionSpec;
 use crate::library_repository::LibraryDatabase;
 use crate::media_domain::{AudioOutputFormat, MediaSourceProvider, NewMediaItemRecord};
+use crate::retained_downloads::reopen_retained_job;
 use crate::sidecar_runner::{
     DownloadedTempVideo, MediaToolsDriver, ProbedLocalVideo, YoutubeProbedEntry,
 };
@@ -37,6 +38,39 @@ impl PipelineFixture {
         ids.sort();
         ids
     }
+
+    async fn run_job(
+        &self,
+        driver: Arc<CountingToolsDriver>,
+        url: &str,
+        audio_format: Option<AudioOutputFormat>,
+    ) -> String {
+        let req = EnqueueDownloadRequest {
+            url: url.into(),
+            audio_format,
+            bitrate_kbps: None,
+            manual_category: None,
+        };
+        let queued = enqueue_download_jobs(
+            &self.db,
+            &(driver.clone() as Arc<dyn MediaToolsDriver>),
+            &req,
+        )
+        .await
+        .expect("enqueue");
+        let job_id = queued[0].0.id.clone();
+        process_download_job(
+            Arc::clone(&self.db),
+            driver,
+            reqwest::Client::new(),
+            self.root.join("staging"),
+            self.root.join("covers"),
+            queued[0].0.clone(),
+            None,
+        )
+        .await;
+        job_id
+    }
 }
 
 impl Drop for PipelineFixture {
@@ -47,6 +81,8 @@ impl Drop for PipelineFixture {
 
 struct CountingToolsDriver {
     probed_url: String,
+    fail_convert: bool,
+    on_convert: Option<Box<dyn Fn() + Send + Sync>>,
     downloads: AtomicUsize,
     conversions: AtomicUsize,
 }
@@ -55,6 +91,8 @@ impl CountingToolsDriver {
     fn new(probed_url: &str) -> Self {
         Self {
             probed_url: probed_url.to_string(),
+            fail_convert: false,
+            on_convert: None,
             downloads: AtomicUsize::new(0),
             conversions: AtomicUsize::new(0),
         }
@@ -108,10 +146,16 @@ impl MediaToolsDriver for CountingToolsDriver {
 
     fn convert_video_to_audio(&self, spec: &AudioConversionSpec) -> ArgyResult<()> {
         self.conversions.fetch_add(1, Ordering::SeqCst);
+        if let Some(callback) = &self.on_convert {
+            callback();
+        }
         if let Some(parent) = spec.output_audio_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&spec.output_audio_path, spec.title.as_bytes())?;
+        if self.fail_convert {
+            return Err(ArgyError::Internal("ffmpeg exit 1".into()));
+        }
         Ok(())
     }
 }
@@ -122,58 +166,23 @@ async fn a_download_of_known_link_skips_before_downloading_or_converting() {
     let first_driver = Arc::new(CountingToolsDriver::new(
         "https://youtu.be/dQw4w9WgXcQ?si=1",
     ));
-    let first_req = EnqueueDownloadRequest {
-        url: "https://youtu.be/dQw4w9WgXcQ?si=1".into(),
-        audio_format: None,
-        bitrate_kbps: None,
-        manual_category: None,
-    };
-    let queued_first = enqueue_download_jobs(
-        &fx.db,
-        &(first_driver.clone() as Arc<dyn MediaToolsDriver>),
-        &first_req,
-    )
-    .await
-    .expect("enqueue 1");
-    let first_id = queued_first[0].0.id.clone();
-    process_download_job(
-        Arc::clone(&fx.db),
-        first_driver.clone(),
-        reqwest::Client::new(),
-        fx.root.join("staging"),
-        fx.root.join("covers"),
-        queued_first[0].0.clone(),
-        None,
-    )
-    .await;
+    let first_id = fx
+        .run_job(
+            first_driver.clone(),
+            "https://youtu.be/dQw4w9WgXcQ?si=1",
+            None,
+        )
+        .await;
 
-    let second_driver = Arc::new(CountingToolsDriver::new(
-        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&index=3",
-    ));
-    let second_req = EnqueueDownloadRequest {
-        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&index=3".into(),
-        audio_format: Some(AudioOutputFormat::Flac),
-        bitrate_kbps: None,
-        manual_category: None,
-    };
-    let queued_second = enqueue_download_jobs(
-        &fx.db,
-        &(second_driver.clone() as Arc<dyn MediaToolsDriver>),
-        &second_req,
-    )
-    .await
-    .expect("enqueue 2");
-    let second_id = queued_second[0].0.id.clone();
-    process_download_job(
-        Arc::clone(&fx.db),
-        second_driver.clone(),
-        reqwest::Client::new(),
-        fx.root.join("staging"),
-        fx.root.join("covers"),
-        queued_second[0].0.clone(),
-        None,
-    )
-    .await;
+    let playlist_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&index=3";
+    let second_driver = Arc::new(CountingToolsDriver::new(playlist_url));
+    let second_id = fx
+        .run_job(
+            second_driver.clone(),
+            playlist_url,
+            Some(AudioOutputFormat::Flac),
+        )
+        .await;
 
     let first = fx.db.get_download_job(&first_id).expect("first");
     let second = fx.db.get_download_job(&second_id).expect("second");
@@ -185,9 +194,10 @@ async fn a_download_of_known_link_skips_before_downloading_or_converting() {
     assert_eq!(second_driver.downloads.load(Ordering::SeqCst), 0);
     assert_eq!(second_driver.conversions.load(Ordering::SeqCst), 0);
     let kept = first.result_media_id.as_deref().expect("media");
-    assert!(
-        fx.db.get_audio_hash(kept).expect("hash").is_some(),
-        "hash continua gravado para Sync e pacotes"
+    assert_eq!(
+        fx.db.get_audio_hash(kept).expect("hash").as_deref(),
+        Some("Faixa"),
+        "hash real continua gravado para Sync e pacotes"
     );
     assert_eq!(fx.ids().len(), 1);
 }
@@ -213,27 +223,9 @@ async fn a_download_still_fills_an_empty_sync_entry_with_canonical_link() {
         .expect("insert empty");
 
     let driver = Arc::new(CountingToolsDriver::new("https://youtu.be/syncVid1?si=abc"));
-    let req = EnqueueDownloadRequest {
-        url: "https://youtu.be/syncVid1?si=abc".into(),
-        audio_format: None,
-        bitrate_kbps: None,
-        manual_category: None,
-    };
-    let queued =
-        enqueue_download_jobs(&fx.db, &(driver.clone() as Arc<dyn MediaToolsDriver>), &req)
-            .await
-            .expect("enqueue");
-    let job_id = queued[0].0.id.clone();
-    process_download_job(
-        Arc::clone(&fx.db),
-        driver.clone(),
-        reqwest::Client::new(),
-        fx.root.join("staging"),
-        fx.root.join("covers"),
-        queued[0].0.clone(),
-        None,
-    )
-    .await;
+    let job_id = fx
+        .run_job(driver.clone(), "https://youtu.be/syncVid1?si=abc", None)
+        .await;
 
     let job = fx.db.get_download_job(&job_id).expect("job");
     assert_eq!(job.stage, DownloadJobStage::Completed);
@@ -246,4 +238,105 @@ async fn a_download_still_fills_an_empty_sync_entry_with_canonical_link() {
         .expect("item")
         .file_path
         .is_empty());
+}
+
+#[tokio::test]
+async fn retrying_a_retained_video_for_now_duplicate_link_confirms_temp_deletion() {
+    let fx = PipelineFixture::new("retained_dup");
+    let staging = fx.root.join("staging");
+    let failing = Arc::new(CountingToolsDriver {
+        fail_convert: true,
+        ..CountingToolsDriver::new("https://youtu.be/retVid1?si=1")
+    });
+    let job1_id = fx
+        .run_job(failing, "https://youtu.be/retVid1?si=1", None)
+        .await;
+    assert!(
+        !fx.db
+            .get_download_job(&job1_id)
+            .expect("j1")
+            .temp_video_deleted
+    );
+    assert!(staging.join(&job1_id).exists());
+
+    // Antes do retry, outro job conclui o mesmo link canônico.
+    let succeeding = Arc::new(CountingToolsDriver::new(
+        "https://www.youtube.com/watch?v=retVid1&list=PL1",
+    ));
+    let job2_id = fx
+        .run_job(succeeding.clone(), "https://youtu.be/retVid1?si=1", None)
+        .await;
+
+    let reopened = reopen_retained_job(&fx.db, &staging, &job1_id)
+        .expect("reopen")
+        .expect("retained job");
+    process_download_job(
+        Arc::clone(&fx.db),
+        succeeding,
+        reqwest::Client::new(),
+        staging.clone(),
+        fx.root.join("covers"),
+        reopened,
+        None,
+    )
+    .await;
+
+    let retried = fx.db.get_download_job(&job1_id).expect("retried");
+    let winner = fx.db.get_download_job(&job2_id).expect("winner");
+    assert_eq!(retried.stage, DownloadJobStage::Completed);
+    assert_eq!(retried.result_media_id, winner.result_media_id);
+    assert!(retried.temp_video_deleted);
+    assert!(!staging.join(&job1_id).exists());
+    let events = fx.db.list_download_job_events(&job1_id).expect("events");
+    assert!(events
+        .iter()
+        .any(|ev| ev.stage == DownloadJobStage::CleaningTempVideo));
+}
+
+#[tokio::test]
+async fn a_concurrent_download_of_same_link_discards_late_output_and_links_existing() {
+    let fx = PipelineFixture::new("concurrent_dup");
+    let winner_path = fx.root.join("out").join("winner.mp3");
+    let db_for_hook = Arc::clone(&fx.db);
+    let path_for_hook = winner_path.clone();
+    let driver = Arc::new(CountingToolsDriver {
+        on_convert: Some(Box::new(move || {
+            std::fs::create_dir_all(path_for_hook.parent().expect("parent")).expect("dir");
+            std::fs::write(&path_for_hook, b"winner").expect("write");
+            db_for_hook
+                .insert_media_item(NewMediaItemRecord {
+                    id: "race-winner".into(),
+                    title: "Vencedora".into(),
+                    author: "Autor".into(),
+                    source_url: "https://www.youtube.com/watch?v=raceVid".into(),
+                    source_provider: MediaSourceProvider::Youtube,
+                    duration_seconds: 180,
+                    manual_category: None,
+                    audio_format: AudioOutputFormat::Mp3,
+                    bitrate_kbps: 320,
+                    file_path: path_for_hook.to_string_lossy().into_owned(),
+                    cover_art_path: None,
+                    created_at_epoch_ms: 1,
+                })
+                .expect("insert winner");
+        })),
+        ..CountingToolsDriver::new("https://youtu.be/raceVid?si=abc")
+    });
+    let job_id = fx
+        .run_job(driver, "https://youtu.be/raceVid?si=abc", None)
+        .await;
+
+    let job = fx.db.get_download_job(&job_id).expect("job");
+    assert_eq!(job.stage, DownloadJobStage::Completed);
+    assert_eq!(job.result_media_id.as_deref(), Some("race-winner"));
+    assert!(job.status_message.contains("já existia"));
+    assert_eq!(fx.ids(), ["race-winner"]);
+    assert_eq!(
+        std::fs::read_dir(fx.root.join("out")).expect("out").count(),
+        1
+    );
+    assert_eq!(
+        std::fs::read_dir(fx.root.join("covers")).map_or(0, |dir| dir.count()),
+        0
+    );
 }

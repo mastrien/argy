@@ -138,12 +138,15 @@ pub fn find_duplicate_media_by_link(
         return Ok(None);
     };
     for item in db.list_media_items(Default::default())? {
-        if item.file_path.is_empty() || file_size(&item.file_path) == 0 {
+        if item.file_path.is_empty() {
             continue;
         }
         if canonical_media_source_key(item.source_provider, &item.source_url).as_deref()
-            == Some(wanted_key.as_str())
+            != Some(wanted_key.as_str())
         {
+            continue;
+        }
+        if file_size(&item.file_path) > 0 {
             return Ok(Some(item));
         }
     }
