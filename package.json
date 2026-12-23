@@ -1,7 +1,7 @@
 {
   "name": "@argy/workspace",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "packageManager": "pnpm@10.29.3",
   "scripts": {
     "prepare": "node apps/desktop/scripts/ensureSidecarPlaceholders.mjs",
